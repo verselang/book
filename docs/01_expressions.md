@@ -860,6 +860,9 @@ Chosen := logic{Validated? or UseDefault[]}
 if (not Ready[]) then Wait()
 ```
 
+`not` binds more loosely than comparison but more tightly than `and` and
+`or`, so `not X > 0 and Y > 0` means `(not (X > 0)) and (Y > 0)`.
+
 The precedence ensures that `and` binds tighter than `or`, matching
 mathematical logic conventions, the `logic{}` expression turns success
 or failure into a value:

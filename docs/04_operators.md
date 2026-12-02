@@ -44,10 +44,11 @@ The precedence levels from highest to lowest are:
 | Precedence | Operators | Category | Format | Associativity | Example |
 |------------|-----------|----------|--------|---------------|--|
 | 11 | `.`, `[]`, `()`, `{}`, `?` (postfix) | Member access, Indexing, Call, Construction, Query | Postfix | Left | `BossDefeated?`, `Player.Respawn()`|
-| 10 | `+`, `-` (unary), `not` | Unary operations | Prefix | Right | `+Score`, `-Distance`, `not HasCooldown?` |
+| 10 | `+`, `-` (unary) | Unary operations | Prefix | Right | `+Score`, `-Distance` |
 | 9 | `*`, `/` | Multiplication, Division | Infix | Left | `Score * Multiplier` |
 | 8 | `+`, `-` (binary) | Addition, Subtraction | Infix | Left | `X + Y`, `Health - Damage` |
 | 7 | `=` (relational), `<>`, `<`, `<=`, `>`, `>=` | Relational comparison | Infix | Right | `Player <> Target`, `Score > 100` |
+| 6 | `not` | Logical negation | Prefix | Right | `not HasCooldown?`, `not X = 5` |
 | 5 | `and` | Logical AND | Infix | Left | `HasPotion? and TryUsePotion[]` |
 | 4 | `or` | Logical OR | Infix | Left | `IsAlive? or Respawn()` |
 | 3 | `..` | Range | Infix | Left | `0..100`, `-15..50` |
@@ -417,6 +418,17 @@ if (not (set X = 5, IsGameOver?)):
     X = 0  # the assignment was undone when IsGameOver? failed
 ```
 
+Unlike unary `+` and `-`, `not` binds more loosely than comparison, so `not X = 5` means `not (X = 5)`. The other reading would be useless: `not` produces no value, so `(not X) = 5` could never be compared, and the compiler rejects it because `X` cannot fail. `not` still binds more tightly than `and` and `or`:
+
+<!--versetest-->
+<!-- 17 -->
+```verse
+X:int = 3
+not X = 5                  # not (X = 5): succeeds
+not (not X = 3)            # not X = 3 fails, because X = 3 succeeds
+not (not X = 5 and X = 4)  # (not (X = 5)) and (X = 4): fails
+```
+
 ### And Operator
 
 The `and` operator succeeds only if both operands succeed:
@@ -429,7 +441,7 @@ DoorUnlocked:?int = option{1}
 QuickCheck()<computes><decides>:void = {}
 ExpensiveCheck()<computes><decides>:void = {}
 -->
-<!-- 17 -->
+<!-- 18 -->
 ```verse
 if (HasKey? and DoorUnlocked?):
     EnterRoom()
@@ -451,7 +463,7 @@ HasMasterKey:?int = option{1}
 QuickCheck()<computes><decides>:void = {}
 ExpensiveCheck()<computes><decides>:void = {}
 -->
-<!-- 18 -->
+<!-- 19 -->
 ```verse
 if (HasKeyCard? or HasMasterKey?):
     OpenDoor()
@@ -477,7 +489,7 @@ Consider two expressions `P` and `Q` which may either succeed or fail, the follo
 When initializing constants and variables, both `=` and `:=` can be used if an explicit type is provided. For type inference (no type annotation), you must use `:=`.
 
 <!--versetest-->
-<!-- 19 -->
+<!-- 20 -->
 ```verse
 # Constant initialization with explicit types - both = and := work
 MaxHealth:int = 100
@@ -498,7 +510,7 @@ The `set =` operator updates variable values:
 <!--versetest
 vector3:=struct{X:float, Y:float, Z:float}
 -->
-<!-- 20 -->
+<!-- 21 -->
 ```verse
 var Points:int = 0
 set Points = 100
@@ -519,7 +531,7 @@ The square bracket operator is used for multiple purposes in Verse:
 <!--versetest
 Damage(Base:int, ?Bonus:int = 0)<computes><decides>:int = Base + Bonus
 -->
-<!-- 21 -->
+<!-- 22 -->
 ```verse
 # Array indexing (failable)
 Scores := array{10, 20, 30}
@@ -544,7 +556,7 @@ Damage[10, ?Bonus := 5] = 15   # named argument
 The dot operator accesses fields and methods of objects:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 23 -->
 ```verse
 weapon := class<computes>{Damage:float = 25.0}
 player := class<computes>{Weapon:weapon = weapon{}, GetName()<computes>:string = "Hero"}
@@ -559,7 +571,7 @@ Player.Weapon.Damage = 25.0  # member access chains left to right
 The range operator creates ranges for iteration:
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 24 -->
 ```verse
 # Ranges are inclusive at both ends
 Indices := for (I := 0..4) { I }
@@ -571,7 +583,7 @@ Indices = array{0, 1, 2, 3, 4}
 Verse provides multiple syntaxes for constructing objects. All of the following are equivalent:
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 25 -->
 ```verse
 point := struct{X:int = 0, Y:int = 0}
 
@@ -606,7 +618,7 @@ Point5 = point{X := 10, Y := 0}
 Round braces when used with a single argument after a tuple expression, accesses tuple elements:
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 26 -->
 ```verse
 MyTuple := (10, 20, 30)
 MyTuple(0) = 10
@@ -618,7 +630,7 @@ MyTuple(2) = 30
 Verse has limited implicit type conversion. Most conversions must be explicit:
 
 <!--versetest-->
-<!-- 26 -->
+<!-- 27 -->
 ```verse
 # No implicit int to float conversion
 Count:int = 42
@@ -636,7 +648,7 @@ Message = "Score: 100"
 When operators work with mixed types, specific rules apply:
 
 <!--versetest-->
-<!-- 27 -->
+<!-- 28 -->
 ```verse
 # int and float mix under *, and the result is a float
 5 * 2.0 = 10.0
@@ -654,7 +666,7 @@ function with one of these names for your own type gives the operator a
 meaning for that type:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 29 -->
 ```verse
 vec2 := struct{X:int, Y:int}
 
@@ -719,7 +731,7 @@ assert_semantic_error(3518, 3532):
     operator'+'(A:int, B:int):int = 42
     F():int = 1 + 1
 -->
-<!-- 29 -->
+<!-- 30 -->
 ```verse
 t := class{}
 
@@ -758,7 +770,7 @@ assert_semantic_error(3509):
         var Total:money = money{Cents := 0}
         set Total += money{Cents := 5}
 -->
-<!-- 30 -->
+<!-- 31 -->
 ```verse
 money := struct{Cents:int}
 operator'+'(A:money, B:money):money = money{Cents := A.Cents + B.Cents}
@@ -783,7 +795,7 @@ assert_semantic_error(3512):
         ratio{N := A.N, D := A.D * K}
     F(R:ratio):ratio = R / 2
 -->
-<!-- 31 -->
+<!-- 32 -->
 ```verse
 ratio := struct{N:int, D:int}
 
@@ -827,7 +839,7 @@ assert_semantic_error(3509):
     (A:point).operator'+'(B:point):int = A.X + B.X
     F():int = point{X := 1} + point{X := 2}
 -->
-<!-- 32 -->
+<!-- 33 -->
 ```verse
 point := class:
     X:int
