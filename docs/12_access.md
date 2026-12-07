@@ -914,12 +914,15 @@ ShowWelcome():void =
 
 Localized messages can accept parameters for dynamic content interpolation.
 
-Three parameter types are supported:
+Four parameter types are supported:
+
 - `string` - Text values
 - `int` - Integer values (formatted with comma separators)
 - `float` - Floating-point values
+- `agent` (and its subtype `player`) - Names
 
 The interpolation syntax is minimal:
+
 - Use `{ParameterName}` to insert parameter values
 - Parameters can be used multiple times or not at all
 - Only parameter names and Unicode code points allowed in braces
