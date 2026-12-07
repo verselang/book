@@ -914,7 +914,7 @@ ShowWelcome():void =
 
 Localized messages can accept parameters for dynamic content interpolation.
 
-Three parameter types are supported:
+Four parameter types are supported:
 
 - `string` - Text values
 - `int` - Integer values (formatted with comma separators)
