@@ -456,7 +456,7 @@ than 64 bits.
 
 !!! note "Available from Fortnite 44.00"
     Before 44.00 the names `ToBits` and `BitsToFloat` are not defined,
-    and using one of them is error 3506.
+    and using one of them is reported as an unknown identifier.
 
 The two functions respect Verse's notion of float equality rather than
 exposing the raw IEEE 754 encoding. Floats that compare equal have equal
@@ -947,7 +947,7 @@ produces.
 !!! note "Available from Fortnite 45.00"
     Before 45.00 none of `ToCodeUnit`, `ToCodePoint`, `ToChar`,
     `ToChar32`, `ToAsciiChar32` and `ToChars` is defined, and using one
-    of them is error 3506.
+    of them is reported as an unknown identifier.
 
 <!--versetest
 assert_valid:
