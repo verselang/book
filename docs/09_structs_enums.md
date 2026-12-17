@@ -554,6 +554,18 @@ keyword_enum.Regular <> keyword_enum.public
 
 This is particularly useful when modeling language constructs, access levels, or any domain where reserved words make natural value names.
 
+Only names that Verse itself reserves need this treatment. A name that is merely conventional elsewhere is an ordinary enumerator: `MAX`, which some codebases keep by convention for the count of an enum's values, can be used unqualified like any other name.
+
+<!-- 20 -->
+```verse
+quality := enum:
+    Low
+    High
+    MAX      # an ordinary enumerator, not a reserved name
+
+quality.MAX <> quality.High
+```
+
 ### Comparison
 
 Enum values are fully comparable, meaning they support both equality (`=`) and inequality (`<>`) operators. This makes them ideal for state tracking and conditional logic. Enum values from the same enum type can be compared, while values from different enum types are always unequal:
@@ -568,7 +580,7 @@ game_state := enum:
     Playing
     Paused
 -->
-<!-- 20 -->
+<!-- 21 -->
 ```verse
 CurrentWeapon := weapon_type.Sword
 CurrentWeapon = weapon_type.Sword     # succeeds - same value
@@ -581,6 +593,32 @@ CurrentState <> PreviousState
 CurrentState <> weapon_type.Sword     # succeeds - different enum types
 ```
 
+The comparison never looks at an enumerator's name or its position. Two enums that list the same names in the same order are still unrelated types, and their values stay unequal even when both have been widened to `comparable`, where the compiler no longer knows which enum either came from. For the same reason a function can be overloaded on two different enums: no value belongs to both, so the overloads are distinct.
+
+<!--versetest
+suit := enum:
+    Hearts
+    Spades
+
+card_back := enum:
+    Hearts
+    Spades
+-->
+<!-- 22 -->
+```verse
+Same(A:comparable, B:comparable)<computes><decides>:void = (A = B)
+
+Same[suit.Hearts, suit.Hearts]
+not Same[suit.Hearts, card_back.Hearts]   # same name, same position, different enum
+
+# Overloads on different enums are distinct
+Describe(S:suit):string = "suit"
+Describe(B:card_back):string = "back"
+
+Describe(suit.Spades) = "suit"
+Describe(card_back.Spades) = "back"
+```
+
 Because enums are comparable, they can be used as map keys, stored in sets, and used with generic functions that require comparable types:
 
 <!--versetest
@@ -589,7 +627,7 @@ game_state := enum:
     Playing
     Paused
 -->
-<!-- 21 -->
+<!-- 23 -->
 ```verse
 # enums as map keys
 StateIDs:[game_state]int = map{
@@ -622,7 +660,7 @@ If an enum is a list of names, a union is a list of names that can each carry da
 
 A union lists its variants, each with a name and a payload type:
 
-<!-- 22 -->
+<!-- 24 -->
 ```verse
 shape := union:
     Circle : float                   # the radius
@@ -634,7 +672,7 @@ Each line inside the union declares a variant as `Name : payload_type`. A varian
 
 Unions can also be written on one line using braces:
 
-<!-- 23 -->
+<!-- 25 -->
 ```verse
 outcome := union{Ok : int, Error : string}
 ```
@@ -665,7 +703,7 @@ assert_semantic_error(3514):
 assert_semantic_error(3514):
     keyword_union := union{union : int}
 -->
-<!-- 24 -->
+<!-- 26 -->
 ```verse
 color := union:
     Named : string
@@ -692,7 +730,7 @@ assert_semantic_error(3547):
     module_union := union{V : void}
     Inferred := module_union.V()
 -->
-<!-- 25 -->
+<!-- 27 -->
 ```verse
 Ball : shape = shape.Circle(2.0)
 Door : shape = shape.Rectangle(1.0, 2.0)  # a tuple payload takes its elements as arguments
@@ -708,7 +746,7 @@ assert_semantic_error(3509):
     payload_union := union{N : int}
     Bad : payload_union = payload_union.N("string")
 -->
-<!-- 26 -->
+<!-- 28 -->
 ```verse
 id := union:
     Number : int
@@ -726,7 +764,7 @@ assert_semantic_error(3509):
         X : int
     Bad : count_union = 1
 -->
-<!-- 27 -->
+<!-- 29 -->
 ```verse
 counter := union:
     Count : int
@@ -749,7 +787,7 @@ shape := union:
     Rectangle : tuple(float, float)
     Empty : void
 -->
-<!-- 28 -->
+<!-- 30 -->
 ```verse
 Area(S:shape):float =
     case (S):
@@ -774,7 +812,7 @@ input_event := union:
     Click : tuple(int, int)
     Idle : void
 -->
-<!-- 29 -->
+<!-- 31 -->
 ```verse
 Describe(E:input_event):string =
     case (E):
@@ -807,7 +845,7 @@ point := struct:
     X : int
     Y : int
 -->
-<!-- 30 -->
+<!-- 32 -->
 ```verse
 marker := union:
     At : point
@@ -829,7 +867,7 @@ tagged := union:
     N : int
     SN : tuple(string, int)
 -->
-<!-- 31 -->
+<!-- 33 -->
 ```verse
 Classify(T:tagged):int =
     case (T):
@@ -867,7 +905,7 @@ assert_semantic_error(3509):
             shape_c.SN(S : string, L : logic) =>
             _ =>
 -->
-<!-- 32 -->
+<!-- 34 -->
 ```verse
 reading := union:
     Value : int
@@ -903,7 +941,7 @@ assert_semantic_error(3532):
             shadow_union.SN(Outer : string, Number : int) =>
             _ =>
 -->
-<!-- 33 -->
+<!-- 35 -->
 ```verse
 value := union:
     I : int
@@ -940,7 +978,7 @@ assert_semantic_error(3620, 3618):
             pattern_enum.A =>
             _ =>
 -->
-<!-- 34 -->
+<!-- 36 -->
 ```verse
 fruit := union:
     Apple : void
@@ -972,7 +1010,7 @@ assert_semantic_error(3509):
             outer_union.U(inner_union.N(Number : int)) =>
             _ =>
 -->
-<!-- 35 -->
+<!-- 37 -->
 ```verse
 inner := union:
     N : int
@@ -1000,7 +1038,7 @@ Unwrap(outer.Wrapped(inner.N(7))) = 7
 
 Like enums, unions are `<closed>` by default, and can be marked `<open>` to allow new variants to be added after publication:
 
-<!-- 36 -->
+<!-- 38 -->
 ```verse
 # closed union - the set of variants is fixed once published
 direction := union<closed>:  # <closed> is the default
@@ -1022,7 +1060,7 @@ direction := union:
     Toward : float
     Away : float
 -->
-<!-- 37 -->
+<!-- 39 -->
 ```verse
 Signed(D:direction):float =
     case (D):
@@ -1054,7 +1092,7 @@ assert_semantic_error(3512):
             open_union.A(X : int) =>
             open_union.B(X : int) =>
 -->
-<!-- 38 -->
+<!-- 40 -->
 ```verse
 score := union:
     Points : int
@@ -1094,7 +1132,7 @@ assert_semantic_error(3616):
             _ =>
             _ =>
 -->
-<!-- 39 -->
+<!-- 41 -->
 ```verse
 chat_message := union:
     Text : string
@@ -1118,7 +1156,7 @@ Put specific value patterns before the general binding pattern for the same vari
 
 A variant's payload can refer to the union being defined. The compiler does not require a non-recursive variant, but without one no value of the union can ever be built, so give every recursive union at least one:
 
-<!-- 40 -->
+<!-- 42 -->
 ```verse
 peano := union:
     Zero : void
@@ -1135,7 +1173,7 @@ ToInt(Three) = 3
 
 The recursion can also go through another type, which makes unions a natural fit for trees and other recursive data:
 
-<!-- 41 -->
+<!-- 43 -->
 ```verse
 int_tree := union:
     Empty : void
@@ -1168,7 +1206,7 @@ shape := union:
     Rectangle : tuple(float, float)
     Empty : void
 -->
-<!-- 42 -->
+<!-- 44 -->
 ```verse
 shape.Circle(1.0) = shape.Circle(1.0)      # succeeds - same variant, same payload
 shape.Circle(1.0) <> shape.Circle(2.0)     # succeeds - payloads differ
@@ -1177,7 +1215,7 @@ shape.Empty() = shape.Empty()
 
 Variants are distinct even when they share a payload type. Values from different unions are always unequal, even when the unions are defined identically, and a union value is never equal to an enum value:
 
-<!-- 43 -->
+<!-- 45 -->
 ```verse
 side := union:
     Left : string
@@ -1204,7 +1242,7 @@ assert_semantic_error(3509, 3512):
     mixed_union := union{N : int, C : plain_class}
     Compared : logic = logic{mixed_union.C(plain_class{}) = mixed_union.N(42)}
 -->
-<!-- 44 -->
+<!-- 46 -->
 ```verse
 widget := class{}
 
@@ -1224,7 +1262,7 @@ shape := union:
     Rectangle : tuple(float, float)
     Empty : void
 -->
-<!-- 45 -->
+<!-- 47 -->
 ```verse
 Costs : [shape]int = map{
     shape.Circle(1.0) => 10,
@@ -1242,7 +1280,7 @@ Same[shape.Empty(), shape.Empty()]
 
 A variant used without call parentheses is a *variant constructor*: a function that takes the variant's payload and returns a union value. You can store it and call it later, just like a function:
 
-<!-- 46 -->
+<!-- 48 -->
 ```verse
 id := union:
     Number : int
@@ -1266,7 +1304,7 @@ assert_semantic_error(3547):
     ctor_union := union{S : string}
     MakeS := ctor_union.S
 -->
-<!-- 47 -->
+<!-- 49 -->
 ```verse
 # MakeName := id.Name  # ERROR: module-scope definitions need an explicit type
 MakeName : type{_(:string):id} = id.Name
@@ -1282,7 +1320,7 @@ assert_semantic_error(3509):
         Make := make_union.N
         Make = make_union.N(5)
 -->
-<!-- 48 -->
+<!-- 50 -->
 ```verse
 counter := union:
     Count : int
@@ -1300,7 +1338,7 @@ IsSix(counter.Count) = true
 
 As with enums, variant names can collide with identifiers in an enclosing scope. Qualifying the variant with the union's own name resolves the collision:
 
-<!-- 49 -->
+<!-- 51 -->
 ```verse
 # top level 'S'
 S : string = ""
@@ -1338,7 +1376,7 @@ assert_semantic_error(3509):
     WrongEffect():void =
         C : type{_(:int)<converges>:weak_union} = weak_union.N
 -->
-<!-- 50 -->
+<!-- 52 -->
 ```verse
 pure_value := union<computes>:
     I : int
@@ -1364,7 +1402,7 @@ assert_semantic_error(3662):
     holder := class<persistable><final>:
         U : saved_union = saved_union.V()
 -->
-<!-- 51 -->
+<!-- 53 -->
 ```verse
 rank := union<persistable>:
     Unranked : void
@@ -1376,12 +1414,59 @@ player_record := class<persistable><final>:
 # bad := union<persistable>{Item : widget}  # ERROR: widget (above) is not persistable
 ```
 
+A persistable union can be recursive, like any other union (see [Recursive Unions](#recursive-unions)). The recursion may be direct, may pass through an option, may go round through a second persistable union, or may go through a persistable class that holds the union. Every payload on the way still has to be persistable, and the requirement is checked where the union is defined, whether or not anything stores a value of it:
+
+<!--versetest
+assert_valid:
+    link := union<persistable>{Next : link, End : void}
+    holder := class<persistable><final>{Contents : link}
+
+assert_valid:
+    maybe_link := union<persistable>{Next : ?maybe_link}
+    holder := class<persistable><final>{Contents : maybe_link}
+
+assert_valid:
+    ping := union<persistable>{Other : pong, Stop : void}
+    pong := union<persistable>{Other : ping}
+
+assert_valid:
+    boxed := union<persistable>{Box : box_class, Empty : void}
+    box_class := class<persistable><final>{Contents : boxed}
+
+assert_semantic_error(3662):
+    plain_class := class:
+        Number : int = 4
+    unused_union := union<persistable>{V : void, C : plain_class}
+
+assert_semantic_error(3662):
+    plain_class := class:
+        Number : int = 4
+    ua := union<persistable>{V : void, B : ub}
+    ub := union<persistable>{A : ua, C : plain_class}
+-->
+<!-- 54 -->
+```verse
+quest_chain := union<persistable>:
+    Step : quest_step     # recursion through a persistable class
+    Done : void
+
+quest_step := class<persistable><final>:
+    Title : string = ""
+    Rest : quest_chain = quest_chain.Done()
+
+save_slot := class<persistable><final>:
+    Quests : quest_chain = quest_chain.Done()
+
+# bad_chain := union<persistable>:  # ERROR: plain_class is not persistable,
+#     Next : bad_chain              # recursive union or not
+#     Item : plain_class
+```
+
 ### Parametric Unions
 
 Like structs and classes, unions can be parametric. A parametric union declares one or more type parameters that can be used in its variants' payload types:
 
-<!--NoCompile-->
-<!-- 52 -->
+<!-- 55 -->
 ```verse
 maybe(t:type) := union:
     Some : t
@@ -1404,8 +1489,7 @@ either(l:type, r:type) := union:
     Left : l
     Right : r
 -->
-<!--NoCompile-->
-<!-- 53 -->
+<!-- 56 -->
 ```verse
 GetOr(M:maybe(int), Default:int):int =
     case (M):
@@ -1436,8 +1520,7 @@ assert_semantic_error(3509):
     value_maybe(t:type) := union{Some : t, None : void}
     NotAType(X:value_maybe(5)):void = {}
 -->
-<!--NoCompile-->
-<!-- 54 -->
+<!-- 57 -->
 ```verse
 maybe(t:type) := union:
     Some : t
@@ -1449,6 +1532,26 @@ Count : maybe(int) = maybe(int).Some(1)
 # NotAType(X:maybe(5)):void = {}         # ERROR: the argument must be a type
 ```
 
+The reverse mistake has an error of its own. A union that declares no type parameters cannot be given type arguments, and `id(int)` for a non-parametric `id` is rejected because `id` "is not a parametric type, so it cannot be given type arguments":
+
+<!--versetest
+assert_semantic_error(3699, 3547):
+    plain_id := union{Number : int}
+    Take(X:plain_id(int)):void = {}
+assert_semantic_error(3699, 3506):
+    plain_id := union{Number : int}
+    Make():void = plain_id(int).Number(1)
+-->
+<!-- 58 -->
+```verse
+id := union:
+    Number : int
+    Name : string
+
+First : id = id.Number(1)
+# Take(X:id(int)):void = {}   # ERROR: id is not parametric
+```
+
 Everything else works the same as for regular unions. Parametric unions support every pattern form, follow the same exhaustiveness rules, can be `<open>`, can be recursive, and are comparable (and so usable as map keys) when their payload types are. For example:
 
 <!--versetest
@@ -1456,8 +1559,7 @@ maybe(t:type) := union:
     Some : t
     None : void
 -->
-<!--NoCompile-->
-<!-- 55 -->
+<!-- 59 -->
 ```verse
 chain(t:type) := union:
     Value : t
@@ -1488,8 +1590,7 @@ either(l:type, r:type) := union:
     Left : l
     Right : r
 -->
-<!--NoCompile-->
-<!-- 56 -->
+<!-- 60 -->
 ```verse
 Deep : maybe(either(int, string)) = maybe(either(int, string)).Some(either(int, string).Left(5))
 
@@ -1514,8 +1615,7 @@ assert_semantic_error(3509):
     other_maybe(t:type) := union{Some : t, None : void}
     Unrelated : other_maybe(int) = other_maybe(string).Some("hi")
 -->
-<!--NoCompile-->
-<!-- 57 -->
+<!-- 61 -->
 ```verse
 maybe(t:type) := union:
     Some : t
@@ -1536,8 +1636,7 @@ assert_semantic_error(3509):
     IntOnly(P:int):int = 0
     Bad : contra_handler(rational) = contra_handler(int).Handle(IntOnly)
 -->
-<!--NoCompile-->
-<!-- 58 -->
+<!-- 62 -->
 ```verse
 handler(t:type) := union:
     Handle : t->int
@@ -1561,8 +1660,7 @@ assert_semantic_error(3509):
     Same(P:rational):rational = P
     Bad : inv_transform2(int) = inv_transform2(rational).Apply(Same)
 -->
-<!--NoCompile-->
-<!-- 59 -->
+<!-- 63 -->
 ```verse
 transform(t:type) := union:
     Apply : t->t
@@ -1574,8 +1672,7 @@ IntTransform : transform(int) = transform(int).Apply(Double)
 
 A type parameter that no variant uses makes the union *bivariant*: every instantiation holds exactly the same values, so any instantiation can be used as any other. Compare `marker` with `maybe`. `maybe` uses `t` in `Some`, so the whole union, including its `None`, is covariant. `marker` never uses `t` at all:
 
-<!--NoCompile-->
-<!-- 60 -->
+<!-- 64 -->
 ```verse
 marker(t:type) := union:
     Flag : void
@@ -1595,8 +1692,7 @@ assert_semantic_error(3509):
     mix_maybe(t:type) := union{Some : t, None : void}
     Mixed : []mix_maybe(int) = array{mix_maybe(int).Some(1), mix_maybe(string).Some("hi")}
 -->
-<!--NoCompile-->
-<!-- 61 -->
+<!-- 65 -->
 ```verse
 Pick(Z:logic):maybe(rational) =
     if (Z?) then maybe(int).Some(3) else maybe(rational).None()
@@ -1641,8 +1737,7 @@ assert_semantic_error(3618):
             wrong_maybe(string).Some(S : string) =>
             wrong_maybe(string).None() =>
 -->
-<!--NoCompile-->
-<!-- 62 -->
+<!-- 66 -->
 ```verse
 IsSet(M:maybe(int)):logic =
     case (M):
@@ -1674,8 +1769,7 @@ assert_semantic_error(3532):
     Use(X:opt(int)):void = {}
     Use(X:opt(string)):void = {}
 -->
-<!--NoCompile-->
-<!-- 63 -->
+<!-- 67 -->
 ```verse
 just(t:type) := union:
     Some : t
@@ -1708,8 +1802,7 @@ assert_semantic_error(3512):
             open_box(int).Some(X : int) =>
             open_box(int).None() =>
 -->
-<!--NoCompile-->
-<!-- 64 -->
+<!-- 68 -->
 ```verse
 library := module:
     box<public>(t:type) := union<computes>:
@@ -1744,8 +1837,7 @@ assert_semantic_error(3502):
     MakeLocal():void =
         local_maybe(t:type) := union{Some : t, None : void}
 -->
-<!--NoCompile-->
-<!-- 65 -->
+<!-- 69 -->
 ```verse
 # saved(t:type) := union<persistable>:  # ERROR: parametric unions cannot be persistable
 #     Count : int
