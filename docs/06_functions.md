@@ -29,7 +29,8 @@ function that returns a value may not: `Answer() := 42` is error 3542,
 a missing return type, and wrapping the body in braces, parentheses or
 a `block` makes no difference. The only definitions written as
 `Name(t:type) := ...` are those that compute a *type* from type
-parameters (see [Parametric Classes](10_classes_interfaces.md#parametric-classes)). The result type is
+parameters (see [Parametric Classes](10_classes_interfaces.md#parametric-classes) and
+[Parametric Aliases and Type Positions](11_types.md#parametric-aliases-and-type-positions)). The result type is
 also only a type: control flow has no place in a signature, and a
 `return` written there is error 3548, since `return` belongs to the
 body of a function.

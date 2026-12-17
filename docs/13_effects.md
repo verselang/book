@@ -457,7 +457,8 @@ expected: the call is error 3512, reported as a function with the
 use is the one without a return type, `slot_key(t:type) := t`. A
 definition of that shape is a type-level function, checked to be
 nothing more than a computation on types, and may be used in any type
-position.
+position. The [Types](11_types.md#parametric-aliases-and-type-positions)
+chapter describes these parametric aliases in full.
 
 <!--versetest
 assert_valid<depends_on_library>:
