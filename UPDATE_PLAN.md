@@ -14,6 +14,11 @@ round in progress stands.
   `verse_api_overrides.md`, not just a stub.
 - One chapter per commit, on `main`. Explanatory prose is never cut, and there
   are no bold label lead-ins.
+- No compiler error or warning numbers in text a reader sees. The numbers
+  live only in the hidden `versetest` harnesses, which pin them.
+- The word "macro" is avoided: `class<...>` is "the `class` keyword".
+- Snippet ids are never renumbered. `bin/renumber` only gives an id to a block
+  that lacks one; do not pass `--all`.
 - A finding is a hypothesis until the compiler agrees. Compile-check it as a
   scratch snippet before it becomes a task or is handed to an agent.
 
