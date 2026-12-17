@@ -230,7 +230,28 @@ simply run to completion at once and contribute their value to the result
 tuple. What the compiler does insist on is that at least two of the arms be
 async. A `sync` in which only one arm can suspend has nothing to overlap, so
 the compiler rejects it and suggests writing the arms in
-sequence instead.
+sequence instead. That is error 3538, the same error an immediate
+expression gets wherever an async one is required. A `sync` written
+with a single arm is a different mistake with its own code, 3539:
+every one of these expressions except `branch` needs two or more arms
+before the question of what they do can even be asked.
+
+<!--versetest
+Fetch()<suspends>:int = 1
+assert_semantic_error(3539):
+    Lonely()<suspends>:void = {}
+    OneArm()<suspends>:void =
+        sync:
+            Lonely()
+<#
+-->
+<!-- 05 -->
+```verse
+JustOne()<suspends>:void =
+    sync:
+        Fetch()      # ERROR 3539: a sync needs two or more arms
+```
+<!-- #> -->
 
 ### The race Expression
 
@@ -256,7 +277,7 @@ MediumOperation()<suspends>:int =
     NextTick()
     3
 -->
-<!-- 05 -->
+<!-- 06 -->
 ```verse
 # First to complete wins; the other two are cancelled
 Fastest()<suspends>:int =
@@ -298,7 +319,7 @@ can race against each other:
 cell<public> := class:
     var Sides:int = 0
 -->
-<!-- 06 -->
+<!-- 07 -->
 ```verse
 shape := class:
     Sides:int
@@ -346,7 +367,7 @@ SlowOperation()<suspends>:void = NextTick()
 FastOperation()<suspends>:void = Sleep(0.0)
 Forever()<suspends>:void = loop { NextTick() }
 -->
-<!-- 07 -->
+<!-- 08 -->
 ```verse
 # Tag each arm so the winner identifies itself
 WhoWon()<suspends>:int =
@@ -381,7 +402,7 @@ cell<public> := class:
     var Winner:int = 0
 SlowStart()<suspends>:void = NextTick()
 -->
-<!-- 08 -->
+<!-- 09 -->
 ```verse
 Trace := cell{}
 
@@ -439,7 +460,7 @@ whether the expression is `rush` or `race`:
 cell<public> := class:
     var Trace:int = 0
 -->
-<!-- 09 -->
+<!-- 10 -->
 ```verse
 Trail := cell{}
 Gate := event(int){}
@@ -507,6 +528,77 @@ could lead to resource accumulation. If you need rush-like behavior in
 a loop, wrap it in an async function and call that function from your
 iteration.
 
+### The Scope of an Arm
+
+Each arm of a `sync`, `race` or `rush` is a scope of its own, and so
+is the body of a `branch` and of a `spawn`. A name defined inside an
+arm is visible in the rest of that arm and nowhere else: not in the
+arms that follow it, and not in the code after the expression. This
+is what you would want from arms that run concurrently. A later arm
+may start before an earlier one has got as far as its definition, and
+in a `race` most arms never finish at all, so a name that leaked out
+of an arm would often have nothing behind it.
+
+What an arm computes therefore leaves it in one way only, as the
+arm's value. Bind the result of the whole expression and take the
+pieces from that:
+
+<!--versetest
+cell<public> := class:
+    var Total:int = 0
+Scan()<suspends>:int = 3
+Probe()<suspends>:int = 4
+assert_valid:
+    vpackage(BeforeArmScopes, /ArmScopes, ?UploadedAtFNVersion:=3099):
+        snippet:
+            Scan()<suspends>:int = 3
+            Probe()<suspends>:int = 4
+            Survey()<suspends>:int =
+                sync:
+                    Found:int = Scan()
+                    Probe()
+                Found
+assert_semantic_error(3506):
+    vpackage(AfterArmScopes, /ArmScopes, ?UploadedAtFNVersion:=3100):
+        snippet:
+            Scan()<suspends>:int = 3
+            Probe()<suspends>:int = 4
+            Survey()<suspends>:int =
+                sync:
+                    Found:int = Scan()
+                    Probe()
+                Found
+-->
+<!-- 11 -->
+```verse
+Survey()<suspends>:int =
+    Results := sync:
+        block:
+            Found := Scan()   # Found exists only inside this arm
+            Found * 2
+        Probe()
+    # Writing Found here would be an unknown identifier
+    Results(0) + Results(1)
+```
+<!--versetest
+Sum := cell{}
+RunSurvey()<suspends>:void =
+    set Sum.Total = Survey()
+spawn{RunSurvey()}
+Sum.Total = 10
+-->
+
+Using a name from another arm, or after the expression, is error 3506,
+the ordinary unknown identifier.
+
+!!! note "Changed in Fortnite 31.00"
+    Before 31.00 the arms did not introduce scopes. A definition written
+    in one arm was visible in the arms after it and in the code following
+    the whole expression, so `sync` with the arms `Found:int = Scan()` and
+    `Probe()`, followed by a use of `Found`, compiled. Projects uploaded
+    before 31.00 keep that behaviour; from 31.00 on the same code is
+    error 3506.
+
 ### Returning from Concurrent Arms
 
 A `return` statement written directly inside a `sync`, `race`, or `rush` arm
@@ -521,7 +613,7 @@ cell<public> := class:
     var PastSync:int = 0
     var Result:int = 0
 -->
-<!-- 10 -->
+<!-- 12 -->
 ```verse
 Trace := cell{}
 
@@ -558,7 +650,7 @@ cell<public> := class:
     var PastSync:int = 0
     var Result:int = 0
 -->
-<!-- 11 -->
+<!-- 13 -->
 ```verse
 Steps := cell{}
 
@@ -617,7 +709,7 @@ assert_semantic_error(3566):
         return
 <#
 -->
-<!-- 12 -->
+<!-- 14 -->
 ```verse
 Spawner()<suspends>:void =
     spawn:
@@ -660,7 +752,7 @@ cell<public> := class:
     var BodyFinished:int = 0
     var CleanedUp:int = 0
 -->
-<!-- 13 -->
+<!-- 15 -->
 ```verse
 Trace := cell{}
 
@@ -702,11 +794,63 @@ complete, like logging analytics events or saving player progress. For
 those tasks, use `spawn` instead, which runs independently of its
 creating scope.
 
-Like rush, branch faces restrictions with iteration expressions. You
-cannot use branch directly inside a loop or for body, as this could
-lead to an unbounded number of background tasks. The workaround
-remains the same: encapsulate the branch in an async function and call
-that function from your iteration.
+Unlike rush, branch may be written directly inside a `loop` or `for`
+body: each iteration starts one more background task, all of them
+owned by the enclosing function and all of them cancelled when it
+returns. That is convenient, and it is also how an unbounded number of
+background tasks comes about, so make sure the iteration is bounded or
+that the tasks finish on their own. The compiler's test suite records
+that the older BPVM rejects `branch` in a loop just as it rejects
+`rush`; code that has to build there keeps the old workaround of
+encapsulating the branch in an async function and calling that
+function from the iteration.
+
+<!--versetest
+cell<public> := class:
+    var Started:int = 0
+-->
+<!-- 16 -->
+```verse
+Count := cell{}
+
+Pulse()<suspends>:void =
+    set Count.Started += 1
+    NextTick()
+
+StartPulses()<suspends>:void =
+    for (I := 1..3):
+        branch:          # Allowed in a loop: three background tasks
+            Pulse()
+    NextTick()
+```
+<!--versetest
+spawn{StartPulses()}
+Count.Started = 3
+-->
+
+The body of a `branch` is not a failure context. A failable expression
+written directly in it, such as indexing an array, has nowhere to fail
+to and is rejected with error 3512, exactly as it would be in the body
+of the enclosing function. Give the failure a context of its own, with
+`if` or `or`, inside the branch:
+
+<!--versetest
+assert_semantic_error(3512):
+    G()<suspends>:void = {}
+    F()<suspends>:void =
+        branch:
+            X := array{1}[0]
+            G()
+Announce(:int)<suspends>:void = {}
+-->
+<!-- 17 -->
+```verse
+AnnounceFirst(Scores:[]int)<suspends>:void =
+    branch:
+        # Top := Scores[0] on its own line here is an error: no failure context
+        if (Top := Scores[0]):
+            Announce(Top)
+```
 
 ## Unstructured Concurrency
 
@@ -723,7 +867,7 @@ for typical concurrent patterns.
 <!--versetest
 LongRunningTask()  <suspends> :int=0
 -->
-<!-- 14 -->
+<!-- 18 -->
 ```verse
 # spawn returns a task(t) you can hold on to
 BackgroundTask:task(int) = spawn{LongRunningTask()}
@@ -751,7 +895,7 @@ assert_semantic_error(3511, 3538):
     G12()<suspends>:void =
         spawn{FailableWork12()}
 -->
-<!-- 15 -->
+<!-- 19 -->
 ```verse
 AsyncWork()<suspends>:void =
     Sleep(1.0)
@@ -773,7 +917,7 @@ handles the failure internally:
 <!--versetest
 FailableWork<public>()<computes><decides>:void = {}
 -->
-<!-- 16 -->
+<!-- 20 -->
 ```verse
 SafeFailableWork()<suspends>:void =
     if (FailableWork[]):
@@ -782,6 +926,34 @@ SafeFailableWork()<suspends>:void =
         Print("Work failed, but handled gracefully")
 
 spawn{SafeFailableWork()}  # Valid - failure handled inside
+```
+
+The braces of a `spawn` hold exactly one thing, a single call of a
+`<suspends>` function. It is not a block of code. An immediate
+expression there, even one wrapped up as `spawn{block{1}}`, is error
+3538, and two calls separated by a comma, `spawn{G(), G()}`, are
+reported as error 3508, a wrong number of arguments. Work that takes
+several steps goes into a function of its own, which is then spawned.
+
+<!--versetest
+assert_semantic_error(3508):
+    vpackage(SpawnTwo, /NotVerse.org/SpawnTwo, ?Scope:=PublicUser):
+        snippet:
+            G()<suspends>:void = {}
+            F():void =
+                spawn{G(), G()}
+assert_semantic_error(3538, 3538):
+    F():void = spawn{ block{ 1 } }
+LoadLevel()<suspends>:void = {}
+StartMusic()<suspends>:void = {}
+-->
+<!-- 21 -->
+```verse
+Prepare()<suspends>:void =
+    LoadLevel()
+    StartMusic()
+
+spawn{Prepare()}     # One call; the steps live in Prepare
 ```
 
 Spawn finds its place in specific architectural patterns. Global
@@ -809,7 +981,7 @@ cell<public> := class:
     var BodyFinished:int = 0
     var CleanedUp:int = 0
 -->
-<!-- 17 -->
+<!-- 22 -->
 ```verse
 Trace := cell{}
 
@@ -864,11 +1036,94 @@ successfully and returned a result; completion is terminal, and a completed
 task never changes state again. It is *canceled* if it was stopped before it
 could complete, which is likewise terminal — canceled tasks cannot resume.
 
-Two further words name unions of those states rather than states of their own.
-A task is *settled* if it has reached either the completed or the canceled
-state, which is to say that it is no longer executing. It is *uninterrupted*
-if it completed successfully without being canceled, and *interrupted* if it
-was canceled; these last two are simply aliases for completed and canceled.
+Between active and canceled there is a fourth state. A task that has been told
+to cancel but still has `defer` blocks to run is *canceling*: it is no longer
+doing its work, but it is still executing, and it becomes canceled only when
+the last of its cleanup code has finished. A task with no `defer` code to run
+skips this state and goes straight from active to canceled.
+
+Four further words name unions of those states rather than states of their
+own, and they come in two pairs. The first pair asks whether the task is still
+executing. A task is *unsettled* while it is active or canceling, and *settled*
+once it has reached either the completed or the canceled state, which is to say
+that it is no longer executing. The second pair asks whether a cancellation has
+reached it. A task is *uninterrupted* if it is active or completed, and
+*interrupted* if it is canceling or canceled. These are not aliases for
+completed and canceled: a task that is still running is uninterrupted although
+it has completed nothing, and a task in the middle of its `defer` blocks is
+already interrupted although it is not yet canceled.
+
+| State | Unsettled / settled | Uninterrupted / interrupted |
+|:------|:--------------------|:----------------------------|
+| Active | Unsettled | Uninterrupted |
+| Completed | Settled | Uninterrupted |
+| Canceling | Unsettled | Interrupted |
+| Canceled | Settled | Interrupted |
+
+Each of the eight words is a failable query on the task, written with square
+brackets: `Active[]`, `Completed[]`, `Canceling[]`, `Canceled[]`,
+`Unsettled[]`, `Settled[]`, `Uninterrupted[]` and `Interrupted[]`. The example
+below looks at one task three times: while it is suspended, from inside its own
+`defer` while it is being cancelled, and after the cancellation has finished.
+
+<!--versetest
+cell<public> := class:
+    var Watched:?task(void) = false
+    var WhileRunning:logic = false
+    var WhileCleaningUp:logic = false
+    var Afterwards:logic = false
+    var Finished:logic = false
+assert_semantic_error(3593):
+    vpackage(TaskQuery, /NotVerse.org/TaskQuery, ?Scope:=PublicUser):
+        snippet:
+            using { /Verse.org/Concurrency }
+            G()<suspends>:void = {}
+            F():void =
+                T := spawn{G()}
+                if (T.Active[]) {}
+-->
+<!-- 23 -->
+```verse
+Trace := cell{}
+
+Worker()<suspends>:void =
+    defer:
+        # Runs during the cancellation: canceling, but not yet canceled
+        if (T := Trace.Watched?, T.Canceling[], T.Interrupted[], T.Unsettled[], not T.Canceled[]):
+            set Trace.WhileCleaningUp = true
+    loop:
+        NextTick()
+
+Supervise()<suspends>:void =
+    T := spawn{Worker()}
+    set Trace.Watched = option{T}
+    if (T.Active[], T.Uninterrupted[], T.Unsettled[]):
+        set Trace.WhileRunning = true
+    T.Cancel()
+    if (T.Canceled[], T.Interrupted[], T.Settled[], not T.Canceling[]):
+        set Trace.Afterwards = true
+
+Quick()<suspends>:int = 1
+
+CheckFinished()<suspends>:void =
+    Done := spawn{Quick()}      # Never suspends, so it has already completed
+    if (Done.Completed[], Done.Uninterrupted[], Done.Settled[], not Done.Interrupted[]):
+        set Trace.Finished = true
+```
+<!--versetest
+spawn{Supervise()}
+spawn{CheckFinished()}
+Trace.WhileRunning?
+Trace.WhileCleaningUp?
+Trace.Afterwards?
+Trace.Finished?
+-->
+
+The queries are not yet open to creator code. All eight are declared
+`<epic_internal>`, as is `Cancel()`, so calling one from an ordinary project
+is rejected with error 3593, an invalid access. They are described here
+because they are the vocabulary in which the behaviour of tasks is specified,
+and because the states exist whether or not a program can ask about them.
 
 ### Task.Cancel()
 
@@ -884,7 +1139,7 @@ context — an immediate function cannot cancel a task, and trying is rejected:
 cell<public> := class:
     var CleanedUp:int = 0
 -->
-<!-- 18 -->
+<!-- 24 -->
 ```verse
 Trace := cell{}
 
@@ -931,7 +1186,7 @@ that cancellation on to the caller.
 <!--versetest
 BackgroundWork()<computes><suspends>:int=42
 -->
-<!-- 19 -->
+<!-- 25 -->
 ```verse
 AwaitTwice()<suspends>:tuple(int, int) =
     ComputeTask:task(int) = spawn{BackgroundWork()}
@@ -956,7 +1211,7 @@ cancelling it from the other:
 <!--versetest
 ProcessData()<suspends>:void={}
 -->
-<!-- 20 -->
+<!-- 26 -->
 ```verse
 StartTask()<suspends>:void =
     DataTask:task(void) = spawn{ProcessData()}
@@ -981,7 +1236,7 @@ Task1()<suspends>:int=1
 Task2()<suspends>:int=2
 Task3()<suspends>:int=3
 -->
-<!-- 21 -->
+<!-- 27 -->
 ```verse
 AwaitAll()<suspends>:tuple(int, int, int) =
     T1 := spawn{Task1()}
@@ -1030,7 +1285,7 @@ ComputeValue<public>()<suspends>:int = 42
 Op1()<suspends>:void = {}
 Op2()<suspends>:void = {}
 -->
-<!-- 22 -->
+<!-- 28 -->
 ```verse
 EveryKind()<suspends>:int =
     Sleep(1.0)                          # Timing
@@ -1051,7 +1306,7 @@ be canceled until it reaches the next suspension point:
 cell<public> := class:
     var Steps:int = 0
 -->
-<!-- 23 -->
+<!-- 29 -->
 ```verse
 Counted := cell{}
 
@@ -1083,7 +1338,7 @@ completely — the task is now cancelled after its first iteration:
 cell<public> := class:
     var Steps:int = 0
 -->
-<!-- 24 -->
+<!-- 30 -->
 ```verse
 Counted := cell{}
 
@@ -1135,7 +1390,7 @@ in concurrent code:
 cell<public> := class:
     var Released:int = 0
 -->
-<!-- 25 -->
+<!-- 31 -->
 ```verse
 Trace := cell{}
 
@@ -1160,6 +1415,51 @@ spawn{RunTimeout()}
 Trace.Released = 42
 -->
 
+A `defer` that runs because of a cancellation is still ordinary code,
+and it can still go wrong. If it raises a runtime error (see
+[Runtime Errors](08_failure.md#runtime-errors)), the error is not
+swallowed by the cancellation that triggered it. The cancellation
+itself raises: the error surfaces from the `race` whose losing arm was
+being unwound, or from the `Cancel()` call that asked for the task to
+stop. Keep cleanup code simple enough that it cannot fail in this way.
+
+<!--versetest
+assert_runtime_error:
+    Cleanup()<suspends>:void =
+        defer:
+            Err("cleanup went wrong")
+        loop { NextTick() }
+    Timeout()<suspends>:void =
+        race:
+            Cleanup()
+            NextTick()
+    spawn{Timeout()}
+    CoroUtils.Tick(3)
+<#
+-->
+<!-- 32 -->
+```verse
+Cleanup()<suspends>:void =
+    defer:
+        Err("cleanup went wrong")   # Raises while the arm is being cancelled
+    loop { NextTick() }
+
+Timeout()<suspends>:void =
+    race:
+        Cleanup()                   # Loses, is cancelled, and its defer raises
+        NextTick()                  # ...so the race raises a runtime error
+```
+<!-- #> -->
+
+The guarantee that a `defer` runs on cancellation holds wherever the
+`defer` sits: at the top of a function whose body is suspended in a
+`race` when the function's task is cancelled, as much as inside an arm.
+The compiler's test suite records one exception on the older BPVM,
+which drops a function-scope `defer` in exactly that situation, and
+it records the workaround that does run there: put the `defer` in a
+`branch` that then waits forever, so that the cleanup belongs to a
+child task that is cancelled along with the function.
+
 #### No Suspending in defer
 
 defer blocks cannot contain suspending operations. This ensures
@@ -1181,7 +1481,7 @@ assert_semantic_error(3512, 3512):
         Nap(2.0)
 <#
 -->
-<!-- 26 -->
+<!-- 33 -->
 ```verse
 BadDefer()<suspends>:void =
     defer:
@@ -1203,7 +1503,7 @@ The fundamental timing function suspends execution for a specified duration:
 <!--versetest
 ExpensiveOperation(:int):void={}
 -->
-<!-- 27 -->
+<!-- 34 -->
 ```verse
 Pace()<suspends>:void =
     Sleep(1.0)      # One second
@@ -1236,7 +1536,7 @@ UpdatePhysics():void={}
 CheckCollisions():void={}
 PerformAction():void={}
 -->
-<!-- 28 -->
+<!-- 35 -->
 ```verse
 # Process game logic every tick
 GameLoop()<suspends>:void =
@@ -1280,7 +1580,7 @@ ProcessFrame()<computes>:logic=false
 Float(:int)<computes>:float=0.0
 SetPosition(:float):void={}
 -->
-<!-- 29 -->
+<!-- 36 -->
 ```verse
 PerformDelayedAction()<suspends>:void =
     Sleep(2.0)
@@ -1306,7 +1606,7 @@ timestamp—the number of seconds elapsed since January 1, 1970,
 measuring durations, and synchronizing with external systems that use
 Unix time.
 
-<!-- 30 -->
+<!-- 37 -->
 ```verse
 LogEvent(Message:string)<transacts>:void =
     Timestamp := GetSecondsSinceEpoch()
@@ -1328,7 +1628,7 @@ of an arbitrary amount of work therefore always differ by zero:
 DoExpensiveWork()<transacts>:void = {}
 PerformDatabaseUpdates()<transacts>:void = {}
 -->
-<!-- 31 -->
+<!-- 38 -->
 ```verse
 MeasureTransactionTime()<transacts>:float =
     StartTime := GetSecondsSinceEpoch()
@@ -1356,7 +1656,7 @@ databases, or APIs that speak Unix time. Session tracking is the
 simplest of these—stamp the object on creation and subtract later:
 
 <!--versetest-->
-<!-- 32 -->
+<!-- 39 -->
 ```verse
 player_session := class:
     LoginTime:float
@@ -1379,7 +1679,7 @@ the same transaction always refuses the second request:
 PerformAction()<transacts>:void={}
 ShowCooldownMessage()<transacts>:void={}
 -->
-<!-- 33 -->
+<!-- 40 -->
 ```verse
 rate_limiter := class:
     var LastAction:float = 0.0
@@ -1416,7 +1716,7 @@ real time from a loop that yields, and act once the deadline passes.
 <!--versetest
 PerformAction<public>()<suspends>:void = {}
 -->
-<!-- 34 -->
+<!-- 41 -->
 ```verse
 # Wait until a specific time
 WaitUntil(TargetTime:float)<suspends>:void =
@@ -1455,7 +1755,7 @@ to each awaiting task:
 cell<public> := class:
     var Received:int = 0
 -->
-<!-- 35 -->
+<!-- 42 -->
 ```verse
 Consumed := cell{}
 GameEvent := event(int){}          # A channel carrying integers
@@ -1483,16 +1783,49 @@ Consumed.Received = 42
 
 When `Await()` is called on an event, the calling task suspends until
 another task calls `Signal()` with a value. The signaled value is
-delivered to one waiting task, and execution resumes. If multiple
-tasks await the same event, each `Signal()` wakes exactly one
-awaiter—signals and awaits pair up one-to-one.
+delivered to the waiting task, and execution resumes. If multiple
+tasks await the same event, a single `Signal()` wakes all of them, and
+each receives the same value—a signal goes to every task that was
+already waiting when it was sent, and to no other.
+
+<!--versetest
+cell<public> := class:
+    var First:int = 0
+    var Second:int = 0
+    var Order:string = ""
+-->
+<!-- 43 -->
+```verse
+Heard := cell{}
+Bell := event(int){}
+
+ListenFirst()<suspends>:void =
+    set Heard.First = Bell.Await()
+    set Heard.Order += "first "
+
+ListenSecond()<suspends>:void =
+    set Heard.Second = Bell.Await()
+    set Heard.Order += "second"
+
+spawn{ListenFirst()}
+spawn{ListenSecond()}
+Bell.Signal(5)          # One signal, two waiting tasks
+
+Heard.First = 5
+Heard.Second = 5
+Heard.Order = "first second"
+```
+
+The waiting tasks are resumed in the order in which they began to
+wait. Each runs until it next suspends, and then the next one is
+resumed.
 
 The pairing is strictly one-way in time: a `Signal()` that arrives
 while nobody is waiting is discarded rather than queued. A basic event
 is a rendezvous, not a mailbox, which is why the consumer above is
 started first and the producer only signals after a delay.
 
-This one-to-one matching makes events perfect for task
+This matching of a signal with the tasks waiting for it makes events perfect for task
 coordination. Think of a player action system: the input handler
 signals button presses while the gameplay system awaits them. Or
 consider an AI pathfinding request: the game logic signals destination
@@ -1506,7 +1839,7 @@ them with `race` to implement timeouts on event waiting:
 cell<public> := class:
     var Got:?int = false
 -->
-<!-- 36 -->
+<!-- 44 -->
 ```verse
 Outcome := cell{}
 GameEvent := event(int){}
@@ -1537,37 +1870,85 @@ matches the provided arguments (:comparable)".
 ### Sticky Events
 
 !!! note "Unreleased Feature"
-    Sticky Events have not yet been released and is not currently available.
+    Sticky events have not yet been released to creators. The type exists,
+    but it is defined in the module `/Verse.org/Restricted` rather than in
+    `/Verse.org/Concurrency`, and that module is not offered to creator
+    code. Without `using { /Verse.org/Restricted }` the name `sticky_event`
+    is an unknown identifier, error 3506. The examples in this section are
+    compiled with that `using` in place.
 
-While basic events deliver each signal to exactly one awaiter,
+While basic events deliver each signal only to the tasks already waiting for it,
 `sticky_event(t)` remembers the last signaled value and delivers it to
-all subsequent awaits until a new value is signaled:
+all subsequent awaits until the signal is cleared:
 
-<!--NoCompile-->
-<!-- 37 -->
+<!--versetest
+using { /Verse.org/Restricted }
+cell<public> := class:
+    var First:int = 0
+    var Second:int = 0
+    var Third:int = 0
+    var Late:int = 0
+assert_semantic_error(3506):
+    Unavailable():void =
+        StateEvent := sticky_event(int){}
+-->
+<!-- 45 -->
 ```verse
+Seen := cell{}
 StateEvent := sticky_event(int){}
+
+not StateEvent.IsSignaled[]     # A new sticky event starts out clear
 
 # Signal once
 StateEvent.Signal(100)
+StateEvent.IsSignaled[]
 
-# Multiple awaits all receive the same value
-Value1 := StateEvent.Await()  # Gets 100
-Value2 := StateEvent.Await()  # Gets 100 again
-Value3 := StateEvent.Await()  # Still gets 100
+# Multiple awaits all receive the same value, without suspending
+ReadThree()<suspends>:void =
+    set Seen.First = StateEvent.Await()   # Gets 100
+    set Seen.Second = StateEvent.Await()  # Gets 100 again
+    set Seen.Third = StateEvent.Await()   # Still gets 100
+spawn{ReadThree()}
+Seen.First = 100
+Seen.Second = 100
+Seen.Third = 100
 
-# New signal updates the sticky value
+# Clear the signal before signaling again
+StateEvent.ClearSignal()
+not StateEvent.IsSignaled[]
+
+ReadLate()<suspends>:void =
+    set Seen.Late = StateEvent.Await()    # Clear again, so this one waits
+spawn{ReadLate()}
+Seen.Late = 0
+
 StateEvent.Signal(200)
-Value4 := StateEvent.Await()  # Gets 200
-Value5 := StateEvent.Await()  # Also gets 200
+Seen.Late = 200
 ```
+
+A sticky event is in one of two conditions, signaled or clear, and it
+has two members beyond those of `event(t)` for dealing with them.
+`IsSignaled[]` is a failable query that succeeds while the event is
+signaled. `ClearSignal()` returns the event to the clear condition, and
+does nothing if it is already clear. While the event is clear, `Await()`
+suspends just as it does on a basic event, and `Signal` wakes every
+task that is waiting, again as on a basic event, but then leaves the event
+signaled. While it is signaled, every `Await()` completes immediately
+with the remembered value.
+
+The one thing a signaled sticky event will not accept is a second
+`Signal`. The value cannot be replaced in place: signaling an event
+that is already signaled is a fatal error that stops the program, not
+a failure that can be handled. Call `ClearSignal()` first, as the
+example does, whenever the state is to change. Awaiters that arrive
+between the `ClearSignal()` and the next `Signal` simply wait for it.
 
 Sticky events excel at representing state changes that multiple
 consumers need to observe. Unlike basic events where each signal
-disappears after one await, sticky events maintain the current
+disappears once it has been delivered, sticky events maintain the current
 state. Consider a game phase system: when the phase changes from
 "Lobby" to "Playing", every system that checks the phase should see
-"Playing", not have one system consume the signal while others miss
+"Playing", not have the systems that were waiting receive the signal while later ones miss
 it.
 
 The sticky behavior creates a form of eventually consistent state. If
@@ -1579,23 +1960,52 @@ just changed?".
 
 ### Subscribable Events
 
-!!! note "Unreleased Feature"
-    Subscribable Events have not yet been released and is not currently available.
+!!! note "Available from Fortnite 43.00"
+    Before 43.00 an `event(t)` could only be awaited: it had no
+    `Subscribe` method, and calling one was error 3506, an unknown member.
+    From 43.00 every `event(t)` can be subscribed to as well. There is
+    no separate `subscribable_event` type to reach for; that name is an
+    unknown identifier, also error 3506.
 
-The `subscribable_event` type implements the observer pattern,
-allowing multiple handlers to react to each signal. Unlike events
-where awaiting tasks explicitly wait, subscribable events let you
+Subscribing to an event implements the observer pattern,
+allowing multiple handlers to react to each signal. Unlike awaiting,
+where tasks explicitly wait, subscribing lets you
 register callback functions that execute automatically when values are
 signaled:
 
-<!--NoCompile-->
-<!-- 38 -->
+<!--versetest
+cell<public> := class:
+    var Logged:int = 0
+    var Shown:int = 0
+    var Checked:int = 0
+assert_semantic_error<depends_on_library>(3506):
+    vpackage(BeforeSubscribe, /SubscribeGate, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=4299):
+        snippet:
+            using { /Verse.org/Concurrency }
+            H(:int):void = {}
+            F():void =
+                E := event(int){}
+                E.Subscribe(H)
+assert_valid<depends_on_library>:
+    vpackage(AfterSubscribe, /SubscribeGate, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Verse.org/Concurrency }
+            H(:int):void = {}
+            F():void =
+                E := event(int){}
+                E.Subscribe(H)
+assert_semantic_error(3506):
+    F():void =
+        E := subscribable_event(int){}
+-->
+<!-- 46 -->
 ```verse
-LogScore(:int):void={}
-UpdateUI(:int):void={}
-CheckAchievements(:int):void={}
+Seen := cell{}
+LogScore(Score:int):void = set Seen.Logged += Score
+UpdateUI(Score:int):void = set Seen.Shown += Score
+CheckAchievements(Score:int):void = set Seen.Checked += Score
 
-ScoreEvent := subscribable_event(int){}
+ScoreEvent := event(int){}
 
 # Subscribe multiple handlers
 Logger := ScoreEvent.Subscribe(LogScore)
@@ -1604,23 +2014,48 @@ AchievementChecker := ScoreEvent.Subscribe(CheckAchievements)
 
 # Signal invokes all subscribed handlers
 ScoreEvent.Signal(1000)  # Calls LogScore(1000), UpdateUI(1000), CheckAchievements(1000)
+Seen.Logged = 1000
+Seen.Shown = 1000
+Seen.Checked = 1000
 
 # Unsubscribe to stop receiving signals
 Logger.Cancel()
 ScoreEvent.Signal(2000)  # Only calls UpdateUI and CheckAchievements
+Seen.Logged = 1000
+Seen.Shown = 3000
+Seen.Checked = 3000
 ```
+
+A handler is an ordinary function taking the signaled value. It is
+not `<suspends>`, so it runs to completion inside the call to
+`Signal` and should return promptly; a handler with asynchronous work
+to do can `spawn` a task for it. Awaiting and subscribing are not
+alternatives that an event must choose between. The same event can
+have tasks parked in `Await()` and handlers registered with
+`Subscribe`, and one `Signal` reaches both. What differs is the cost
+to the listener: an `Await()` hears one signal and must be called
+again, in a loop, to hear the next, missing any signal sent while the
+task was busy elsewhere, whereas a subscription stays in place and
+its handler runs for every signal until it is cancelled.
 
 Each subscription returns a `cancelable` object that lets you
 unsubscribe by calling `Cancel()`. Once canceled, that handler stops
 receiving signals. This provides fine-grained control over handler
 lifetimes, essential for systems that come and go during gameplay.
 
-Subscribable events shine in broadcast scenarios where multiple
+A `Signal` calls every handler that is subscribed at that moment, once
+each. Subscriptions are counted, not handlers: subscribing the same
+function twice yields two subscriptions, the function is called twice
+for each signal, and cancelling one of the two leaves the other in
+place. No order among the handlers is promised, so handlers should not
+depend on which of them runs first.
+
+Subscriptions shine in broadcast scenarios where multiple
 independent systems need to react to the same occurrence. When a
 player scores points, the UI needs to update, the audio system needs
 to play a sound, the achievement system needs to check for unlocks,
-and the analytics system needs to log the event. With subscribable
-events, each system registers its handler independently, and every
+and the analytics system needs to log the event. With
+subscriptions, each system registers its handler independently, and every
 signal reaches all interested parties.
 
 ### The awaitable and signalable Interfaces
@@ -1632,7 +2067,7 @@ reference rather than written out again — repeating them in your own
 code is rejected as an ambiguous definition:
 
 <!--NoCompile-->
-<!-- 39 -->
+<!-- 47 -->
 ```verse
 awaitable(t:type) := interface:
     Await()<suspends>:t
@@ -1658,7 +2093,7 @@ assert_semantic_error(3506):
     G65b(Target:signalable(int))<suspends>:void =
         Value := Target.Await()
 -->
-<!-- 40 -->
+<!-- 48 -->
 ```verse
 # This function can only await, not signal
 ConsumerFunction(Source:awaitable(int))<suspends>:void =
@@ -1684,6 +2119,53 @@ interface to consumers for reading and a `signalable` interface to
 producers for writing, ensuring neither side can accidentally use the
 wrong operation.
 
+Subscribing has interfaces of its own. `subscribable(t)` is the
+capability of having handlers registered with `Subscribe`, and
+`listenable(t)` combines it with `awaitable(t)`: something that can be
+listened to in either way but not signaled. An `event(t)` implements
+`listenable(t)`, so an event can be handed out under that type to code
+that should hear it without being able to fire it.
+
+Typing a field as `listenable(t)` hides `Signal` from the type
+checker, but the object behind the field is still the event itself.
+`MakeProxyListenable` goes one step further. It wraps a listenable in
+a `proxy_listenable(t)`, a separate object that forwards `Await` and
+`Subscribe` to the original and has no `Signal` at all. The usual
+arrangement is a private event that the owner signals, next to a
+public field initialized with a proxy of it:
+
+<!--versetest
+cell<public> := class:
+    var Total:int = 0
+-->
+<!-- 49 -->
+```verse
+scoreboard := class:
+    Scored<private><final>:event(int) = event(int){}
+    OnScored<public>:listenable(int) = MakeProxyListenable(Scored)
+
+    Add(Points:int):void =
+        Scored.Signal(Points)       # Only the scoreboard can signal
+
+Sum := cell{}
+Tally(Points:int):void = set Sum.Total += Points
+
+Board := scoreboard{}
+Board.OnScored.Subscribe(Tally)     # Everyone else can only listen
+Board.Add(4)
+Board.Add(6)
+Sum.Total = 10
+```
+
+The private event is marked `<final>` because the default value of
+one field may refer only to fields that cannot be overridden.
+
+!!! note "Available from Fortnite 43.00"
+    `event(t)` implements `listenable(t)` from 43.00, and
+    `proxy_listenable` and `MakeProxyListenable` are available from the
+    same version. Before 43.00 an event implemented only `awaitable(t)`
+    and `signalable(t)`.
+
 ### Transactional Behavior
 
 Event subscriptions participate in Verse's transactional system. If a
@@ -1694,23 +2176,29 @@ Similarly, `Cancel()` operations are transactional. If you cancel a
 subscription within a transaction that later fails, the subscription
 remains active. Both directions are visible in the same fragment:
 
-<!--NoCompile-->
-<!-- 41 -->
+<!--versetest
+cell<public> := class:
+    var Calls:int = 0
+-->
+<!-- 50 -->
 ```verse
-Handler(:int):void={}
+Count := cell{}
+Handler(:int):void = set Count.Calls += 1
 
-MyEvent := subscribable_event(int){}
+MyEvent := event(int){}
 
 if:
     Sub := MyEvent.Subscribe(Handler)
     false?                  # Transaction fails, so the subscribe is undone
 MyEvent.Signal(100)         # Handler is not called
+Count.Calls = 0
 
 Live := MyEvent.Subscribe(Handler)
 if:
     Live.Cancel()
     false?                  # Transaction fails, so the cancel is undone
 MyEvent.Signal(100)         # Handler is called after all
+Count.Calls = 1
 ```
 
 This transactional integration ensures that event subscriptions
@@ -1735,7 +2223,7 @@ FindPath(Start:int, Goal:int)<computes>:int = Start * 10 + Goal
 cell<public> := class:
     var Path:int = 0
 -->
-<!-- 42 -->
+<!-- 51 -->
 ```verse
 Found := cell{}
 PathRequest := event(tuple(int, int)){}   # (start, goal)
@@ -1765,22 +2253,46 @@ them the right choice for state that several systems need to observe:
 every system that awaits the phase sees the current one, whether it
 started awaiting before or after the change was signalled.
 
-<!--NoCompile-->
-<!-- 43 -->
+<!--versetest
+using { /Verse.org/Restricted }
+game_phase<public> := enum:
+    Lobby
+    Playing
+cell<public> := class:
+    var UIPhase:game_phase = game_phase.Lobby
+    var AIPhase:game_phase = game_phase.Lobby
+-->
+<!-- 52 -->
 ```verse
+Shown := cell{}
+UIUpdate(Phase:game_phase):void = set Shown.UIPhase = Phase
+AIUpdate(Phase:game_phase):void = set Shown.AIPhase = Phase
+
 PhaseChange := sticky_event(game_phase){}
 
 # Both systems see the current phase, whenever they start awaiting
 UISystem()<suspends>:void =
-    loop:
-        UIUpdate(PhaseChange.Await())
+    UIUpdate(PhaseChange.Await())
 
 AISystem()<suspends>:void =
-    loop:
-        AIUpdate(PhaseChange.Await())
+    AIUpdate(PhaseChange.Await())
+
+spawn{UISystem()}                       # Starts waiting before the change
+PhaseChange.Signal(game_phase.Playing)
+spawn{AISystem()}                       # Starts after it, and still sees it
+
+Shown.UIPhase = game_phase.Playing
+Shown.AIPhase = game_phase.Playing
 ```
 
-Subscribable events cover the remaining case, where many systems must
+Neither system wraps its `Await()` in a `loop`. On a basic event that
+is the natural way to handle one signal after another, but a sticky
+event that has been signaled stays signaled, so every `Await()` on it
+returns at once and a loop around it would spin without ever
+suspending. A system that needs to follow a succession of phases has to
+arrange with the signaler for `ClearSignal()` to be called in between.
+
+Subscriptions cover the remaining case, where many systems must
 react to the same occurrence without any of them awaiting: each
 registers a handler with `Subscribe`, as in the inventory, audio,
 achievement and logging systems of the earlier example, and a single
@@ -1799,7 +2311,7 @@ Implement operations with timeouts using `race`:
 <!--versetest
 ActualOperation()<suspends>:void={}
 -->
-<!-- 44 -->
+<!-- 53 -->
 ```verse
 PerformWithTimeout()<suspends>:logic =
     race:
@@ -1819,7 +2331,7 @@ ConnectToServer()<suspends>:void={}
 InitializeUI()<suspends>:void={}
 PrepareAudio()<suspends>:void={}
 -->
-<!-- 45 -->
+<!-- 54 -->
 ```verse
 InitializeGame()<suspends>:void =
     sync:
@@ -1837,7 +2349,7 @@ MonitorPlayerStats()<suspends>:void={}
 UpdateLeaderboards()<suspends>:void={}
 ProcessAchievements()<suspends>:void={}
 -->
-<!-- 46 -->
+<!-- 55 -->
 ```verse
 StartBackgroundSystems()<suspends>:void =
     branch:
@@ -1854,7 +2366,7 @@ Spawn entities with delays:
 <!--versetest
 enemy_class := class {     Spawn()<suspends>:void={} }
 -->
-<!-- 47 -->
+<!-- 56 -->
 ```verse
 SpawnWave(Enemies:[]enemy_class)<suspends>:void =
     for (Enemy : Enemies):
@@ -1867,12 +2379,16 @@ SpawnWave(Enemies:[]enemy_class)<suspends>:void =
 ### Iteration Restrictions
 
 The interaction between iteration and certain concurrency expressions
-requires careful consideration. Rush and branch cannot be used
+requires careful consideration. Rush cannot be used
 directly inside loop or for bodies, a restriction that prevents
 unbounded task accumulation. When you write a loop that might execute
-hundreds or thousands of times, allowing rush or branch directly would
-create that many background tasks, potentially overwhelming the
-system.
+hundreds or thousands of times, allowing rush directly would
+create that many groups of background tasks, potentially overwhelming the
+system. The rejection is error 3552. The other concurrency expressions
+are not restricted in this way: `sync` and `race` leave nothing running
+behind them, and `branch`, although it does, is accepted in a loop (see
+[The branch Expression](#the-branch-expression), which also notes how
+the older BPVM differs).
 
 <!--versetest
 Operation1()<suspends>:void = {}
@@ -1893,9 +2409,25 @@ assert_semantic_error(3552):
             rush:
                 Op76()
                 Op76()
+assert_valid:
+    Op77()<suspends>:void = {}
+    G77()<suspends>:void =
+        for (I := 0..10):
+            sync:
+                Op77()
+                Op77()
+            race:
+                Op77()
+                Op77()
+            branch:
+                Op77()
+        loop:
+            branch:
+                Op77()
+            break
 <#
 -->
-<!-- 48 -->
+<!-- 57 -->
 ```verse
 for (I := 0..10):
     rush:                    # ERROR: rush is not allowed in a loop
@@ -1957,7 +2489,7 @@ assert_semantic_error(3656):
         Nap(1.0)
         Count > 0
 -->
-<!-- 49 -->
+<!-- 58 -->
 ```verse
 HasAmmo(Count:int)<transacts><decides>:void =
     Count > 0
