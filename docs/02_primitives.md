@@ -48,7 +48,10 @@ integers are arbitrary precision and can grow beyond any fixed size.
 However, integer *literals* must fit within a 64-bit signed range
 (`-9,223,372,036,854,775,808` to `9,223,372,036,854,775,807`), and
 integers exceeding 64-bit have limited support (e.g., cannot be used
-in string interpolation or persisted).
+in string interpolation or persisted). The limit on interpolation is
+enforced when the program runs, not when it is compiled: converting such
+a value to a string is a runtime error, as [Overflow and VM
+Differences](#overflow-and-vm-differences) describes.
 
 You can include `int` values within your code as literals.
 
@@ -100,6 +103,52 @@ For integers, the operator `/` is failable, and the result is a
 Code that must behave identically on both VMs should stay inside the signed
 64-bit range.
 
+Arbitrary precision does not mean that nothing can go wrong on VerseVM.
+Three groups of operations stop at the 64-bit boundary there too, and
+each raises a runtime error. A runtime error is not a failure: it cannot
+be caught by `if`, `or`, `not` or any other failure context, so these are
+conditions to rule out beforehand rather than to handle afterwards.
+
+`Quotient` and `Mod` raise a runtime error when the minimum 64-bit
+integer is divided by `-1`, the one integer division whose result does
+not fit in 64 bits. Ordinary division with `/` is not affected, because
+it produces an exact `rational`. `Ceil`, `Floor`, `Round` and `Int` raise
+one when given a finite `float` outside the 64-bit range, which
+[Mathematical Functions](#mathematical-functions) covers. And `ToString`,
+together with string interpolation, raises one for an integer outside the
+64-bit range. To see such a value, hand it to `ToDiagnostic` instead,
+which prints an integer of any size in full.
+
+<!--versetest
+assert_runtime_error("IntegerOverflow"):
+    MinInt:int = -9223372036854775808
+    if (Quotient[MinInt, -1]) {}
+assert_runtime_error("IntegerOverflow"):
+    MinInt:int = -9223372036854775808
+    if (Mod[MinInt, -1]) {}
+assert_runtime_error("GeneratedNativeInternal"):
+    Big:int = 9223372036854775807 * 1000
+    ToString(Big) = ""
+assert_runtime_error("GeneratedNativeInternal"):
+    Big:int = 9223372036854775807 * 1000
+    "{Big}" = ""
+-->
+<!-- 04 -->
+```verse
+MinInt:int = -9223372036854775808
+# Quotient[MinInt, -1]       # runtime error, not failure
+# Mod[MinInt, -1]            # runtime error, not failure
+(MinInt / -1) = 9223372036854775807 + 1   # exact as a rational
+
+Big:int = 9223372036854775807 * 1000      # grows beyond 64 bits
+# ToString(Big)              # runtime error
+# "{Big}"                    # runtime error
+Diagnosis := ToDiagnostic(Big)            # prints 9223372036854775807000
+```
+<!--versetest
+Diagnosis.String = "9223372036854775807000"
+-->
+
 ## Rationals
 
 The `rational` type represents exact fractions as ratios of
@@ -108,7 +157,7 @@ literal directly—integer division using the `/` operator creates
 rationals.
 
 <!--versetest-->
-<!-- 04 -->
+<!-- 05 -->
 ```verse
 X := 7 / 3    # X has type rational, representing exactly 7÷3
 ```
@@ -121,7 +170,7 @@ systems, probability calculations).
 Integer division with `/` produces a rational value. Division by zero fails:
 
 <!--versetest-->
-<!-- 05 -->
+<!-- 06 -->
 ```verse
 Half := 5 / 2           # rational: exactly 5/2
 Third := 10 / 3         # rational: exactly 10/3
@@ -134,7 +183,7 @@ if (not (1 / 0)):
 Rationals are automatically reduced to lowest terms for equality comparisons:
 
 <!--versetest-->
-<!-- 06 -->
+<!-- 07 -->
 ```verse
 # All these are equal - reduced to 5/2
 (5 / 2) = (10 / 4)      # true
@@ -148,7 +197,7 @@ compare as equal regardless of how they were constructed.
 Negative signs are normalized to the numerator:
 
 <!--versetest-->
-<!-- 07 -->
+<!-- 08 -->
 ```verse
 (1 / -3) = (-1 / 3)     # true: negative moves to numerator
 (-1 / -3) = (1 / 3)     # true: double negative becomes positive
@@ -161,7 +210,7 @@ An important property: *`int` is a subtype of `rational`*. This means
 any integer can be used where a rational is expected:
 
 <!--versetest-->
-<!-- 08 -->
+<!-- 09 -->
 ```verse
 ProcessRational(X:rational):rational = X
 
@@ -178,7 +227,7 @@ assert_semantic_error(3510):
     BadFunction(X:rational):int = X
 <#
 -->
-<!-- 09 -->
+<!-- 10 -->
 ```verse
 BadFunction(X:rational):int = X  # Error
 ```
@@ -187,7 +236,7 @@ BadFunction(X:rational):int = X  # Error
 Whole number rationals equal their integer equivalents:
 
 <!--versetest-->
-<!-- 10 -->
+<!-- 11 -->
 ```verse
 (2 / 1) = 2             # true
 2 = (2 / 1)             # true
@@ -201,7 +250,7 @@ Two functions convert rationals to integers: `Floor` rounds toward
 negative infinity, and `Ceil` toward positive infinity.
 
 <!--versetest-->
-<!-- 11 -->
+<!-- 12 -->
 ```verse
 # Positive rationals
 Floor(5 / 2)= 2         # 2.5 → 2 (down)
@@ -229,7 +278,7 @@ When you apply `Floor` or `Ceil` to an integer-valued rational (one
 that reduces to a whole number), it returns that integer:
 
 <!--versetest-->
-<!-- 12 -->
+<!-- 13 -->
 ```verse
 # Integer-valued rationals
 PositiveRational:rational = 5
@@ -248,7 +297,7 @@ Ceil(10 / 2) = 5              # 10/2 = 5/1, returns 5
 Rationals can be used as parameter and return types:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 14 -->
 ```verse
 # Function returning rational
 Half(X:int)<computes><decides>:rational = X / 2
@@ -269,7 +318,7 @@ assert_semantic_error(3532):
     ProcessValue(X:rational):void = {}
 <#
 -->
-<!-- 14 -->
+<!-- 15 -->
 ```verse
 ProcessValue(X:int):void = {}
 ProcessValue(X:rational):void = {}  # Error!
@@ -282,7 +331,7 @@ signatures would be ambiguous.
 Rationals excel at resource distribution and fairness calculations:
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 16 -->
 ```verse
 # Fair resource distribution
 DistributeResources(TotalGold:int, NumPlayers:int)<decides>:int =
@@ -322,7 +371,7 @@ following ways:
 You can include float values within your code as literals:
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 17 -->
 ```verse
 A:float = 1.0
 B := 2.14
@@ -342,7 +391,7 @@ operations (addition, subtraction, multiplication, and division), and
 updating the value of a variable:
 
 <!--versetest-->
-<!-- 17 -->
+<!-- 18 -->
 ```verse
 var CurrentHealth : float = 100.0
 set CurrentHealth /= 2.0    # Halves the value of CurrentHealth
@@ -356,7 +405,7 @@ Float operations follow IEEE 754 semantics, which include special
 values for infinity and Not-a-Number (NaN):
 
 <!--versetest-->
-<!-- 18 -->
+<!-- 19 -->
 ```verse
 # Infinity from division by zero
 PosInf := 1.0 / 0.0
@@ -378,7 +427,83 @@ values. Arithmetic operations with NaN propagate the NaN to the
 result. Unlike standard IEEE 754, Verse's NaN equals itself when
 compared.
 
+Because `0` cannot be negative, the sign of an infinity comes from the
+numerator alone. `-0.0` is the very same value as `0.0`, so `1.0 / -0.0`
+is `Inf`, where IEEE 754 would answer `-Inf`. No operation can tell the
+two spellings of zero apart, which is what "every number is equal to
+itself" requires: if `-0.0 = 0.0` succeeds, the two had better behave
+identically everywhere.
+
+<!--versetest-->
+<!-- 20 -->
+```verse
+-0.0 = 0.0
+-1.0 / 0.0 = -Inf                 # a negative numerator gives -Inf
+1.0 / -0.0 = Inf                  # a "negative" zero does not
+1.0 / Max(-0.0, 0.0) = Inf        # Max cannot pick out a negative zero
+ToString(-0.0) = ToString(0.0)    # and it prints as plain zero
+```
+
 To convert an `int` to a `float`, multiply it by `1.0`: `MyFloat:=MyInt*1.0`.
+
+### Bit Representation
+
+The encoding of a float is available as an integer. `X.ToBits()` returns
+the 64 bits of the IEEE 754 representation of `X` as a non-negative
+`int`, and `Bits.BitsToFloat[]` goes the other way. `BitsToFloat` is
+failable: it fails for a negative integer and for one that needs more
+than 64 bits.
+
+!!! note "Available from Fortnite 44.00"
+    Before 44.00 the names `ToBits` and `BitsToFloat` are not defined,
+    and using one of them is error 3506.
+
+The two functions respect Verse's notion of float equality rather than
+exposing the raw IEEE 754 encoding. Floats that compare equal have equal
+bits, so the departures from the standard listed at the start of this
+section show up here as well: both zeroes encode as `0`, and every NaN,
+however it was produced, encodes as the single bit pattern
+`0x7FF8000000000000`.
+
+<!--versetest
+assert_valid:
+    vpackage(FloatBitsNew, /FloatBitsNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4400):
+        vmodule(FloatBitsNewModule):
+            snippet:
+                A():int = (1.0).ToBits()
+                B()<decides>:float = 1.BitsToFloat[]
+assert_semantic_error(3506, 3506):
+    vpackage(FloatBitsOld, /FloatBitsOld, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4399):
+        vmodule(FloatBitsOldModule):
+            snippet:
+                A():int = (1.0).ToBits()
+                B()<decides>:float = 1.BitsToFloat[]
+-->
+<!-- 21 -->
+```verse
+(1.0).ToBits() = 0x3FF0000000000000
+(0x3FF0000000000000).BitsToFloat[] = 1.0
+(2.5).ToBits().BitsToFloat[] = 2.5       # a round trip
+
+(-0.0).ToBits() = 0                      # there is no negative zero
+NaN.ToBits() = 0x7FF8000000000000
+(0.0 / 0.0).ToBits() = NaN.ToBits()      # there is only one NaN
+
+not (-1).BitsToFloat[]                   # fails: negative
+not BitShiftLeft[1, 64].BitsToFloat[]    # fails: needs more than 64 bits
+```
+
+A negative float has its sign bit set, which is bit 63, so its encoding
+is `2^63` or more. That is larger than the largest 64-bit signed integer,
+and the result therefore falls under the caveats of [Overflow and VM
+Differences](#overflow-and-vm-differences):
+
+<!--versetest-->
+<!-- 22 -->
+```verse
+(-1.0).ToBits() = BitShiftLeft[1, 63] + 0x3FF0000000000000
+(-1.0).ToBits() > 9223372036854775807
+```
 
 ## Mathematical Functions
 
@@ -393,7 +518,7 @@ that poisons a comparison, so it propagates out of `Min` and `Max` instead of
 being ignored:
 
 <!--versetest-->
-<!-- 19 -->
+<!-- 23 -->
 ```verse
 Abs(5) = 5
 Abs(-5) = 5
@@ -408,13 +533,36 @@ Max(Inf, 100.0) = Inf
 Min(-Inf, 100.0) = -Inf
 ```
 
+`Sgn` and `Clamp` belong to the same family and are likewise defined for
+both `int` and `float`. `Sgn` reduces a number to its sign: `1`, `0` or
+`-1` for an `int`, and `1.0`, `0.0` or `-1.0` for a `float`.
+`Clamp(Val, A, B)` constrains `Val` to the range between `A` and `B`, and
+does not mind which of the two bounds is given first. On floats both
+follow the same rule about `NaN`, which comes out when it goes in:
+
+<!--versetest-->
+<!-- 24 -->
+```verse
+Sgn(-10) = -1
+Sgn(0) = 0
+Sgn(2.5) = 1.0
+Sgn(-0.0) = 0.0              # zero has no sign
+Sgn(NaN) = NaN
+
+Clamp(5, -2, 2) = 2          # above the range
+Clamp(-5, -2, 2) = -2        # below it
+Clamp(0.5, 0.0, 1.0) = 0.5   # inside it
+Clamp(5, 2, -2) = 2          # the bounds may come in either order
+Clamp(NaN, -1.0, 1.0) = NaN
+```
+
 `Ceil`, `Floor`, `Round` and `Int` convert a `float` to an `int`, and all four
 can fail: a non-finite argument has no integer to round to, which is why they
 are written with square brackets. `Round` breaks ties to even rather than away
 from zero, so a long run of rounded values does not drift upwards:
 
 <!--versetest-->
-<!-- 20 -->
+<!-- 25 -->
 ```verse
 Round[1.5] = 2     # tie, rounds to even 2
 Round[2.5] = 2     # tie, rounds to even 2
@@ -425,12 +573,44 @@ Round[1.4] = 1     # no tie, rounds down
 Round[1.6] = 2     # no tie, rounds up
 ```
 
+Failure is reserved for the non-finite arguments. A float that is finite
+but too large to fit in a signed 64-bit integer is a different matter:
+converting it is a runtime error, `IntegerBoundsExceeded`, and not a
+failure. No failure context catches it, so `if (N := Floor[Huge])` does
+not quietly take its `else` branch. This is so even on VerseVM, whose
+integers could otherwise hold the result. When the argument is not known
+to be small, check its magnitude before converting it:
+
+<!--versetest
+assert_runtime_error("IntegerBoundsExceeded") { Ceil[1.0e300] }
+assert_runtime_error("IntegerBoundsExceeded") { Floor[1.0e19] }
+assert_runtime_error("IntegerBoundsExceeded") { Round[-1.0e19] }
+assert_runtime_error("IntegerBoundsExceeded") { Int[1.0e300] }
+assert_runtime_error("IntegerBoundsExceeded") { if (Floor[1.0e19]) {} }
+-->
+<!-- 26 -->
+```verse
+Floor[9.0e18] = 9000000000000000000   # just inside the 64-bit range
+not Floor[Inf]                        # non-finite: an ordinary failure
+not Int[NaN]
+# Floor[1.0e19]                       # finite but out of range: runtime error
+
+# Turn the out-of-range case into a failure by testing the magnitude first
+SafeFloor(X:float)<transacts><decides>:int =
+    Abs(X) < 9.0e18
+    Floor[X]
+
+SafeFloor[2.5] = 2
+not SafeFloor[1.0e19]
+not SafeFloor[NaN]
+```
+
 The rest of the floating-point functions never fail. Where a mathematician
 would say the answer does not exist, they return `NaN` or an infinity and let
 it flow onwards:
 
 <!--versetest-->
-<!-- 21 -->
+<!-- 27 -->
 ```verse
 Sqrt(4.0) = 2.0
 Sqrt(-1.0) = NaN   # negative inputs have no real root
@@ -459,7 +639,7 @@ The trigonometric functions work in radians, and `PiFloat` is the nearest
 mathematically give exactly zero only come close.
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 28 -->
 ```verse
 Sin(0.0) = 0.0
 Sin(PiFloat / 2.0) = 1.0
@@ -507,7 +687,7 @@ SafeDivide(X:float, Y:float)<computes><decides>:float =
     Result
 <#
 -->
-<!-- 23 -->
+<!-- 29 -->
 ```verse
 (5.0).IsFinite[]      # succeeds
 (-100.0).IsFinite[]   # succeeds
@@ -530,7 +710,7 @@ SafeDivide(X:float, Y:float)<computes><decides>:float =
 Finally, the named constants:
 
 <!--NoCompile-->
-<!-- 24 -->
+<!-- 30 -->
 ```verse
 PiFloat # 3.14159265358979323846...
 Inf     # Positive infinity
@@ -542,7 +722,7 @@ NaN     # Not a Number
 The `logic` type represents the Boolean values `true` and `false`.
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 31 -->
 ```verse
 A:logic = true
 B := false
@@ -571,7 +751,7 @@ succeeds:
 ShowTargetLockedIcon():void={}
 TargetLocked:?int = option{42}
 -->
-<!-- 26 -->
+<!-- 32 -->
 ```verse
 if (TargetLocked?):
     ShowTargetLockedIcon()
@@ -586,7 +766,7 @@ F()<decides>:void=
     GotIt?
 <#
 -->
-<!-- 27 -->
+<!-- 33 -->
 ```verse
 GotIt := logic{5 > 3}    # the comparison succeeds, so GotIt is true
 GotIt?                   # so this succeeds
@@ -603,7 +783,7 @@ is therefore an array of characters, written as `[]char`. For
 convenience, Verse provides the type alias `string` for `[]char`:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 34 -->
 ```verse
 MyName :string = "Joseph"
 MyAlterEgo := "José"
@@ -630,7 +810,7 @@ is valid and fails otherwise.
 <!--versetest
 MyName:string="J"
 -->
-<!-- 29 -->
+<!-- 35 -->
 ```verse
 TheLetterJ := MyName[0]     # succeeds
 TheLetterJ = 'J'            # succeeds
@@ -642,7 +822,7 @@ accessed via `.Length`. Note that this is *not the same as the number
 of Unicode characters*:
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 36 -->
 ```verse
 "José".Length = 5           # succeeds; 5 UTF-8 code units
 "Jose".Length = 4           # succeeds; 4 UTF-8 code units
@@ -651,10 +831,24 @@ of Unicode characters*:
 Because `string` is just `[]char`, strings declared as `var` can be mutated:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 37 -->
 ```verse
 var OuterSpaceFriend :string = "Glorblex"
 set OuterSpaceFriend[0] = 'F'
+```
+
+Like indexing, assigning to an element of a string is failable. It fails,
+leaving the string as it was, when the index is past the end or negative:
+
+<!--versetest-->
+<!-- 38 -->
+```verse
+var Word:string = "ab"
+set Word[1] = 'z'
+Word = "az"
+not (set Word[5] = 'x')    # past the end
+not (set Word[-1] = 'x')   # negative
+Word = "az"                # unchanged
 ```
 
 Strings can be concatenated using the `+` operator:
@@ -663,9 +857,24 @@ Strings can be concatenated using the `+` operator:
 MyName:string="Joe"
 MyAlterEgo:string="Jak"
 -->
-<!-- 32 -->
+<!-- 39 -->
 ```verse
 MyAttemptAtFormatting := "My name is " + MyName + " but my alter ego is " + MyAlterEgo + "."
+```
+
+To put an array of strings together with something between them, use
+`Join`. It takes the strings and a separator, and places the separator
+between consecutive elements only, never before the first or after the
+last. An empty array gives the empty string, and an empty element still
+gets its separators:
+
+<!--versetest-->
+<!-- 40 -->
+```verse
+Join(array{"a", "b", "c"}, ", ") = "a, b, c"
+Join(array{"solo"}, ", ") = "solo"       # one element, no separator
+Join(array{}, ", ") = ""
+Join(array{"x", "", "y"}, "+") = "x++y"  # the empty element is still joined
 ```
 
 Verse also supports string interpolation for more readable formatting:
@@ -674,7 +883,7 @@ Verse also supports string interpolation for more readable formatting:
 MyName:string="3"
 MyAlterEgo:string="asdsa"
 -->
-<!-- 33 -->
+<!-- 41 -->
 ```verse
 Formatting := "My name is {MyName} but my alter ego is {MyAlterEgo}."
 ```
@@ -689,7 +898,7 @@ or not:
 - `'é'` has type `char32`.
 
 <!--versetest-->
-<!-- 34 -->
+<!-- 42 -->
 ```verse
 A :char = 'e'                       # ok
 B :char32 = 'é'                     # ok
@@ -700,7 +909,7 @@ B :char32 = 'é'                     # ok
 Character literals can also be written using numeric escape sequences:
 
 <!--versetest-->
-<!-- 35 -->
+<!-- 43 -->
 ```verse
 E :char = 0o65                      # ok; same as 'e'
 F :char32 = 0u00E9                  # ok; same as 'é'
@@ -715,6 +924,73 @@ Hex notation:
 - `0uXXXXX` for `char32`: up to six hex digits (0u00000 to 0u10ffff)
 
 Unlike some languages, Verse does not allow implicit conversion between characters and integers.
+
+The conversions exist, but they are explicit, and they are written as
+methods on the value being converted. Going from a character to a number
+always succeeds. `ToCodeUnit()` gives the value of a `char`, from 0 to
+255, and `ToCodePoint()` gives the Unicode code point of a `char32`.
+
+Going from a number to a character can fail, so those methods are called
+with square brackets. `ToChar[]` fails for an integer outside 0 to 255.
+`ToChar32[]` fails for a negative integer, for one above `0x10FFFF`, and
+for the surrogate range `0xD800` to `0xDFFF`, whose members are code
+points but not characters.
+
+Two more methods move between the character types themselves.
+`ToAsciiChar32[]` turns a `char` into a `char32`, and succeeds only for
+ASCII, that is, for values below `0x80`: a larger code unit is a fragment
+of a multi-byte character and stands for no code point on its own.
+`ToChars()` turns a `char32` into its UTF-8 encoding, an array of one to
+four `char`s, which is the same string that interpolating the `char32`
+produces.
+
+!!! note "Available from Fortnite 45.00"
+    Before 45.00 none of `ToCodeUnit`, `ToCodePoint`, `ToChar`,
+    `ToChar32`, `ToAsciiChar32` and `ToChars` is defined, and using one
+    of them is error 3506.
+
+<!--versetest
+assert_valid:
+    vpackage(CharConvNew, /CharConvNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4500):
+        vmodule(CharConvNewModule):
+            snippet:
+                A:int = 'A'.ToCodeUnit()
+                B:int = 0u0041.ToCodePoint()
+                C:[]char = 0u00E9.ToChars()
+                D()<decides>:char32 = 'A'.ToAsciiChar32[]
+                E()<decides>:char = 65.ToChar[]
+                F()<decides>:char32 = 65.ToChar32[]
+assert_semantic_error(3506, 3506, 3506, 3506, 3506, 3506):
+    vpackage(CharConvOld, /CharConvOld, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4499):
+        vmodule(CharConvOldModule):
+            snippet:
+                A:int = 'A'.ToCodeUnit()
+                B:int = 0u0041.ToCodePoint()
+                C:[]char = 0u00E9.ToChars()
+                D()<decides>:char32 = 'A'.ToAsciiChar32[]
+                E()<decides>:char = 65.ToChar[]
+                F()<decides>:char32 = 65.ToChar32[]
+-->
+<!-- 44 -->
+```verse
+# Character to number: always succeeds
+'a'.ToCodeUnit() = 97
+'😀'.ToCodePoint() = 0x1F600
+
+# Number to character: fails outside the valid range
+65.ToChar[] = 'A'
+not 256.ToChar[]                  # a char is one byte
+(0xE9).ToChar32[] = 'é'
+not (0xD800).ToChar32[]           # a surrogate is not a character
+not (0x110000).ToChar32[]         # beyond the last code point
+
+# Between the two character types
+'A'.ToAsciiChar32[] = 0u41
+not 0oC3.ToAsciiChar32[]          # a lone byte of a multi-byte character
+'é'.ToChars() = "é"
+'é'.ToChars().Length = 2          # two UTF-8 code units
+'é'.ToChars() = "{'é'}"           # the same as interpolating it
+```
 
 **Character escape sequences** work in both character and string literals:
 
@@ -737,7 +1013,7 @@ Unlike some languages, Verse does not allow implicit conversion between characte
 Examples:
 
 <!--versetest-->
-<!-- 36 -->
+<!-- 45 -->
 ```verse
 Tab := '\t'
 Newline := '\n'
@@ -757,7 +1033,7 @@ they are not equal in Verse.
 Checking whether a player has selected the correct item:
 
 <!--versetest-->
-<!-- 37 -->
+<!-- 46 -->
 ```verse
 ExpectedItemInternalName :string = "RedPotion"
 SelectedItemInternalName :string = "BluePotion"
@@ -771,7 +1047,7 @@ else:
 Padding a timer with leading zeros:
 
 <!--versetest-->
-<!-- 38 -->
+<!-- 47 -->
 ```verse
 SecondsLeft :int = 30
 SecondsString :string = ToString(SecondsLeft)    # convert int to string
@@ -790,7 +1066,7 @@ String interpolation supports complex expressions, not just simple variables:
 <!--versetest
 Format(D:float, ?Decimals:int):string=""
 -->
-<!-- 39 -->
+<!-- 48 -->
 ```verse
 # Expression interpolation
 Age := 30
@@ -804,7 +1080,7 @@ Formatted := "Distance: {Format(Distance, ?Decimals:=2)}"
 Strings can span multiple lines using interpolation braces for continuation:
 
 <!--versetest-->
-<!-- 40 -->
+<!-- 49 -->
 ```verse
 LongMessage := "This is a multi-line {
 }string that continues across {
@@ -823,7 +1099,7 @@ continuation without adding content.
 Since `string` is `[]char`, strings and character arrays can be compared:
 
 <!--versetest-->
-<!-- 41 -->
+<!-- 50 -->
 ```verse
 "abc" = array{'a', 'b', 'c'}    # Succeeds
 "" = array{}                     # Succeeds - empty string equals empty array
@@ -832,7 +1108,7 @@ Since `string` is `[]char`, strings and character arrays can be compared:
 Block comments within strings are removed during parsing:
 
 <!--versetest-->
-<!-- 42 -->
+<!-- 51 -->
 ```verse
 Text := "abc<#this comment is removed#>def"    # Same as "abcdef"
 ```
@@ -847,7 +1123,7 @@ given.
 String interpolation implicitly calls `ToString()` on embedded values:
 
 <!--versetest-->
-<!-- 43 -->
+<!-- 52 -->
 ```verse
 Age := 25
 Score := 98.5
@@ -864,6 +1140,22 @@ do not call it directly.
 `ToString()` only works on primitive types. User-defined classes and
 structs do not have automatic string conversion.
 
+They can be given one, though. Interpolation calls whichever `ToString`
+overload is in scope for the type of the embedded value, so defining a
+`ToString` for a type of your own is all it takes to make its values
+usable inside a string:
+
+<!--versetest-->
+<!-- 53 -->
+```verse
+coin_purse := class:
+    Coins:int = 7
+
+ToString(Purse:coin_purse):string = "{Purse.Coins} coins"
+
+"You have {coin_purse{}}." = "You have 7 coins."
+```
+
 ### ToDiagnostic()
 
 The `ToDiagnostic()` function takes a value of any type and produces a
@@ -874,7 +1166,7 @@ overloaded per type and refuses anything it has no overload for,
 <!--versetest
 SomeValue:int=1
 -->
-<!-- 44 -->
+<!-- 54 -->
 ```verse
 Diagnosis := ToDiagnostic(SomeValue)
 ```
@@ -882,6 +1174,30 @@ Diagnosis := ToDiagnostic(SomeValue)
 `ToDiagnostic()` is primarily used for debugging output rather than
 user-facing strings. The exact format it produces may vary between VM
 implementations and is not guaranteed to be stable across versions.
+
+A `diagnostic` is deliberately opaque. Verse code cannot read its text
+back or compare it with a string; it can only pass the diagnostic on to
+something that writes it out, such as the `Print` overload that accepts
+a `diagnostic`. That is what makes `ToDiagnostic()` safe to use on values
+`ToString()` cannot handle. An integer beyond the 64-bit range, which
+`ToString()` rejects with a runtime error, is printed in full, and a
+`rational`, for which `ToString()` has no overload at all, is printed in
+lowest terms, as a plain whole number when its denominator is one:
+
+<!--versetest-->
+<!-- 55 -->
+```verse
+Huge := ToDiagnostic(9223372036854775807 * 1000)   # 9223372036854775807000
+Whole := ToDiagnostic(10 / 2)                      # 5
+Half := ToDiagnostic(3 / 6)                        # 1/2
+Negative := ToDiagnostic(10 / -4)                  # -5/2
+```
+<!--versetest
+Huge.String = "9223372036854775807000"
+Whole.String = "5"
+Half.String = "1/2"
+Negative.String = "-5/2"
+-->
 
 ## Type type
 
@@ -893,7 +1209,7 @@ where types are parameters that can be passed around and constrained.
 You can create variables and parameters that hold type values:
 
 <!--versetest-->
-<!-- 45 -->
+<!-- 56 -->
 ```verse
 # A name can hold a type value
 IntType:type = int
@@ -910,7 +1226,7 @@ Any type at all can be named this way, using `:=` rather than `:type =`
 so that the name becomes usable in the positions where a type is expected:
 
 <!--versetest-->
-<!-- 46 -->
+<!-- 57 -->
 ```verse
 # User-defined types
 my_class := class {}
@@ -944,7 +1260,7 @@ The most common use of `type` is in **where clauses** to create
 parametric (generic) functions:
 
 <!--versetest-->
-<!-- 47 -->
+<!-- 58 -->
 ```verse
 # Identity function - works with any type
 Identity(X:t where t:type):t = X
@@ -962,7 +1278,7 @@ throughout the function.
 While `where t:type` accepts any type, you can use more specific
 constraints like `subtype` to limit which types are valid:
 
-<!-- 48 -->
+<!-- 59 -->
 ```verse
 # Only accepts types that are subtypes of comparable
 Sort(Items:[]t where t:subtype(comparable)):[]t =
@@ -979,7 +1295,7 @@ treats types as *first-class values* that can be computed, stored, and
 manipulated:
 
 <!--versetest-->
-<!-- 49 -->
+<!-- 60 -->
 ```verse
 # Function that returns a type value
 GetTypeForSize(Size:int):type =
@@ -998,7 +1314,7 @@ TypeRegistry:[string]type = map{
 
 Types can be passed between functions:
 
-<!-- 50 -->
+<!-- 61 -->
 ```verse
 # Helper function that takes a type parameter
 CreateArray(ElementType:type, Size:int):[]ElementType =
@@ -1024,7 +1340,7 @@ assert:
     Y:?float = MaybeValue(3.14, true)
 <#
 -->
-<!-- 51 -->
+<!-- 62 -->
 ```verse
 # return type `t` must be the same type as the `Value` param type
 MaybeValue(Value:t, Condition:logic where t:type):?t =
@@ -1054,7 +1370,7 @@ assert_semantic_error(3509):
         Z:?int = Maybe818(int, 3.14, true)
 <#
 -->
-<!-- 52 -->
+<!-- 63 -->
 ```verse
 # Alternative: explicitly pass the type parameter
 MaybeValueExplicit(T:type, Value:t, Condition:logic where t:subtype(T)):?T =
@@ -1080,7 +1396,7 @@ accepts any Verse type. For more specific requirements, Verse provides
 additional constraints:
 
 <!--versetest-->
-<!-- 53 -->
+<!-- 64 -->
 ```verse
 # Most permissive: any type
 Generic(X:t where t:type):t = X
@@ -1104,7 +1420,7 @@ While `type` enables powerful abstractions, there are some limitations.
 There is no way to construct a value of an arbitrary type:
 
 <!--NoCompile-->
-<!-- 54 -->
+<!-- 65 -->
 ```verse
 # Cannot do this - no way to construct a value of arbitrary type t
 MakeValue(T:type):T = ???  # What would this return for T=int? T=string?
@@ -1113,7 +1429,7 @@ MakeValue(T:type):T = ???  # What would this return for T=int? T=string?
 There is no runtime type introspection:
 
 <!--NoCompile-->
-<!-- 55 -->
+<!-- 66 -->
 ```verse
 # Cannot do this - no runtime type introspection
 GetFieldNames(T:type):string = ???
@@ -1131,7 +1447,7 @@ assert:
 assert_syntax_error(3100){"MakeDefault85(where t:type):t = false"}
 <#
 -->
-<!-- 56 -->
+<!-- 67 -->
 ```verse
 # Type parameter must be determinable from usage
 Identity(X:t where t:type):t = X
@@ -1167,7 +1483,7 @@ letters := enum:
 letter := class:
     Value : char
 -->
-<!-- 57 -->
+<!-- 68 -->
 ```verse
 Main(Arg : int) : void =
     X := if (Arg > 0) then:
@@ -1185,7 +1501,7 @@ required syntactically but not actually used. This pattern can arise
 when implementing interfaces that require a certain method signature.
 
 <!--versetest-->
-<!-- 58 -->
+<!-- 69 -->
 ```verse
 FirstInt(X:int, :any) : int = X
 ```
@@ -1197,7 +1513,7 @@ In more general code, the same idea can be expressed using *parametric
 types*, making the function flexible while still precise:
 
 <!--versetest-->
-<!-- 59 -->
+<!-- 70 -->
 ```verse
 First(X:t, :any where t:type) : t = X
 ```
@@ -1220,7 +1536,7 @@ A function whose purpose is to perform an effect, rather than compute
 a value, has return type `void`.
 
 <!--versetest-->
-<!-- 60 -->
+<!-- 71 -->
 ```verse
 LogMessage(Msg:string) : void =
     Print(Msg)
@@ -1246,7 +1562,7 @@ assert:
     Flag = false
 <#
 -->
-<!-- 61 -->
+<!-- 72 -->
 ```verse
 Nothing:void    = false
 Unit:tuple()    = false
@@ -1266,7 +1582,7 @@ assert:
     AsLogic:logic = Flag
 <#
 -->
-<!-- 62 -->
+<!-- 73 -->
 ```verse
 Flag:true = false
 AsLogic:logic = Flag
@@ -1283,7 +1599,7 @@ assert:
     Empty = false
 <#
 -->
-<!-- 63 -->
+<!-- 74 -->
 ```verse
 Empty:[]int = false
 Empty.Length = 0        # 0 - false is the empty array
@@ -1300,7 +1616,7 @@ assert:
     MaybeTrue?
 <#
 -->
-<!-- 64 -->
+<!-- 75 -->
 ```verse
 MaybeVoid:?void = option{0}
 MaybeTrue:?true = MaybeVoid     # ?void and ?true interchange
@@ -1340,7 +1656,7 @@ assert:
     Ignore(false) = 42
 <#
 -->
-<!-- 65 -->
+<!-- 76 -->
 ```verse
 Ignore(:void):int = 42
 
@@ -1389,7 +1705,7 @@ assert_semantic_error(3509):
         box([]void){}.Put(Y)
 <#
 -->
-<!-- 66 -->
+<!-- 77 -->
 ```verse
 X:void = 1              # OK - any value converts to void
 
