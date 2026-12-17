@@ -461,7 +461,7 @@ This also governs interface implementation. An `<internal>` member of a
 that are themselves `<scoped{...}>` or `<public>` can be overridden:
 
 <!--versetest
-assert_semantic_error(3593, 3593):
+assert_semantic_error(3593):
     Graphics2 := module:
         collidable2<scoped{Physics2}> := interface:
             Reset():void
