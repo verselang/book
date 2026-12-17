@@ -569,15 +569,21 @@ behaves just like a `<decides>` function call and similarly uses bracket
 syntax. For example `Type[value]` attempts to cast `value`'s type to `Type` and
 fails if unsuccessful.
 
-This is also works with user defined types which must specify `<castable>`:
+This also works with user-defined types. The target of a cast can be
+any class that is not parametric; it does not have to be marked
+`<castable>`, and the specifier makes no difference to whether the cast
+is allowed. The full rules for casting, and for what the `<castable>`
+specifier does mean, are given in
+[Class and Interface Casting](11_types.md#class-and-interface-casting)
+and [Castable](10_classes_interfaces.md#castable).
 
 <!--versetest-->
 <!-- 27 -->
 ```verse
-component := class<castable>:
+component := class:
     Name:string = "Component"
 
-physics_component := class<castable>(component):
+physics_component := class(component):
     Velocity:float = 0.0
 
 # Casting as a decides operation
@@ -881,6 +887,42 @@ When a spawned task encounters a runtime error, that specific task
 terminates. The runtime error does not automatically propagate to the
 spawning context.
 
+Not every runtime error comes from a call to `Err()`. Some are raised
+by the runtime itself when a program asks for something it cannot
+provide, and running out of stack is one of them. Every call that has
+not yet returned occupies a frame, so a recursion that goes too deep,
+or never reaches its base case, eventually exhausts the space
+available for frames. Verse reports this as a runtime error named
+`StackOverflow` rather than crashing or looping forever. It behaves
+like any other runtime error. It is not a failure, so a failure
+context around the call does not catch it: the error passes straight
+through an enclosing `if` or `or`. Recursion to a moderate depth is
+perfectly fine; when the depth grows with the size of the data, prefer
+a `loop` or a `for`, which use no stack however long they run.
+
+<!--versetest
+assert_runtime_error("StackOverflow"):
+    Depth(N:int)<transacts>:int =
+        if (N = 0) then 0 else Depth(N - 1) + 1
+    Depth(1000000)
+assert_runtime_error("StackOverflow"):
+    Depth(N:int)<transacts>:int =
+        if (N = 0) then 0 else Depth(N - 1) + 1
+    if:
+        Depth(1000000) = 1000000
+-->
+<!-- 40 -->
+```verse
+Depth(N:int)<transacts>:int =
+    if (N = 0) then 0 else Depth(N - 1) + 1
+
+Depth(100) = 100     # A hundred nested calls are no trouble
+
+# Depth(1000000) raises the runtime error StackOverflow, and
+# if (Depth(1000000) = 1000000) {...} raises it too: failure handling
+# does not intercept runtime errors
+```
+
 ## Living with Failure
 
 Verse's approach to failure has roots in logic programming, where
@@ -902,7 +944,7 @@ InitialState()<transacts>:solution = solution{}
 ApplyConstraint(S:solution, C:constraint)<transacts>:void = {}
 ValidateSolution(S:solution)<computes><decides>:void = {}
 -->
-<!-- 40 -->
+<!-- 41 -->
 ```verse
 SolvePuzzle(Constraints:[]constraint)<decides>:solution =
     var State:solution = InitialState()
