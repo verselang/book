@@ -290,6 +290,66 @@ Result:any = if (UseNumber?) then 42 else "text"
 All branches must produce a value for the `if` to be used as an
 expression.
 
+What an `if` produces is a value, not a place to store one. When its
+branches name variables, the result is the *contents* of whichever
+variable was chosen, so the `if` cannot stand on the left of an
+assignment as a way of choosing which variable to write. The same is
+true of the other constructs that yield the value of an inner
+expression: `case`, `block` and `profile`. Writing `set` through any
+of them is error 3509. Choose the variable with the control flow
+instead, and put a `set` in each branch:
+
+<!--versetest
+assert_semantic_error(3509):
+    F(Cond:logic):void =
+        var A1:[]int = array{1}
+        var A2:[]int = array{2}
+        set (if (Cond?) then A1 else A2) = array{9}
+assert_semantic_error(3509):
+    F(N:int):void =
+        var A1:[]int = array{1}
+        var A2:[]int = array{2}
+        set (case(N){1 => A1; _ => A2}) = array{9}
+assert_semantic_error(3509):
+    F():void =
+        var A1:[]int = array{1}
+        set (block{A1}) = array{9}
+assert_semantic_error(3509):
+    F():void =
+        var A1:[]int = array{1}
+        set (profile{A1}) = array{9}
+assert_semantic_error(3509):
+    F(Cond:logic)<decides>:void =
+        var A1:[]int = array{1}
+        var A2:[]int = array{2}
+        set (if (Cond?) then A1 else A2)[0] = 9
+-->
+<!-- 13 -->
+```verse
+var Left:[]int = array{1}
+var Right:[]int = array{2}
+UseLeft:logic = false
+
+# set (if (UseLeft?) then Left else Right) = array{9}   is an error
+
+if (UseLeft?):
+    set Left = array{9}
+else:
+    set Right = array{9}
+
+Left = array{1}
+Right = array{9}
+```
+
+!!! note "Changed in Fortnite 44.10"
+    The compiler's test suite records that before 44.10 the older BPVM
+    accepted a `set` through the result of `if`, `case`, a block or
+    `profile`, and then either silently dropped the assignment or, for
+    an element such as `set (if ...)[0] = 9`, performed it. Projects
+    uploaded before 44.10 keep that behaviour there. From 44.10 the
+    form is error 3509 everywhere, and the new VM has never accepted
+    it.
+
 ### Handling Only Failures
 
 A common pattern is to handle only the failure case of a `<decides>`
@@ -297,7 +357,7 @@ expression, letting success continue without additional logic. The
 idiomatic way to express this is with `if (Condition): else:`:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 14 -->
 ```verse
 var Attempts:int = 0
 
@@ -322,7 +382,7 @@ A tempting but sometimes incorrect
 pattern is to use `not` to check for failure:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 15 -->
 ```verse
 var Attempts:int = 0
 
@@ -342,7 +402,7 @@ from `ProcessData`. The other safe pattern converts the failure into a
 boolean with `logic{}`:
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 16 -->
 ```verse
 var Attempts:int = 0
 
@@ -366,7 +426,7 @@ When you need to make decisions based on multiple possible values, the
 `case` expression provides clear, readable branching:
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 17 -->
 ```verse
 GetWeaponDamage(WeaponType:string):float =
     case(WeaponType):
@@ -407,7 +467,7 @@ direction := enum:
     East
     West
 -->
-<!-- 17 -->
+<!-- 18 -->
 ```verse
 # Exhaustive - no wildcard needed
 GetVector(Dir:direction):tuple(int, int) =
@@ -426,7 +486,7 @@ that the wildcard is unreachable:
 <!--versetest
 coin := enum{ Heads, Tails }
 -->
-<!-- 18 -->
+<!-- 19 -->
 ```verse
 Score(C:coin):int =
     case (C):
@@ -442,7 +502,7 @@ Incomplete case coverage is allowed in a `<decides>` context:
 <!--versetest
 direction := enum{ North, South, East, West }
 -->
-<!-- 19 -->
+<!-- 20 -->
 ```verse
 # Without wildcard in <decides> context - OK
 PrimaryDirection(Dir:direction)<transacts><decides>:string =
@@ -469,7 +529,7 @@ CheckCollisions()<transacts>:void={}
 RenderFrame()<transacts>:void={}
 GameOver()<decides><transacts>:void={}
 -->
-<!-- 20 -->
+<!-- 21 -->
 ```verse
 GameLoop():void =
     loop:
@@ -485,7 +545,7 @@ never returns normally. Since the bottom type is a subtype of all
 other types, `break` can be used in any type context:
 
 <!--versetest-->
-<!-- 21 -->
+<!-- 22 -->
 ```verse
 NumberOfBits(X:int):int =
     var B:int = 1
@@ -512,7 +572,7 @@ When `break` appears in nested loops, it exits only the innermost
 enclosing loop:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 23 -->
 ```verse
 var Outer:int = 0
 loop:
@@ -540,7 +600,7 @@ assert_semantic_error(3581):
             break      # Error
 <#
 -->
-<!-- 23 -->
+<!-- 24 -->
 ```verse
 ProcessData():void =
     if (ShouldStop[]):
@@ -557,7 +617,7 @@ iterable types, providing a more structured approach to repetition:
 player:=class{}
 GetScore(P:player)<transacts>:int=100
 -->
-<!-- 24 -->
+<!-- 25 -->
 ```verse
 CalculateTotalScore(Players:[]player)<transacts>:int =
     var Total:int = 0
@@ -575,7 +635,7 @@ filtering with speculative execution, and construction of a collection
 of results.
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 26 -->
 ```verse
 Values:[]float= array{1.0, 10.1, 100.2}
 Result := 
@@ -603,7 +663,7 @@ simple operations:
 Values:[]int = array{1, 2, 3}
 DoSomething(V:int):void = {}
 -->
-<!-- 26 -->
+<!-- 27 -->
 ```verse
 # Single-line dot style
 for (V : Values). DoSomething(V)
@@ -617,7 +677,7 @@ using the pair syntax `Index -> Value` or `Key -> Value`:
 <!--versetest
 player:=struct{ Name:string }
 -->
-<!-- 27 -->
+<!-- 28 -->
 ```verse
 Roster(Players:[]player):[]string =
     for (Index -> Player : Players):
@@ -635,7 +695,7 @@ The for loop allows you to define intermediate variables that can be
 used in subsequent filters or the loop body:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 29 -->
 ```verse
 # Define Y based on X
 Doubled := for (X := 1..5, Y := X * 2):
@@ -658,7 +718,7 @@ semicolon-separated expressions. Each filter must be failable, and if any fails,
 iteration is skipped:
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 30 -->
 ```verse
 Filtered := for (X := 1..10; X <> 3; X <> 7):
     X
@@ -675,7 +735,7 @@ Maps can be iterated over in two ways: values only, or key-value pairs
 using the pair syntax:
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 31 -->
 ```verse
 # Iterate over values only
 Scores:[int]int = map{1 => 100, 2 => 200, 3 => 150}
@@ -695,7 +755,7 @@ which keys were added to the map.
 Strings can be iterated character by character:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 32 -->
 ```verse
 CountVowels(Text:string):int =
     var Count:int = 0
@@ -711,7 +771,7 @@ CountVowels("education") = 5
 Multiple iteration sources create nested loops, producing the cartesian product:
 
 <!--versetest-->
-<!-- 32 -->
+<!-- 33 -->
 ```verse
 Cells := for (X := 1..3, Y := 1..3):
     X*10 + Y
@@ -726,7 +786,7 @@ failure contexts, as they can naturally filter:
 <!--versetest
 player:=struct{ Name:string, Score:int }
 -->
-<!-- 33 -->
+<!-- 34 -->
 ```verse
 GetHighScorers(Players:[]player):[]player =
     for (Player : Players, Player.Score > 1000):
@@ -748,7 +808,7 @@ Like other control flow constructs, `for` is an expression. When the body produc
 <!--versetest
 player:=struct{Name:string}
 -->
-<!-- 34 -->
+<!-- 35 -->
 ```verse
 # Collect player names
 GetNames(Players:[]player):[]string =
@@ -765,6 +825,32 @@ The `break` statement cannot exit `for` loops early. If you need only the
 first matching result from an iteration, use `first` instead of `for`
 (see [First Expressions](#first-expressions) below).
 
+More precisely, `break` belongs to `loop` and to nothing else. Written
+in a `for` that is not inside any `loop`, it is error 3581, a `break`
+outside a breakable context. Written in a `for` that *is* nested in a
+`loop`, it compiles, but it does not mean "stop this `for`": it leaves
+the enclosing `loop`, abandoning the `for` and whatever follows it in
+the loop body on the way out.
+
+<!--versetest
+assert_semantic_error(3581):
+    F():void =
+        for (I := 1..3):
+            break
+-->
+<!-- 36 -->
+```verse
+var Visits:int = 0
+
+loop:
+    for (I := 1..3):
+        set Visits += 1
+        break               # Leaves the loop, not just the for
+    set Visits += 100       # Never reached
+
+Visits = 1
+```
+
 Unlike many languages, Verse does not currently support a `continue`
 statement to skip to the next iteration. Instead, use conditional
 logic or failure-based filtering to achieve similar results:
@@ -773,7 +859,7 @@ logic or failure-based filtering to achieve similar results:
 item:=struct{IsValid:logic}
 ProcessItem(I:item):void={}
 -->
-<!-- 35 -->
+<!-- 37 -->
 ```verse
 # Instead of continue, use conditional blocks
 ProcessItems(Items:[]item):void =
@@ -795,7 +881,7 @@ The range operator `..` provides numeric
 iteration over integer sequences. Ranges are inclusive on both ends:
 
 <!--versetest-->
-<!-- 36 -->
+<!-- 38 -->
 ```verse
 for (N := 1..5)   { N } = array{1, 2, 3, 4, 5}  # Both bounds included
 for (N := 42..42) { N } = array{42}             # Single element range
@@ -816,7 +902,7 @@ While you cannot store ranges as values, you can create arrays using
 for expressions:
 
 <!--versetest-->
-<!-- 37 -->
+<!-- 39 -->
 ```verse
 # This works because for produces an array, not because ranges are storable
 Squares:[]int = for (X := 1..5){ X * X }
@@ -861,7 +947,7 @@ assert_semantic_error(3552):
         Ranges := array{1..10}
 <#
 -->
-<!-- 38 -->
+<!-- 40 -->
 ```verse
 # ERROR: Cannot store a range in a variable
 MyRange := 1..10
@@ -890,7 +976,7 @@ the body runs **at most once**, and if any domain expression fails the body does
 not run at all. The result is therefore an empty or single-element array.
 
 <!--versetest-->
-<!-- 39 -->
+<!-- 41 -->
 ```verse
 Some:?int = option{7}
 for(Some?) { 1 } = array{1}   # Filter succeeded, body ran once
@@ -909,7 +995,7 @@ generator is never evaluated:
 GetThing()<transacts><decides>:int = 2
 PassesFilter()<transacts><decides>:void = {}
 -->
-<!-- 40 -->
+<!-- 42 -->
 ```verse
 # A failable call used purely as a guard
 for(PassesFilter[], N:=1..3) { N } = array{1,2,3}
@@ -931,7 +1017,7 @@ fails, so it requires a `<decides>` context.
 player:=struct{ Name:string, Score:int }
 GetScore(P:player)<computes><decides>:int = P.Score
 -->
-<!-- 41 -->
+<!-- 43 -->
 ```verse
 # Find the first player with a score above the threshold
 FindTopScorer(Players:[]player, Threshold:int)<transacts><decides>:player =
@@ -952,7 +1038,7 @@ Collection:[]int = array{1, 2, 3}
 Predicate(X:int)<computes><decides>:void = { X > 1 }
 Process(X:int)<computes>:int = X * 10
 -->
-<!-- 42 -->
+<!-- 44 -->
 ```verse
 # Block form with do:
 FirstMatch := first:
@@ -975,7 +1061,7 @@ pairs with the `->` syntax, chain multiple filters, and nest multiple
 iteration sources:
 
 <!--versetest-->
-<!-- 43 -->
+<!-- 45 -->
 ```verse
 # Find the index of an element using index -> value binding
 IndexOf(Arr:[]int, Target:int)<transacts><decides>:int =
@@ -998,11 +1084,88 @@ Here is how the two constructs compare:
 | On no match | Empty array | **Fails** (requires `<decides>`) |
 | Stops | After all iterations | After the first iteration |
 
+A `first` can fail even when nothing in it looks failable. The
+shortest form has no filter and no body at all, only a generator in
+braces: `first{X : Xs}` yields the first element of `Xs`. It still
+fails when `Xs` is empty, because then there is no first iteration. So
+every `first` is a failable expression, and everything that works on
+failable expressions works on it: it can be the condition of an `if`,
+the operand of `not`, or the left side of `or`, which supplies a
+default without any `if` at all. A `for` over the same empty array is
+different. It succeeds with an empty array, and using it as a
+condition is rejected, error 3513, because it cannot fail.
+
+<!--versetest
+assert_semantic_error(3513):
+    ForStillInfallible(Xs:[]int):int =
+        if (Y := for(X : Xs) {X}):
+            1
+        else:
+            0
+assert_semantic_error(3513):
+    vpackage(BeforeFirstFallible, /FirstGate, ?UploadedAtFNVersion:=4399):
+        snippet:
+            F(Xs:[]int):int =
+                if (Y := first{X : Xs}):
+                    Y
+                else:
+                    -1
+assert_valid:
+    vpackage(BeforeFirstFallibleSet, /FirstGate, ?UploadedAtFNVersion:=4399):
+        snippet:
+            F(Xs:[]int)<transacts><decides>:void =
+                var Y : int = 0
+                set Y = first{X : Xs}
+assert_semantic_error(3502):
+    vpackage(AfterFirstFallibleSet, /FirstGate, ?UploadedAtFNVersion:=4400):
+        snippet:
+            F(Xs:[]int)<transacts><decides>:void =
+                var Y : int = 0
+                set Y = first{X : Xs}
+assert_semantic_error(3502):
+    vpackage(AfterFirstFallibleMap, /FirstGate, ?UploadedAtFNVersion:=4400):
+        snippet:
+            F(Xs:[]int)<transacts><decides>:void =
+                M := map{ first{X : Xs} => 1 }
+-->
+<!-- 46 -->
+```verse
+# Bare form: just the first element, failing on an empty array
+Head(Xs:[]int)<transacts><decides>:int =
+    first{X : Xs}
+
+Head[array{7, 8, 9}] = 7
+not Head[array{}]
+
+# `or` supplies the value to use when there is no first element
+HeadOr(Xs:[]int, Default:int):int =
+    first{X : Xs} or Default
+
+HeadOr(array{4, 5}, -1) = 4
+HeadOr(array{}, -1) = -1
+
+# `not` asks whether there is nothing to find
+Empty:[]int = array{}
+not first{X : Empty}
+```
+
+!!! note "Changed in Fortnite 44.00"
+    Before 44.00 the compiler worked out whether a `first` could fail
+    from its filters and its body alone, so a bare `first{X : Xs}` was
+    treated as unable to fail. Using one as an `if` condition was
+    rejected with error 3513, and it was accepted in two places that
+    refuse failable expressions: the right-hand side of a `set` and the
+    key of a `map{...}` literal. Projects uploaded before 44.00 keep
+    that behaviour. From 44.00 every `first` is failable, the `if` form
+    above is valid, and a `first` written directly as the right-hand
+    side of `set` or as a map key is error 3502; bind its result to a
+    name first and use the name.
+
 Since `first` requires `<decides>`, a common way to use it is to wrap
 it in an `if` or an `option` to handle the case where no match is found:
 
 <!--versetest-->
-<!-- 44 -->
+<!-- 47 -->
 ```verse
 # Find with fallback using if
 FindOrDefault(Arr:[]int, Target:int)<transacts>:int =
@@ -1032,7 +1195,7 @@ GetNoThing()<transacts><decides>:int =
     0 = 1
     0
 -->
-<!-- 45 -->
+<!-- 48 -->
 ```verse
 # Binding succeeds - first yields the first body value
 first(Thing := GetThing[], N:=Thing..Thing+2) { Thing*10+N } = 22
@@ -1048,7 +1211,7 @@ allowing you to terminate execution and return a value before reaching
 the end of the function body:
 
 <!--versetest-->
-<!-- 46 -->
+<!-- 49 -->
 ```verse
 ValidateInput(Value:int):string =
     if (Value < 0):
@@ -1065,15 +1228,19 @@ ValidateInput(50) = "Valid"
 ```
 
 Return statements can only appear in specific positions within your
-code. They must be in "tail position," meaning they must be the last
-operation performed before control exits a scope. This restriction
-ensures predictable control flow:
+code. The restriction is not about where in a block the `return`
+stands: it may come early, in a branch of an `if` or in the body of a
+`for`, as the function above shows, as long as it is the last thing
+that branch does. Anything written after an unconditional `return` can
+never run, and the compiler says so with warning 2000, unreachable
+code. The restriction that matters is about failure contexts, and it
+is described after the next example. These forms are all valid:
 
 <!--versetest
 GetOrder(:int)<transacts><decides>:order=order{}
 order := class<allocates>{ IsValid()<decides><transacts>:void={} }
 -->
-<!-- 47 -->
+<!-- 50 -->
 ```verse
 # Valid: return is last operation
 ProcessOrder(OrderId:int)<transacts>:string =
@@ -1096,15 +1263,97 @@ GetStatus(-1) = "Non-positive"
 Verse functions implicitly return the value of their last expression,
 so `return` is only needed for early exits.
 
-The `return` statement allows you to provide successful values from early
-exits, while still allowing other paths to fail:
+A `return` must carry a value whenever the function has one to give.
+A bare `return` is for functions that return `void`; in a function
+with any other result type it provides nothing of that type and is
+error 3510.
+
+What a `return` may never do is leave a failure context. A failure
+context is a region whose effects are provisional: they are kept if
+the region succeeds and rolled back if it fails (see
+[Failure](08_failure.md)). A `return` from the middle of such a region
+would exit the function before it is known which of the two will
+happen, so the compiler rejects it with error 3535. The condition of
+an `if` is a failure context, as are a `for` filter and the inside of
+`option{...}`, so no `return` can be written in any of them. The
+*branches* of an `if` are not part of its condition, which is why the
+early returns in the examples above are fine.
+
+The rule bites hardest in a function marked `<decides>`, because the
+whole body of such a function is a failure context. An early `return`
+anywhere in it is error 3535, even from a branch of an `if`. The body
+may still fail later on, and a result cannot be handed back before the
+function has finished deciding whether it succeeds. A `<decides>`
+function supplies its result the ordinary way, as the value of its
+final expression; a `return` is accepted only where it *is* that
+final expression, or stands in every branch of a final `if`.
+
+<!--versetest
+assert_semantic_error(3535):
+    Pick(X:int)<transacts><decides>:int =
+        if (X = 0):
+            return 1
+        X > 5
+assert_semantic_error(3535):
+    Work()<transacts>:void = {}
+    Gate(X:int)<transacts><decides>:void =
+        if (X = 0):
+            return
+        Work()
+assert_semantic_error(3535, 2000){ F():int={if(return 0=1) {0} else {1}; 1+2} }
+assert_semantic_error(3535, 2000):
+    F(Xs:[]int):?int =
+        option{ return false }
+assert_semantic_error(2000){ F():int={return 0; 1+2} }
+assert_semantic_error(3510):
+    F():int = return
+assert_semantic_error(3510):
+    G(X:int):string =
+        if (X > 0):
+            return
+        "negative"
+-->
+<!-- 51 -->
+```verse
+# ERROR 3535: an early return out of the function's failure context
+# Pick(X:int)<transacts><decides>:int =
+#     if (X = 0):
+#         return 1
+#     X > 5
+
+# Valid: the branches of the final expression supply the result
+Pick(X:int)<transacts><decides>:int =
+    if (X = 0) then 1 else X > 5
+
+# Valid: return in every branch of the final if
+PickAgain(X:int)<transacts><decides>:int =
+    if (X = 0):
+        return 1
+    else:
+        return X > 5
+
+Pick[0] = 1
+Pick[9] = 9
+not Pick[3]
+PickAgain[0] = 1
+not PickAgain[3]
+```
+
+When the early exit was only there to skip the rest of the body, as in
+`if (X = 0) { return }` followed by more work, move that work into an
+`else` branch instead: the function then reaches its end by either
+path without returning early.
+
+In a function that is not `<decides>`, the `return` statement allows you
+to provide successful values from early exits, while other paths run on
+to a fallback result:
 
 <!--versetest
 config:=struct{MaxRetries:int}
 GetConfig()<transacts><decides>:config=config{MaxRetries:=3}
 AttemptOperation(Retry:int)<computes><decides>:string="success"
 -->
-<!-- 48 -->
+<!-- 52 -->
 ```verse
 RetryableOperation()<transacts>:string =
     if (Config := GetConfig[]):
@@ -1117,7 +1366,10 @@ RetryableOperation() = "success"
 ```
 
 This pattern is common for search operations where you want to return
-immediately upon finding a match, but fail if no match is found.
+immediately upon finding a match, and produce a fallback value if no
+match is found. A search that should *fail* when nothing matches is a
+`<decides>` function, where the early `return` is not available; write
+it with `first` instead (see [First Expressions](#first-expressions)).
 
 ## Defer Statements
 
@@ -1167,7 +1419,7 @@ ReadFile(P:int)<computes>:?string=option{"data"}
 ProcessContents(P:string)<computes><decides>:void={}
 SaveResults()<computes><decides>:void={}
 -->
-<!-- 49 -->
+<!-- 53 -->
 ```verse
 ProcessFile(FileName:string)<transacts><decides>:void =
     File := OpenFile(FileName)?
@@ -1185,7 +1437,7 @@ Deferred code executes when the scope exits successfully or through
 explicit control flow like `return`:
 
 <!--versetest-->
-<!-- 50 -->
+<!-- 54 -->
 ```verse
 var Closed:logic = false
 
@@ -1213,7 +1465,7 @@ AcquireResource()<transacts><decides>:int=0
 ReleaseResource(Id:int)<transacts>:void={}
 RiskyOperation(Id:int)<transacts><decides>:void={}
 -->
-<!-- 51 -->
+<!-- 55 -->
 ```verse
 ExampleWithFailure()<transacts><decides>:void =
     ResourceId := AcquireResource[]
@@ -1237,7 +1489,7 @@ reverse order of definition (last-in, first-out), mimicking the
 stack-based cleanup of nested resources:
 
 <!--versetest-->
-<!-- 52 -->
+<!-- 56 -->
 ```verse
 DeferOrder()<transacts>:[]string =
     var Order:[]string = array{}
@@ -1259,7 +1511,7 @@ AcquireResource()<transacts>:int=0
 ReleaseResource(Resource:int)<transacts>:void={}
 LongRunningTask(Resource:int)<suspends><transacts>:void={}
 -->
-<!-- 53 -->
+<!-- 57 -->
 ```verse
 ProcessWithTimeout()<suspends><transacts>:void =
     race:
@@ -1281,7 +1533,7 @@ Defer statements can be nested within other defer blocks, creating a
 cascade of cleanup operations:
 
 <!--versetest-->
-<!-- 54 -->
+<!-- 58 -->
 ```verse
 var Trace:string = ""
 
@@ -1310,7 +1562,7 @@ Defers work correctly within all control flow constructs:
 <!--versetest
 Log(S:string)<transacts>:void={}
 -->
-<!-- 55 -->
+<!-- 59 -->
 ```verse
 ProcessLoop()<transacts>:int =
     var Cleanups:int = 0
@@ -1340,7 +1592,8 @@ The defer statement has important restrictions
 to ensure predictable behavior:
 
 1. **Cannot be empty:** Defer blocks must contain at least one
-   expression:
+   expression. An empty `defer {}` is reported with warning 2001, since
+   a cleanup that does nothing is almost certainly a mistake.
 
 2. **Cannot be used as expression:** Defer cannot be used in positions
    where a value is expected.
@@ -1364,7 +1617,7 @@ Understanding how your code performs is crucial for optimization, and
 the `profile` expression measures execution time:
 
 <!--versetest-->
-<!-- 56 -->
+<!-- 60 -->
 ```verse
 OptimizedCalculation():float =
     profile("Complex Math"):
@@ -1387,9 +1640,33 @@ behavior:
 BaseDamage:float = 50.0
 GetMultiplier()<computes>:float = 1.5
 GetCriticalBonus()<computes>:float = 2.0
+assert_semantic_error(3540):
+    F():void =
+        profile("First", "Second"):
+            G := 1
+assert_semantic_error(3540):
+    F():void =
+        profile():
+            G := 1
+assert_semantic_error(2001):
+    F():void =
+        defer {}
+        1
 -->
-<!-- 57 -->
+<!-- 61 -->
 ```verse
 PlayerDamage := profile("Damage Calculation"):
     BaseDamage * GetMultiplier() * GetCriticalBonus()
+
+# The label is optional
+Doubled := profile:
+    BaseDamage * 2.0
+
+PlayerDamage = 150.0
+Doubled = 100.0
 ```
+
+The tag is a single string, written in parentheses after `profile`, or
+it is left out altogether along with the parentheses. Nothing else
+fits there: two tags, as in `profile("Physics", "Collision")`, or an
+empty pair of parentheses, `profile()`, are both error 3540.
