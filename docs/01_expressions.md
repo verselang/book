@@ -83,7 +83,7 @@ WithSign = 2500.0
 
 Float literals must include a decimal point (`1.0` is valid, but `1` is an integer). A final decimal point without digits is invalid (`1.` is a syntax error). All floats are 64-bit (IEEE 754 double precision); the `f64` suffix is optional. Unary operators work as with integers: `-1.0`, `+1.0`.
 
-No other numeric suffix exists. The grammar sets aside `r` for rational literals and `c` for character literals, but neither is implemented, so `1r` and `1c` are both error 3101. A rational is produced by dividing two integers, and a character is written in single quotes.
+No other numeric suffix exists. The grammar sets aside `r` for rational literals and `c` for character literals, but neither is implemented, so `1r` and `1c` are both rejected as unimplemented. A rational is produced by dividing two integers, and a character is written in single quotes.
 
 Float literals outside the IEEE 754 double-precision range produce
 compile-time errors:
@@ -426,7 +426,7 @@ Operators chapter shows how to define them for your own types. A name
 like `_'+'` is just an ordinary function that happens to contain a plus
 sign, and defining it has no effect on the `+` operator. Most names of the
 form `operator'…'`, `prefix'…'` and `postfix'…'` are reserved, and
-defining one is error 3514.
+defining one is rejected as a use of a reserved identifier.
 
 ### Parentheses and Grouping
 
@@ -451,7 +451,7 @@ if (X > 0 and Y > 0) then Positive else Negative
 ```
 
 Nesting has a limit. The parser accepts an expression nested up to 100
-levels deep and reports error 3100, "Exceeded maximum expression depth",
+levels deep and reports the error "Exceeded maximum expression depth"
 for anything deeper. A pair of parentheses is one level, and so is each
 operator in a chain of binary operators: `1 + 1 + 1` groups as
 `(1 + 1) + 1`, so every further `+` nests the expression one level deeper
@@ -474,7 +474,7 @@ assert_syntax_error(3100){"(((((((((((((((((((((((((((((((((((((((((((((((((((((
 -->
 <!-- 71 -->
 ```verse
-# Total := 1 + 1 + 1 + ... + 1    # Error 3100 once the chain has 100 operators
+# Total := 1 + 1 + 1 + ... + 1    # Error once the chain has 100 operators
 
 # Split the chain into parts that are each well within the limit
 FirstPart := 1 + 1 + 1
@@ -750,11 +750,11 @@ Box1.Size = 3
 
 # var X:int = 1
 # var Y:int = 2
-# set (if (Flag?) then X else Y) = 3   # Error 3509: the if is a value
+# set (if (Flag?) then X else Y) = 3   # Error: the if is a value
 ```
 
 Because the result is a value, an `if` cannot choose which of two
-variables to assign to: `set` applied directly to an `if` is error 3509.
+variables to assign to: `set` applied directly to an `if` is a compile error.
 It can choose which *object* to update, as the example shows, since the
 field being assigned belongs to the object and not to the `if`.
 
@@ -860,7 +860,7 @@ Every pattern other than `_` must be a literal or an enumerator, that
 is, something whose value is fixed by the way it is written. A variable,
 a named constant, a function call or a computed expression such as
 `1 + 1` cannot be a pattern, even when its value could be worked out at
-compile time. Each is rejected with error 3617. This holds whatever the
+compile time. Each is rejected by the compiler. This holds whatever the
 type of the value being matched. To branch on a value that is only known
 by name, compare against it with `if` instead:
 
@@ -888,8 +888,8 @@ Label := case(Level) {
 }
 Label = "two"
 
-# case(Level) { Two => "two", _ => "many" }     # Error 3617: Two is a name
-# case(Level) { 1 + 1 => "two", _ => "many" }   # Error 3617: 1 + 1 is computed
+# case(Level) { Two => "two", _ => "many" }     # Error: Two is a name
+# case(Level) { 1 + 1 => "two", _ => "many" }   # Error: 1 + 1 is computed
 
 # Compare against a named value with if
 Named := if (Level = Two) then "two" else "many"
@@ -923,14 +923,14 @@ assignments while maintaining clarity about evaluation order.
 
 Chaining is for values only. A type definition cannot be chained into a
 type alias: `options := config := class{}` would define `config` and
-name it `options` in one line, and the compiler rejects it with error
-3552, whether the definition is a `class`, `struct`, `enum`,
+name it `options` in one line, and the compiler rejects it,
+whether the definition is a `class`, `struct`, `enum`,
 `interface` or `module`. Define the type on a line of its own, then
 alias it by name:
 
 !!! note "Changed in Fortnite 45.00"
     A project uploaded before 45.00 still compiles a type that is defined
-    as the value of a type alias. From 45.00 on, the form is error 3552.
+    as the value of a type alias. From 45.00 on, the form is a compile error.
 
 <!--versetest
 assert_semantic_error(3552){ alias1 := config1 := class{} }
@@ -956,7 +956,7 @@ assert:
 -->
 <!-- 74 -->
 ```verse
-# options := config := class{}   # Error 3552: a definition cannot be an alias's value
+# options := config := class{}   # Error: a definition cannot be an alias's value
 
 config := class{}
 options := config
@@ -1144,7 +1144,7 @@ assert_syntax_error(3100){"1 < 3 > 2"}
 ```verse
 5 >= 3 >= 1          # one direction: checks 5 >= 3 and 3 >= 1
 not 3 > 1 < 2        # mixed: (3 > 1) < 2, which asks whether 3 < 2
-# 1 < 3 > 2          # Error 3100: > cannot follow < without parentheses
+# 1 < 3 > 2          # Error: > cannot follow < without parentheses
 ```
 
 ### Arithmetic Operations
@@ -1266,12 +1266,12 @@ Appended = array{1, 2}              # the whole array after the append
 ```
 
 The keyword `set` has a meaning only as the start of an assignment.
-Written on its own, as in `Y := set X`, it is error 3682; to read a
+Written on its own, as in `Y := set X`, it is a compile error; to read a
 variable, name it without `set`.
 
 !!! note "Changed in Fortnite 35.00"
     A project uploaded before 35.00 still compiles `set X` outside an
-    assignment. From 35.00 on, it is error 3682.
+    assignment. From 35.00 on, it is a compile error.
 
 <!--versetest
 assert_semantic_error(3682):
@@ -1299,7 +1299,7 @@ assert_semantic_error(3682):
 <!-- 77 -->
 ```verse
 var X:int = 3
-# Y := set X      # Error 3682: set cannot appear on its own
+# Y := set X      # Error: set cannot appear on its own
 Y := X
 Y = 3
 ```
@@ -1585,11 +1585,11 @@ Colors := array:
 
 Either way, `array` takes exactly one clause, the braces or the indented
 block that lists its elements. Attaching a second clause to it with
-`do`, as in `array{1}do{2}`, is error 3559, and the same is true of the
+`do`, as in `array{1}do{2}`, is a compile error, and the same is true of the
 other forms that take a single clause: `map{}`, `logic{}`, `option{}`,
 `block{}` and `loop{}`. Going the other way, a form that needs a clause
 cannot do without it: a `for{}` with no iteration clause in parentheses
-is error 3102.
+is a syntax error.
 
 <!--versetest
 assert_semantic_error(3559){ F():void = { X := array{1}do{2} } }
@@ -1603,6 +1603,6 @@ assert_semantic_error(3102){ F():void = { for{} } }
 <!-- 78 -->
 ```verse
 Single := array{1}          # one clause
-# Double := array{1}do{2}   # Error 3559: array takes a single clause
+# Double := array{1}do{2}   # Error: array takes a single clause
 Single = array{1}
 ```
