@@ -29,7 +29,7 @@ assert_semantic_error(3509):
     _GetInt(X:int):void = {}
     _Pass(R:rational):void = _GetInt(R)
 -->
-<!-- 01 -->
+<!-- 001 -->
 ```verse
 GetInt(X:int):void = Print("Integer: {X}")
 GetRat(X:rational):void = Print("Rational")
@@ -56,7 +56,7 @@ inheritance. When a class inherits from another class or implements an
 interface, it explicitly declares a subtyping relationship:
 
 <!--versetest-->
-<!-- 02 -->
+<!-- 002 -->
 ```verse
 vehicle := class:
     Speed:float = 0.0
@@ -81,7 +81,7 @@ clear. Converting between numeric types illustrates this principle
 clearly. To convert an integer to a float, you multiply by 1.0:
 
 <!--versetest-->
-<!-- 03 -->
+<!-- 003 -->
 ```verse
 MyI:int   = 42
 MyF:float = MyI * 1.0  # Explicit conversion to float
@@ -100,7 +100,7 @@ The reverse conversion, from float to integer, requires choosing a
 rounding strategy:
 
 <!--versetest-->
-<!-- 04 -->
+<!-- 004 -->
 ```verse
 MyF:float = 3.7
 
@@ -118,7 +118,7 @@ effect and will fail if passed non-finite values like `NaN` or
 `Inf`. The explicit failure forces you to handle edge cases:
 
 <!--versetest-->
-<!-- 05 -->
+<!-- 005 -->
 ```verse
 SafeConvert(Value:float):int =
     if:
@@ -141,7 +141,7 @@ string interpolation provides a convenient syntax for embedding values
 in strings:
 
 <!--versetest-->
-<!-- 06 -->
+<!-- 006 -->
 ```verse
 Score:int  = 1500
 Msg:string = "Your score: {Score}"  # Implicit ToString() call
@@ -180,7 +180,7 @@ assert_semantic_error(3509):
     _F():void={}
     Cfg:[string]comparable = map{"count"=>42, "process"=>_F, "name"=>"Player"}
 -->
-<!-- 07 -->
+<!-- 007 -->
 ```verse
 MixedArray := array{42, "hello", true, 3.14}
 MixedMap   := map{0=>"zero", 1=>1, 2=>2.0}
@@ -198,7 +198,7 @@ any further: annotating it `[string]comparable` is a compile error.
 Conditional expressions with disjoint branch types produce `any`:
 
 <!--versetest-->
-<!-- 08 -->
+<!-- 008 -->
 ```verse
 # If branches return different types
 GetValue(UseString:logic):any =
@@ -211,7 +211,7 @@ GetValue(UseString:logic):any =
 Logical OR with disjoint types coerces to `any`:
 
 <!--versetest-->
-<!-- 09 -->
+<!-- 009 -->
 ```verse
 # Yields either the int or the string
 OneOf(MaybeI:?int, S:string):any =
@@ -238,7 +238,7 @@ assert_semantic_error(3509):
         R := _AcceptAny(M)
         if (M = R) {}
 -->
-<!-- 10 -->
+<!-- 010 -->
 ```verse
 AcceptAny(X:any):any = X
 
@@ -250,7 +250,7 @@ Result := AcceptAny(MyMap)  # Result has type any - type info lost
 In contrast, generic functions preserve exact types:
 
 <!--versetest-->
-<!-- 11 -->
+<!-- 011 -->
 ```verse
 Identity(X:t where t:type):t = X
 
@@ -272,7 +272,7 @@ the compiler, so every operation that type allows still works on the
 result:
 
 <!--versetest-->
-<!-- 12 -->
+<!-- 012 -->
 ```verse
 Identity(X:t where t:type):t = X
 
@@ -293,8 +293,14 @@ Verse provides two distinct casting mechanisms for classes and
 interfaces: fallible casts for runtime type checking, and infallible
 casts for compile-time verified conversions. All classes and interfaces
 support dynamic casting regardless of whether they are marked with the
-`<castable>` attribute—`<castable>` is only required for using the
-`castable_subtype` type constraint.
+`<castable>` attribute. The attribute plays no part in deciding what can
+be cast to, and it is not required for using the `castable_subtype` type
+constraint either. What decides it is whether the type is parametric: a
+cast is a check made at runtime, type arguments are erased by then, and
+so a parametric type such as `container(int)` can never be a cast
+target, while every class and interface that is not parametric can.
+The [Castable](10_classes_interfaces.md#castable) section of the classes
+chapter describes what the attribute still does.
 
 Fallible casts use square bracket syntax `TargetType[value]` to
 perform runtime type checks. These casts succeed and return the
@@ -302,7 +308,7 @@ casted value (`TargetType`), failing if the value is not of
 a valid target type or a subtype:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 013 -->
 ```verse
 component := class<castable>:
     Name:string = "Component"
@@ -338,7 +344,7 @@ For classes marked `<unique>`, fallible casts preserve identity—a
 successful cast returns the same instance, not a copy:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 014 -->
 ```verse
 entity := class<unique><castable>:
     ID:int
@@ -375,7 +381,7 @@ assert_semantic_error(3512, 3552, 3547, 3512):
     ToOption := (?int)[component{}]
 <#
 -->
-<!-- 15 -->
+<!-- 015 -->
 ```verse
 component := class<castable>{}
 
@@ -399,7 +405,7 @@ casts require the source type to be a compile-time subtype of the
 target type:
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 016 -->
 ```verse
 component := class<castable>:
     Name:string = "Component"
@@ -424,7 +430,7 @@ Any type can be infallibly cast to `void`, which discards the value:
 <!--versetest
 component:=class{}
 -->
-<!-- 17 -->
+<!-- 017 -->
 ```verse
 void(42)           # Discard an integer
 void("result")     # Discard a string
@@ -441,7 +447,7 @@ in variables and use them dynamically for casting. This enables
 powerful patterns for runtime polymorphism:
 
 <!--versetest-->
-<!-- 18 -->
+<!-- 018 -->
 ```verse
 # Type hierarchy
 component := class<castable>{}
@@ -463,6 +469,82 @@ IsType(P, ComponentType)?
 not IsType(P, render_component)?
 ```
 
+What may stand in front of the brackets is restricted, because the
+compiler has to know that the type can be checked at runtime. The
+target of a cast must be *castable*, which means one of two things. It
+is the name of a non-parametric class or interface, written directly,
+through a type alias, or through a local that was bound to such a name;
+or it is a type value whose own type is `castable_subtype` (or
+`castable_concrete_subtype`, described below). The result of an `if`
+whose branches are both castable is castable as well. A type value that
+is only known to be a `subtype` is not enough. A `subtype(component)`
+may be holding a parametric subclass of `component`, whose type
+arguments no longer exist when the program runs, so the compiler
+rejects the cast with "dynamic cast to `Kind` is not supported, as it
+may be a parametric type" rather than let it give a wrong answer. A
+`concrete_subtype` value is rejected for the same reason: it says the
+type can be constructed, not that it can be cast to.
+
+<!--versetest
+assert_semantic_error(3678):
+    component := class{}
+    AsAny(Kind:subtype(component), Comp:component)<decides>:component =
+        Kind[Comp]
+
+assert_semantic_error(3678):
+    component := class{}
+    AsConcrete(Kind:concrete_subtype(component), Comp:component)<decides>:component =
+        Kind[Comp]
+
+assert_semantic_error(3678):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            component := class{}
+            AsAny(Kind:subtype(component), Comp:component)<decides>:component =
+                Kind[Comp]
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            component := class{}
+            AsAny(Kind:subtype(component), Comp:component)<decides>:component =
+                Kind[Comp]
+-->
+<!-- 019 -->
+```verse
+# None of these classes is marked <castable>
+component := class{}
+physics_component := class(component){}
+render_component := class(component){}
+
+# A castable_subtype value can be cast to
+AsKind(Kind:castable_subtype(component), Comp:component)<computes><decides>:component =
+    Kind[Comp]
+
+# So can a local bound to a class name, and the result of an `if`
+# between two class names
+AsEither(Comp:component, WantPhysics:logic)<computes><decides>:component =
+    Kind := if (WantPhysics?) then physics_component else render_component
+    Kind[Comp]
+
+# ERROR: a subtype value might be a parametric type
+# AsAny(Kind:subtype(component), Comp:component)<decides>:component =
+#     Kind[Comp]
+
+P:component = physics_component{}
+AsKind[physics_component, P]
+not AsKind[render_component, P]
+AsEither[P, true]
+not AsEither[P, false]
+```
+
+!!! note "Changed in Fortnite 45.00"
+    Before 45.00 a `subtype` bound was enough for a dynamic cast, so the
+    commented-out `AsAny` above compiled. A package uploaded below 45.00
+    is still compiled that way. From 45.00 the cast is an error, and the
+    fix is to give the type value the type `castable_subtype(component)`
+    instead of `subtype(component)`.
+
 This pattern is particularly powerful when the type to check is not
 known until runtime:
 
@@ -474,7 +556,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 LoadedConfig:string="physics"
 -->
-<!-- 19 -->
+<!-- 020 -->
 ```verse
 # Select type based on configuration
 GetComponentType(Config:string)<computes>:castable_subtype(component) =
@@ -497,6 +579,13 @@ Selected := for (Comp : Components, Specific := RequiredType[Comp]):
 Selected.Length = 1  # Only the physics component matched
 ```
 
+`GetComponentType` returns a different class from each branch, and its
+result is still a `castable_subtype(component)`. Every branch names a
+non-parametric class, each of which is castable, and the join of
+castable types is castable. The [castable_subtype](#castable_subtype)
+section below gives the full rule for what such a join keeps and what
+it loses.
+
 This bridges compile-time type safety with runtime flexibility,
 allowing type decisions to be made based on program state while
 maintaining type correctness.
@@ -510,7 +599,7 @@ creates a powerful system for writing generic code that is both
 flexible and type-safe.
 
 <!--versetest-->
-<!-- 20 -->
+<!-- 021 -->
 ```verse
 # Simple subtype constraint
 Process(Value:t where t:subtype(comparable)):void =
@@ -531,7 +620,7 @@ assert_semantic_error(3588, 3588, 3503, 3503, 3532):
         In
 <#
 -->
-<!-- 21 -->
+<!-- 022 -->
 ```verse
 printable := interface:
     PrintIt():void
@@ -545,7 +634,7 @@ F(In:t where t:subtype(comparable), t:subtype(printable)):t =
 Where clauses become more powerful when working with multiple type parameters:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 023 -->
 ```verse
 # Independent constraints on different parameters
 Combine(A:t1, B:t2 where t1:type, t2:type):tuple(t1, t2) =
@@ -561,7 +650,7 @@ Where clauses can express sophisticated relationships between types:
 <!--versetest
 Contains(Arr:[]t, Item:t where t:type)<decides><computes>:logic = false
 -->
-<!-- 23 -->
+<!-- 024 -->
 ```verse
 # Constraint that ensures compatible types for an operation
 Merge(Container1:[]t, Container2:[]t where t:subtype(comparable)):[]t =
@@ -578,12 +667,49 @@ ApplyTwice(F:type{_(:t):t}, Value:t where t:type):t =
 Where clauses enable sophisticated generic programming patterns:
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 025 -->
 ```verse
 MapFunction(F:type{_(:a):b}, Container:[]a where a:type, b:type):[]b =
     for (Element : Container):
         F(Element)
 ```
+
+Every type variable in a `where` clause has to be given a name, and the
+name has to appear in the type of at least one parameter, because the
+arguments at a call are what the compiler infers the variable from. A
+clause with no name, `where :type`, declares a variable that nothing
+could ever mention, and it is rejected as an unused type variable. A
+clause whose left side is not a name at all, such as `where 1:type`, is
+reported as a malformed parameter and then as unused too:
+
+<!--versetest
+assert_semantic_error(3503):
+    Count(X:int where :type):void = {}
+
+assert_semantic_error(3540, 3503):
+    Keep(X:t where t:type, 1:type):void = {}
+-->
+<!-- 026 -->
+```verse
+# Valid: t is named and used by the parameter X
+Keep(X:t where t:type):t = X
+
+# ERROR: a type variable with no name can never be used
+# Count(X:int where :type):void = {}
+
+# ERROR: the left side of a clause must be a name
+# Keep(X:t where t:type, 1:type):void = {}
+
+Keep(3) = 3
+```
+
+A type variable declared this way is inferred, never passed. It stands
+for whatever the arguments turn out to be, and there is no value the
+function body could use to cast to it or to construct it. That limits
+what a `castable_subtype` or `concrete_subtype` bound in a `where`
+clause can do; [castable_subtype](#castable_subtype) shows the
+difference between such a variable and a type that is passed as an
+ordinary parameter.
 
 ## Refinement Types
 
@@ -615,7 +741,7 @@ assert_semantic_error(3509):
     _percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
     BadPercent:_percent = 1.5
 -->
-<!-- 25 -->
+<!-- 027 -->
 ```verse
 # Percentages: floats between 0.0 and 1.0
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
@@ -634,7 +760,7 @@ described below.
 ### Syntax Structure
 
 <!--NoCompile-->
-<!-- 26 -->
+<!-- 028 -->
 ```verse
 TypeName := type{_Variable:BaseType where Constraint1, Constraint2, ...}
 ```
@@ -646,7 +772,7 @@ TypeName := type{_Variable:BaseType where Constraint1, Constraint2, ...}
 Integer refinements restrict int values to specific ranges:
 
 <!--versetest-->
-<!-- 27 -->
+<!-- 029 -->
 ```verse
 # Age between 0 and 120
 age := type{_X:int where 0 <= _X, _X <= 120}
@@ -659,7 +785,7 @@ Float refinements handle continuous ranges with IEEE 754 semantics,
 and a bound may be any float literal, including a negative one:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 030 -->
 ```verse
 # Temperature in Celsius, above absolute zero
 celsius := type{_X:float where _X >= -273.15}
@@ -672,7 +798,7 @@ The special values `Inf` and `-Inf` are float literals too, so a
 refinement can exclude them and so describe exactly the finite floats:
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 031 -->
 ```verse
 # Finite values only (no ±Inf)
 finite := type{_X:float where -Inf < _X, _X < Inf}
@@ -694,7 +820,7 @@ with no distinction between positve or negative.
 When any expression evaluates to Zero, the sign is discarded:
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 032 -->
 ```verse
 # Integer Zero (type{0})
 Value1 := -0
@@ -716,7 +842,7 @@ Value3 = Value4 # Succeeds
 Constraints respect exact IEEE 754 representations:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 033 -->
 ```verse
 # Values strictly less than 0.1
 small_float := type{_X:float where _X < 0.1}
@@ -750,7 +876,7 @@ assert_semantic_error(3512, 3502):
     GetMax():float = 100.0
     bad_type := type{_X:float where _X < GetMax()}
 -->
-<!-- 32 -->
+<!-- 034 -->
 ```verse
 # Valid: literal float
 bounded := type{_X:float where _X < 100.0}
@@ -766,6 +892,50 @@ bounded := type{_X:float where _X < 100.0}
 
 This ensures constraints are statically known at compile time.
 
+#### Only Ordering Comparisons
+
+Each clause after `where` has to be one of the four ordering
+comparisons, `<`, `<=`, `>` or `>=`, between the refined name and a
+literal. Equality and inequality are not accepted, so a refinement
+cannot single out one value or exclude one. A clause that is not a
+comparison at all, such as the bare name, is rejected, and so is a
+comparison that never mentions the refined name, even when it is made
+of nothing but literals. The compiler describes all three the same way:
+the `where` operator "is limited to numeric range-like clauses with
+literal bounds".
+
+<!--versetest
+assert_semantic_error(3502):
+    exactly_one := type{_X:float where _X = 1.0}
+
+assert_semantic_error(3502):
+    not_zero := type{_X:int where _X <> 0}
+
+assert_semantic_error(3502):
+    just_name := type{_X:int where _X}
+
+assert_semantic_error(3502):
+    no_name := type{_X:float where Inf > 1.0}
+-->
+<!-- 035 -->
+```verse
+# Valid: an ordering comparison against the refined name
+below_infinity := type{_X:float where Inf > _X}
+
+# ERROR: equality and inequality are not range comparisons
+# exactly_one := type{_X:float where _X = 1.0}
+# not_zero := type{_X:int where _X <> 0}
+
+# ERROR: the clause is not a comparison
+# just_name := type{_X:int where _X}
+
+# ERROR: the comparison does not mention _X
+# no_name := type{_X:float where Inf > 1.0}
+
+Big:below_infinity = 1.0e300
+not below_infinity[Inf]
+```
+
 #### Float Literals Required for Float Types
 
 When constraining floats, bounds must be float literals, written with
@@ -778,7 +948,7 @@ assert_semantic_error(3502):
 assert_semantic_error(3502):
     nan_type := type{_X:float where _X <= NaN}
 -->
-<!-- 33 -->
+<!-- 036 -->
 ```verse
 # Invalid: integer literal in float constraint
 # bad_float := type{_X:float where _X <= 142}  # ERROR
@@ -808,7 +978,7 @@ GetInputFromUser()<computes>:float = 50.0
 ProcessPercent(P:float):void = {}
 ShowError(Msg:string):void = {}
 -->
-<!-- 34 -->
+<!-- 037 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 
@@ -831,6 +1001,29 @@ not percent[1.5]
 The cast `percent[UserInput]` returns `percent` succeeding if the
 value satisfies the constraint, or failing otherwise.
 
+The value handed to the cast must already have the refinement's base
+type. A refinement of `float` takes a `float`, so casting an integer to
+it is a compile error rather than a cast that fails at runtime. There
+is no implicit conversion from `int` to `float` here, any more than
+anywhere else, and the literal has to be written with its decimal
+point:
+
+<!--versetest
+assert_semantic_error(3509):
+    percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
+    Whole()<decides>:void =
+        percent[1]
+-->
+<!-- 038 -->
+```verse
+percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
+
+percent[1.0] = 1.0   # a float literal is checked against the range
+
+# ERROR: an int is not a float, so this is not a valid cast
+# percent[1]
+```
+
 ### Examples
 
 Refinement types work as parameter and return types:
@@ -841,7 +1034,7 @@ assert_semantic_error(3509):
     _Half(X:_finite):float = X
     _G():void = _Half(Inf)
 -->
-<!-- 35 -->
+<!-- 039 -->
 ```verse
 finite := type{_X:float where -Inf < _X, _X < Inf}
 
@@ -860,7 +1053,7 @@ bounds along with the value, so a `percent` becomes a
 `negative_percent`.
 
 <!--versetest-->
-<!-- 36 -->
+<!-- 040 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 negative_percent := type{_X:float where _X <= 0.0, _X >= -1.0}
@@ -887,7 +1080,7 @@ assert_semantic_error(3532):
     F(X:percent):float = 0.0
     F(X:not_infinity):float = X
 -->
-<!-- 37 -->
+<!-- 041 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 not_infinity := type{_X:float where Inf > _X}
@@ -901,7 +1094,7 @@ not_infinity := type{_X:float where Inf > _X}
 However, **disjoint** refinement types can overload:
 
 <!--versetest-->
-<!-- 38 -->
+<!-- 042 -->
 ```verse
 positive := type{_X:float where _X > 0.0}
 negative := type{_X:float where _X < 0.0}
@@ -934,7 +1127,7 @@ The equality operators `=` and `<>` are defined in terms of the
 comparable type:
 
 <!--NoCompile-->
-<!-- 39 -->
+<!-- 043 -->
 ```verse
 operator'='(X:t, Y:t where t:subtype(comparable))<decides>:t
 operator'<>'(X:t, Y:t where t:subtype(comparable))<decides>:t
@@ -944,7 +1137,7 @@ The signatures require that both operands be subtypes of comparable
 and the return type is the least upper bound of their types.
 
 <!--versetest-->
-<!-- 40 -->
+<!-- 044 -->
 ```verse
 0 = 0            # Succeeds - both are int
 0.0 = 0.0        # Succeeds - both are float
@@ -959,7 +1152,7 @@ value.
 How the return type of `=` is computed:
 
 <!--versetest-->
-<!-- 41 -->
+<!-- 045 -->
 ```verse
 # The declared return types are what `=` actually produces, so these
 # signatures type-check; both comparisons then fail at runtime
@@ -981,7 +1174,7 @@ define equality for user-defined types. However, you can make a class
 comparable using the `unique` specifier:
 
 <!--versetest-->
-<!-- 42 -->
+<!-- 046 -->
 ```verse
 entity := class<unique>:
     ID:int
@@ -1006,7 +1199,7 @@ The `comparable` type is commonly used as a constraint in generic
 functions to ensure operations like equality testing are available:
 
 <!--versetest-->
-<!-- 43 -->
+<!-- 047 -->
 ```verse
 Find(Items:[]t, Target:t where t:subtype(comparable))<decides>:int =
     Results := for (Index->Item:Items, Item = Target):
@@ -1024,7 +1217,7 @@ A notable feature of Verse's equality system is that arrays and tuples
 of comparable elements can be compared with each other:
 
 <!--versetest-->
-<!-- 44 -->
+<!-- 048 -->
 ```verse
 # Arrays can equal tuples
 array{1, 2, 3} = (1, 2, 3)       # Succeeds
@@ -1053,7 +1246,7 @@ assert_semantic_error(3532):
     G(X:comparable):void = {}
 <#
 -->
-<!-- 45 -->
+<!-- 049 -->
 ```verse
 # Not allowed - ambiguous overloads
 F(X:int):void = {}
@@ -1069,7 +1262,7 @@ G(X:comparable):void = {}  # ERROR: unique_class is comparable
 However, you can overload with non-comparable types:
 
 <!--versetest-->
-<!-- 46 -->
+<!-- 050 -->
 ```verse
 # This is allowed
 regular_class := class{}  # Not comparable
@@ -1084,7 +1277,7 @@ comparable values into the `comparable` type explicitly. These boxed
 values maintain their equality semantics:
 
 <!--versetest-->
-<!-- 47 -->
+<!-- 051 -->
 ```verse
 AsComparable(X:comparable):comparable = X
 
@@ -1141,7 +1334,7 @@ discarded by the type system:
 <!--versetest
 WriteToFile(:string)<transacts>:void = {}
 -->
-<!-- 48 -->
+<!-- 052 -->
 ```verse
 LogEvent(Message:string)<transacts>:void =
     WriteToFile(Message)
@@ -1157,7 +1350,7 @@ system. This ensures side effects and computations occur even when the
 return value is discarded:
 
 <!--versetest-->
-<!-- 49 -->
+<!-- 053 -->
 ```verse
 MakePair(X:string, Y:string):void = (X, Y)
 
@@ -1168,7 +1361,7 @@ MakePair("hello", "world")  # Still creates ("hello", "world")
 Functions with `void` parameters accept any argument type:
 
 <!--versetest-->
-<!-- 50 -->
+<!-- 054 -->
 ```verse
 Discard(X:void):int = 42
 
@@ -1181,7 +1374,7 @@ Class fields can be typed as `void`, accepting any initialization
 value:
 
 <!--versetest-->
-<!-- 51 -->
+<!-- 055 -->
 ```verse
 config := class:
     Setting:void = array{1, 2}  # Default with array
@@ -1190,7 +1383,7 @@ config := class:
 In function types, `void` participates in variance:
 
 <!--versetest-->
-<!-- 52 -->
+<!-- 056 -->
 ```verse
 IntIdentity(X:int):int = X
 
@@ -1213,7 +1406,7 @@ assert_semantic_error(3509):
     IntFunction(X:int):int = X
     F:void->int = IntFunction
 -->
-<!-- 53 -->
+<!-- 057 -->
 ```verse
 IntFunction(X:int):int = X
 
@@ -1228,6 +1421,72 @@ with no values at all. It is the opposite of `void`:
 
 - **`void`**: Universal supertype - all types are subtypes of void, contains all values
 - **`false`**: Bottom type - subtype of all types, contains zero values
+
+Having no values has a consequence when `false` is used as a type
+value. Being a subtype of everything, it is a `subtype(t)` for every
+`t`. But a type with no instances can be neither constructed nor cast
+to, so `false` is not accepted where a `concrete_subtype` or a
+`castable_subtype` is required, whether it is written directly, reached
+through an alias, or offered as one branch of an `if`. `true`, by
+contrast, is a type with a value, and it may be written wherever a
+`type` is expected:
+
+<!--versetest
+assert_semantic_error(3509):
+    unit := class{}
+    Spawn(Kind:concrete_subtype(unit)):int = 1
+    Bad():int = Spawn(false)
+
+assert_semantic_error(3509):
+    unit := class{}
+    Match(Kind:castable_subtype(unit)):int = 1
+    Bad():int = Match(false)
+
+assert_semantic_error(3509):
+    unit := class{}
+    knight := class(unit){}
+    Bad(Mounted:logic):void =
+        Kind:concrete_subtype(unit) = if (Mounted?) then knight else false
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            unit := class{}
+            Spawn(Kind:concrete_subtype(unit)):int = 1
+            Bad():int = Spawn(false)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            unit := class{}
+            Spawn(Kind:concrete_subtype(unit)):int = 1
+            Match(Kind:castable_subtype(unit)):int = 1
+            Old():int = Spawn(false) + Match(false)
+-->
+<!-- 058 -->
+```verse
+unit := class{}
+
+Count(Kind:subtype(unit)):int = 1
+Spawn(Kind:concrete_subtype(unit)):int = 1
+Match(Kind:castable_subtype(unit)):int = 1
+
+Count(false) = 1     # false is a subtype of unit
+
+# ERROR: false cannot be constructed, so it is not concrete
+# Spawn(false)
+
+# ERROR: false cannot be cast to, so it is not castable
+# Match(false)
+
+Truth:type = true    # true is a type as well as a value
+```
+
+!!! note "Changed in Fortnite 45.00"
+    Before 45.00 `false` was treated as satisfying every constraint, so
+    it could be passed where a `concrete_subtype` or a `castable_subtype`
+    was required. A package uploaded below 45.00 is still compiled that
+    way; from 45.00 both calls above are errors.
 
 Between the universal supertypes (`any`, `void`) and the bottom type
 (`false`), types form natural groupings. The numeric types (`int`,
@@ -1245,7 +1504,7 @@ subtype of `?B`. This allows natural code like:
 <!--versetest
 RationalPrinter(X:rational):string=""
 -->
-<!-- 54 -->
+<!-- 059 -->
 ```verse
 ProcessNumbers(Nums:[]rational):void =
     for (N : Nums):
@@ -1262,7 +1521,7 @@ type `(T1)->R1` is a subtype of `(T2)->R2` if T2 is a subtype of T1
 that function subtyping preserves type safety:
 
 <!--versetest-->
-<!-- 55 -->
+<!-- 060 -->
 ```verse
 function_type1 := type{_(:any):int}
 function_type2 := type{_(:int):any}
@@ -1287,7 +1546,7 @@ frequently-used type combinations.
 A type alias is created using simple assignment syntax at module scope:
 
 <!--versetest-->
-<!-- 56 -->
+<!-- 061 -->
 ```verse
 entity := struct{}
 
@@ -1312,7 +1571,7 @@ create distinct types the way `newtype` does in some languages. Values
 of the alias and the original type are completely interchangeable:
 
 <!--versetest-->
-<!-- 57 -->
+<!-- 062 -->
 ```verse
 player_id := int
 game_id := int
@@ -1342,7 +1601,7 @@ PublicAlias<public> := int
 InternalAlias<internal> := string
 <#
 -->
-<!-- 58 -->
+<!-- 063 -->
 ```verse
 # Public alias - accessible from other modules
 PublicAlias<public> := int
@@ -1371,7 +1630,7 @@ assert_semantic_error(3593):
         PublicToInternal<public> := internal_class
 <#
 -->
-<!-- 59 -->
+<!-- 064 -->
 ```verse
 private_class := class{}      # No specifier = internal scope
 
@@ -1391,10 +1650,219 @@ defined inside classes, functions, or any nested scope.
 This restriction ensures type aliases have consistent visibility and
 prevents scope-dependent type interpretations.
 
-- Type aliases must be defined before they are used. Forward
-references are not allowed.
+- Type aliases may be used before they are defined. The order of
+definitions at module scope does not matter, so an alias can name a
+type that is declared further down the file, and a class can have a
+field whose type is an alias that comes later. What is not allowed is a
+cycle. An alias that is defined in terms of itself, directly or through
+other aliases, is rejected at the use that closes the cycle with "the
+type of type alias depends on itself", and a class that names an alias
+of itself as its superclass is rejected as inheriting from itself.
 
 - Type aliases are not first-class values and cannot be used as such.
+
+Forward references look like this. The last pair is not a cycle, even
+though `link` mentions `node` and `node` mentions `link`: a class gives
+the type a name to stop at, so the alias never has to be expanded
+without end.
+
+<!--versetest
+inventory := [item_id]int
+item_id := int
+
+node := class:
+    Next:link = false
+link := ?node
+
+Stock:inventory = map{1 => 5}
+
+assert:
+    Stock[1] = 5
+    not node{}.Next?
+
+assert_semantic_error(3502):
+    endless := ?endless
+
+assert_semantic_error(3502):
+    outer := tuple(inner, int)
+    inner := []outer
+
+assert_semantic_error(3557):
+    selfish := class(mirror){}
+    mirror := selfish
+<#
+-->
+<!-- 065 -->
+```verse
+# item_id is defined after the alias that uses it
+inventory := [item_id]int
+item_id := int
+
+# A class field may use a later alias, even one that mentions the class
+node := class:
+    Next:link = false
+link := ?node
+
+Stock:inventory = map{1 => 5}
+
+# ERROR: an alias that depends on itself, directly or in two steps
+# endless := ?endless
+# outer := tuple(inner, int)
+# inner := []outer
+
+# ERROR: a class that inherits from itself through an alias
+# selfish := class(mirror){}
+# mirror := selfish
+```
+<!-- #> -->
+
+#### Parametric Aliases and Type Positions
+
+An alias can take type parameters. `pair_of(t:type) := tuple(t, t)`
+defines a family of aliases, one for each type argument, and
+`pair_of(float)` then means `tuple(float, float)` wherever a type is
+expected. [Aliases](10_classes_interfaces.md#aliases) in the classes
+chapter has more examples. A definition of this shape is a function
+from types to types, and it is written without a return type: the
+right-hand side is a type expression, and the compiler checks that it
+is nothing more than a computation on types.
+
+<!--versetest
+slot_key(t:type) := t
+pair_of(t:type) := tuple(t, t)
+
+inventory := class:
+    Slots:[slot_key(int)]int = map{}
+    Corners:pair_of(float) = (0.0, 1.0)
+
+Swap(P:pair_of(t) where t:type):pair_of(t) = (P(1), P(0))
+
+assert:
+    inventory{}.Slots.Length = 0
+    Swap(inventory{}.Corners) = (1.0, 0.0)
+
+assert_semantic_error(3512):
+    pick(t:type)<computes>:type = t
+    holder := class:
+        Slots:[pick(int)]int = map{}
+
+assert_semantic_error(3512):
+    pick(t:type)<computes>:type = t
+    Use(X:pick(int)):void = {}
+
+assert_semantic_error(3565):
+    pick(t:type)<converges>:type = t
+
+assert_semantic_error<depends_on_library>(3512):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4410):
+        snippet:
+            pick(t:type)<computes>:type = t
+            holder := class:
+                Slots:[pick(int)]int = map{}
+
+assert_valid<depends_on_library>:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4409):
+        snippet:
+            pick(t:type)<computes>:type = t
+            holder := class:
+                Slots:[pick(int)]int = map{}
+<#
+-->
+<!-- 066 -->
+```verse
+# Parametric aliases: type-level functions, written without a return type
+slot_key(t:type) := t
+pair_of(t:type) := tuple(t, t)
+
+inventory := class:
+    Slots:[slot_key(int)]int = map{}
+    Corners:pair_of(float) = (0.0, 1.0)
+
+# A parametric alias can be used in a generic signature too
+Swap(P:pair_of(t) where t:type):pair_of(t) = (P(1), P(0))
+
+inventory{}.Slots.Length = 0
+Swap(inventory{}.Corners) = (1.0, 0.0)
+
+# ERROR: an ordinary function that returns a type cannot be called
+# in a type position
+# pick(t:type)<computes>:type = t
+# holder := class:
+#     Slots:[pick(int)]int = map{}
+```
+<!-- #> -->
+
+The parametric alias is the only kind of function you can write
+yourself and then call in a type position. The reason is that a type
+position holds an expression, and that expression is evaluated by the
+compiler to find the type. It is required to be an expression that
+cannot fail to produce one, which means it may call only functions
+known to finish. An ordinary function is not known to, whatever its
+body looks like. Declared the usual way, with a return type of `type`,
+as `pick(t:type)<computes>:type = t`, it can be defined and called from
+ordinary code, but a call to it where a type is expected is rejected:
+"this invocation calls a function that has the 'diverges' effect, which
+is not allowed by its context". It cannot be rescued by declaring it
+`<converges>` either, since that specifier is not accepted on a
+function with a body (see
+[Effects](13_effects.md#divergence-effects)).
+
+The same rule covers every call that may not return, wherever the type
+is written. Such a call is rejected as the type of a parameter, a
+variable or a field, and as the right-hand side of an alias that is
+then used as a type, and a `return` in a type position is
+rejected too:
+
+<!--versetest
+assert_semantic_error(3512):
+    Never()<computes>:false = Never()
+    Take(X:Never()):void = {}
+
+assert_semantic_error(3512):
+    Never()<computes>:false = Never()
+    never_type := Never()
+    Use():void =
+        var X:never_type = array{}
+
+assert_semantic_error(3534, 2000):
+    Early():void =
+        var X:(return) = array{}
+
+assert_semantic_error(3512):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4410):
+        snippet:
+            Never()<computes>:false = Never()
+            Take(X:Never()):void = {}
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4409):
+        snippet:
+            Never()<computes>:false = Never()
+            Take(X:Never()):void = {}
+-->
+<!-- 067 -->
+```verse
+# A function that never returns
+Never()<computes>:false = Never()
+
+# ERROR: a type position may not make a call that can diverge
+# Take(X:Never()):void = {}
+
+# ERROR: nor may an alias that is used as a type
+# never_type := Never()
+# Use():void =
+#     var X:never_type = array{}
+
+# ERROR: `return` is not a type
+# Early():void =
+#     var X:(return) = array{}
+```
+
+!!! note "Changed in Fortnite 44.10"
+    Before 44.10 a diverging call in a type position was not reported,
+    so an ordinary function returning a type, such as `pick` above,
+    could be called there. A package uploaded below 44.10 is still
+    compiled that way; from 44.10 it is an error.
 
 ## Metatypes
 
@@ -1403,6 +1871,17 @@ types as values, enabling powerful patterns for runtime polymorphism
 and generic instantiation. These metatypes—`subtype`,
 `concrete_subtype`, and `castable_subtype`—bridge the gap between
 compile-time type safety and runtime flexibility.
+
+They differ in what they promise about the type value they hold. A
+`subtype(t)` promises only that the value is some subtype of `t`. A
+`concrete_subtype(t)` adds that the type can be constructed with an
+empty archetype, and a `castable_subtype(t)` adds that it can be the
+target of a dynamic cast; `castable_concrete_subtype(t)` promises both.
+Each promise is a fact about the type itself, which the compiler works
+out from the type's definition. It is not something a class declares
+about itself: the `<concrete>` and `<castable>` specifiers do not
+decide which types satisfy these constraints, as the sections below
+explain.
 
 ### subtype
 
@@ -1413,7 +1892,7 @@ with **any type** in Verse, including primitives, enums, collections,
 and function types.
 
 <!--versetest-->
-<!-- 60 -->
+<!-- 068 -->
 ```verse
 animal := class {}
 dog := class(animal) {}
@@ -1437,7 +1916,7 @@ Unlike the other metatypes, `subtype(T)` accepts any type as its parameter:
 assert_semantic_error(3549):
     ArrayType:subtype([]int) = []int
 -->
-<!-- 61 -->
+<!-- 069 -->
 ```verse
 my_enum      := enum { A, B, C }
 my_interface := interface {}
@@ -1467,7 +1946,7 @@ The `subtype` constructor preserves the subtyping relationship:
 assign a more specific subtype to a less specific one:
 
 <!--versetest-->
-<!-- 62 -->
+<!-- 070 -->
 ```verse
 super_class := class{}
 sub_class := class(super_class) {}
@@ -1483,7 +1962,7 @@ SupertypeVar:subtype(super_class) = SubtypeVar  # Valid
 This also applies to interfaces:
 
 <!--versetest-->
-<!-- 63 -->
+<!-- 071 -->
 ```verse
 super_interface := interface{}
 sub_interface := interface(super_interface) {}
@@ -1500,7 +1979,7 @@ GeneralType:subtype(super_interface) = SpecificType  # Valid
 When working with interfaces, `subtype(T)` can hold any class that implements the interface:
 
 <!--versetest-->
-<!-- 64 -->
+<!-- 072 -->
 ```verse
 printable := interface:
     PrintIt():void
@@ -1517,7 +1996,7 @@ DocumentType:subtype(printable) = document
 Both `subtype(T)` and `castable_subtype(T)` are subtypes of `type`, meaning they can be used where `type` is expected:
 
 <!--versetest-->
-<!-- 65 -->
+<!-- 073 -->
 ```verse
 c := class:
     f(C:subtype(c)):type = return(C)  # Valid: subtype(c) <: type
@@ -1533,15 +2012,104 @@ type constructor, not a value, so you cannot use `subtype(T)` itself
 as a value. It requires exactly one type argument. And it cannot be
 used with classes that inherit from `attribute`.
 
+A `subtype(T)` value is also the weakest of the metatypes in what can
+be done with it. It can be stored, passed along and returned, but it
+cannot be instantiated, because nothing says the type it holds
+has defaults for all its fields, and it cannot be the target of a cast,
+because the type it holds may be parametric. Those two abilities are
+what `concrete_subtype` and `castable_subtype` add.
+
+Three further rules apply to every metatype, not only to `subtype`. The
+constructors take their argument in parentheses, and writing
+`subtype[animal]` with square brackets is an error. A type value has no
+instance members: if `Kind` is a metatype value for a class with a
+field `Legs`, `Kind.Legs` is an unknown member, because the field
+belongs to instances and `Kind` is not one. And two overloads cannot be
+told apart by metatype parameters. The type `false` is a subtype of
+every type, so it is a legal argument for `subtype(animal)` and for
+`subtype(plant)` alike, and a call passing it would match both. The
+same holds for a `type` parameter against a `subtype` one.
+
+<!--versetest
+assert_semantic_error(3511):
+    animal := class{}
+    Adopt(Kind:subtype[animal]):void = {}
+
+assert_semantic_error(3506):
+    animal := class{ Legs:int = 4 }
+    LegsOf(Kind:subtype(animal)):int = Kind.Legs
+
+assert_semantic_error(3506):
+    animal := class{ Legs:int = 4 }
+    LegsOf(Kind:concrete_subtype(animal)):int = Kind.Legs
+
+assert_semantic_error(3506):
+    animal := class{ Legs:int = 4 }
+    LegsOf(Kind:castable_subtype(animal)):int = Kind.Legs
+
+assert_semantic_error(3532):
+    animal := class{}
+    plant := class{}
+    Describe(Kind:subtype(animal)):string = "animal"
+    Describe(Kind:subtype(plant)):string = "plant"
+
+assert_semantic_error(3532):
+    animal := class{}
+    dog := class(animal){}
+    Describe(Kind:subtype(animal)):string = "animal"
+    Describe(Kind:subtype(dog)):string = "dog"
+
+assert_semantic_error(3532):
+    Describe(Kind:type):string = "any type"
+    Describe(Kind:subtype(int)):string = "a number"
+
+assert_semantic_error(3545):
+    animal := class{}
+    Make(Kind:subtype(animal)):animal = Kind{}
+-->
+<!-- 074 -->
+```verse
+animal := class:
+    Legs:int = 4
+plant := class{}
+
+# Valid: parentheses, and a member read from an instance
+LegsOf(Pet:animal):int = Pet.Legs
+Adopt(Kind:subtype(animal)):void = {}
+
+# ERROR: metatype constructors do not take square brackets
+# Adopt(Kind:subtype[animal]):void = {}
+
+# ERROR: a type value has no instance members
+# LegsOf(Kind:subtype(animal)):int = Kind.Legs
+
+# ERROR: these two overloads cannot be told apart
+# Describe(Kind:subtype(animal)):string = "animal"
+# Describe(Kind:subtype(plant)):string = "plant"
+
+# ERROR: a subtype value cannot be instantiated
+# Make(Kind:subtype(animal)):animal = Kind{}
+
+LegsOf(animal{}) = 4
+```
+
 ### concrete_subtype
 
 The `concrete_subtype(t)` type constructor creates a type that
 represents concrete (instantiable) subclasses of `t`. A concrete class
-is one that can be instantiated directly—it has the `<concrete>`
-specifier and provides default values for all fields:
+is one that can be instantiated directly, with the empty archetype
+`c{}`: it provides default values for all its fields, including the
+ones it inherits, and it is not `<abstract>`. The `<concrete>`
+specifier is not what makes a class concrete. Writing it on a class
+asks the compiler to check that the class really does have all those
+defaults, which is a sensible thing to ask of a class that is meant to
+be spawned this way, and the example below uses it for that reason. But
+a class that meets the requirement without the specifier is just as
+concrete, and one that carries the specifier gains nothing in the type
+system from it:
 
 <!--versetest-->
-<!-- 66 -->
+<!-- 075 -->
 ```verse
 # Abstract base class
 entity := class<abstract>:
@@ -1575,35 +2143,170 @@ The key feature of `concrete_subtype` is that it ensures the stored type can be 
 #### Requirements
 
 A type can be used with `concrete_subtype` only if it is a class or
-interface type. Additionally, the actual type value assigned must be a
-concrete class—one marked with `<concrete>` and having all fields with
-defaults:
+interface type; `concrete_subtype(int)` is rejected. Additionally, the
+actual type value assigned must be concrete, and the compiler decides
+that by asking whether the empty archetype would compile at the place
+where the type is named. That comes down to four conditions. Every data
+member of the class, inherited ones included, has an initializer. The
+class is not `<abstract>`. It is not an interface, since an interface
+can never be constructed. And its constructor is accessible at the
+point where the class is named, so a class declared `class<internal>`
+in another module is concrete inside that module and not outside it,
+however many defaults it has. A struct is judged on the same terms as a
+class: it is concrete when every field has a default.
 
 <!--versetest
 assert_semantic_error(3509):
     abstract_base := class<abstract>:
-        Value:int
+        Value:int = 0
     BaseType:concrete_subtype(abstract_base) = abstract_base
+
+assert_semantic_error(3509):
+    needs_value := class:
+        Value:int
+    NeedsType:concrete_subtype(needs_value) = needs_value
+
+assert_semantic_error(3509):
+    shape := interface{}
+    ShapeType:concrete_subtype(shape) = shape
+
+assert_semantic_error(3509):
+    Lib := module:
+        hidden<public> := class<internal>{}
+    Take(Kind:concrete_subtype(Lib.hidden)):void = {}
+    Bad():void = Take(Lib.hidden)
+
+assert_valid:
+    Lib := module:
+        hidden<public> := class<internal>{}
+        Take<public>(Kind:concrete_subtype(hidden)):void = {}
+        Good<public>():void = Take(hidden)
+
+assert_semantic_error(3509):
+    holder := class:
+        Kind:concrete_subtype(int)
+
+assert_valid:
+    point := struct:
+        X:int = 0
+    PointType:concrete_subtype(any) = point
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            abstract_base := class<abstract>:
+                Value:int
+            Take(Kind:concrete_subtype(abstract_base)):int = 1
+            Bad():int = Take(abstract_base)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            abstract_base := class<abstract>:
+                Value:int
+            Take(Kind:concrete_subtype(abstract_base)):int = 1
+            Old():int = Take(abstract_base)
 -->
-<!-- 67 -->
+<!-- 076 -->
 ```verse
-# Valid: concrete class with all defaults
-config := class<concrete>:
+# Valid: every field has a default, so config{} compiles.
+# The class is not marked <concrete> and does not need to be.
+config := class:
     MaxPlayers:int = 8
     TimeLimit:float = 300.0
 
 ConfigType:concrete_subtype(config) = config
 
-# Invalid: an abstract class is not a concrete_subtype
-abstract_base := class<abstract>:
+# Invalid: Value has no default, so needs_value{} would not compile
+needs_value := class:
     Value:int
+
+# NeedsType:concrete_subtype(needs_value) = needs_value
+
+# Invalid: an abstract class is not a concrete_subtype,
+# even when all its fields have defaults
+abstract_base := class<abstract>:
+    Value:int = 0
 
 # BaseType:concrete_subtype(abstract_base) = abstract_base
 ```
 
+The check is made on the type that is named, never on what a type value
+might turn out to hold. Three consequences follow. A `subtype(t)` value
+is not a `concrete_subtype(t)`, even when `t` is concrete, because a
+subclass of a concrete class is free to add a field with no default
+(see [Concrete](10_classes_interfaces.md#concrete)). A
+`castable_subtype(t)` value is not one either, for the same reason. And
+the type `false`, which has no instances to construct, is never
+concrete. In the other direction nothing is lost: a
+`concrete_subtype(t)` is a `subtype(t)` and can be passed wherever one
+is expected.
+
+<!--versetest
+assert_semantic_error(3509):
+    config := class:
+        MaxPlayers:int = 8
+    Use(Kind:concrete_subtype(config)):void = {}
+    Forward(Kind:subtype(config)):void = Use(Kind)
+
+assert_semantic_error(3509):
+    config := class:
+        MaxPlayers:int = 8
+    Use(Kind:concrete_subtype(config)):void = {}
+    Forward(Kind:castable_subtype(config)):void = Use(Kind)
+
+assert_semantic_error(3509):
+    config := class<concrete>:
+        MaxPlayers:int = 8
+    ranked_config := class(config):
+        Season:int
+    RankedType:concrete_subtype(config) = ranked_config
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            config := class<concrete>{}
+            Use(Kind:concrete_subtype(config)):void = {}
+            Forward(Kind:subtype(config)):void = Use(Kind)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            config := class<concrete>{}
+            Use(Kind:concrete_subtype(config)):void = {}
+            Forward(Kind:subtype(config)):void = Use(Kind)
+-->
+<!-- 077 -->
+```verse
+config := class:
+    MaxPlayers:int = 8
+
+Use(Kind:concrete_subtype(config)):int = 1
+Count(Kind:subtype(config)):int = 2
+
+# Valid: a concrete_subtype is a subtype
+Widen(Kind:concrete_subtype(config)):int = Count(Kind)
+
+# ERROR: a subtype is not known to be concrete
+# Forward(Kind:subtype(config)):int = Use(Kind)
+
+Widen(config) = 2
+```
+
+!!! note "Changed in Fortnite 45.00"
+    Before 45.00 the compiler did not check this constraint. A package
+    uploaded below 45.00 can pass an abstract class, a class with
+    fields that have no default, a plain `subtype` value or `false`
+    where a `concrete_subtype` is required, and it still compiles. From
+    45.00 every one of those is an error, and concreteness is decided
+    by the rules above rather than by the `<concrete>` specifier, which
+    earlier releases consulted and which subclasses inherited.
+
 When you have a `concrete_subtype`, you can instantiate it with the
 empty archetype `{}`, but you cannot provide field initializers—the
-concrete class must provide all necessary defaults:
+concrete class must provide all necessary defaults. The compiler
+reports an attempt as "cannot initialize archetype values through a
+concrete_subtype":
 
 <!--versetest
 assert_semantic_error(3552):
@@ -1615,7 +2318,7 @@ assert_semantic_error(3552):
         EntityType:concrete_subtype(entity_base)
         Bad():entity_base = EntityType{Health := 150}
 -->
-<!-- 68 -->
+<!-- 078 -->
 ```verse
 entity_base := class<abstract>:
     Health:int
@@ -1635,22 +2338,130 @@ spawner := class:
 spawner{EntityType := warrior}.Spawn().Health = 100
 ```
 
+The type value can be instantiated wherever it is held. A class field
+is one place, as in `spawner` above, and a function parameter or a
+local works the same way. When the result type is written as the
+parameter itself, the caller gets back an instance of exactly the class
+it passed in, rather than of the bound. And because the join of two
+concrete types is concrete, the result of an `if` that picks between
+two concrete classes can be instantiated directly:
+
+<!--versetest
+unit := class:
+    Health:int = 100
+
+knight := class(unit):
+    Health<override>:int = 150
+    Armor:int = 20
+
+Spawn(Kind:concrete_subtype(unit))<transacts>:Kind = Kind{}
+
+SpawnEither(Heavy:logic)<transacts>:unit =
+    Kind := if (Heavy?) then knight else unit
+    Kind{}
+
+assert:
+    Spawn(unit).Health = 100
+    Spawn(knight).Armor = 20
+    SpawnEither(true).Health = 150
+    SpawnEither(false).Health = 100
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            unit := class{}
+            Spawn(Kind:concrete_subtype(unit)):unit = Kind{}
+<#
+-->
+<!-- 079 -->
+```verse
+unit := class:
+    Health:int = 100
+
+knight := class(unit):
+    Health<override>:int = 150
+    Armor:int = 20
+
+# The result is an instance of whichever class was passed
+Spawn(Kind:concrete_subtype(unit))<transacts>:Kind = Kind{}
+
+# The join of two concrete classes can be instantiated
+SpawnEither(Heavy:logic)<transacts>:unit =
+    Kind := if (Heavy?) then knight else unit
+    Kind{}
+
+Spawn(unit).Health = 100
+Spawn(knight).Armor = 20           # a knight, not just a unit
+SpawnEither(true).Health = 150
+```
+<!-- #> -->
+
+A few forms remain out of reach, each for its own reason. A
+`<constructor>` function has to instantiate a class that is known when
+the program is compiled, so its body cannot be `Kind{}` on a
+`concrete_subtype` parameter, whose class is looked up at runtime. The
+type parameter of a parametric class is erased, so inside
+`holder(t:concrete_subtype(unit))` the body cannot write `t{}`: the
+type "is not available at runtime". A type variable from a `where`
+clause is not a value at all, and `t{}` on one is rejected with "t is
+not a macro", which is also what a plain `subtype` value gets.
+
+<!--versetest
+assert_semantic_error(3552):
+    unit := class{}
+    MakeUnit<constructor>(Kind:concrete_subtype(unit)) := Kind{}
+
+assert_semantic_error(3552):
+    unit := class{}
+    holder(t:concrete_subtype(unit)) := class:
+        Make():unit = t{}
+
+assert_semantic_error(3545):
+    unit := class{}
+    Clone(Original:t where t:concrete_subtype(unit)):unit = t{}
+
+assert_semantic_error(3545):
+    unit := class{}
+    Make(Kind:subtype(unit)):unit = Kind{}
+-->
+<!-- 080 -->
+```verse
+unit := class{}
+
+# Valid: an ordinary function with an explicit type parameter
+Make(Kind:concrete_subtype(unit)):unit = Kind{}
+
+# ERROR: a constructor function needs a class known at compile time
+# MakeUnit<constructor>(Kind:concrete_subtype(unit)) := Kind{}
+
+# ERROR: the type parameter of a parametric class is erased
+# holder(t:concrete_subtype(unit)) := class:
+#     Make():unit = t{}
+
+# ERROR: a `where` type variable is not a value
+# Clone(Original:t where t:concrete_subtype(unit)):unit = t{}
+```
+
 ### castable_subtype
 
 The `castable_subtype(t)` type constructor represents types that are
-subtypes of `t` and marked with the `<castable>` specifier. This
+subtypes of `t` and can be the target of a dynamic cast. A type is
+castable when it is a class or an interface and is not parametric. That
+is the whole test. The `<castable>` specifier is not part of it: a
+class that has never been marked is castable, and marking one changes
+nothing about which constraints it satisfies. This
 constraint is required when you want to use types as first-class
 values—storing them in variables, passing them as parameters, or
 returning them from functions—and then use those type values to perform
 casts. Note that the `<castable>` specifier is not required for basic
-dynamic casting; all classes and interfaces support the `Type[value]`
-cast syntax regardless of `<castable>`:
+dynamic casting either; all non-parametric classes and interfaces
+support the `Type[value]` cast syntax regardless of `<castable>`:
 
 <!--versetest
 entity:=class{}
 vector3:=class{}
 -->
-<!-- 69 -->
+<!-- 081 -->
 ```verse
 # Castable base class
 component := class<abstract><castable>:
@@ -1670,6 +2481,325 @@ ProcessComponent(CompType:castable_subtype(component), Comp:component):void =
         # Comp is now known to be of type CompType
 ```
 
+What satisfies the constraint follows from the definition. The name of
+any non-parametric class or interface that is a subtype of `t` does,
+and so does an alias of one. A class that derives from an instantiation
+of a parametric class is itself non-parametric, so it qualifies too,
+and the bound `t` may be such an instantiation. A struct does not
+qualify, because structs carry no runtime type to check. An
+instantiation of a parametric class does not qualify, even if the
+parametric class inherits from `t`, and neither does the type `false`.
+
+<!--versetest
+assert_semantic_error(3509):
+    component := class{}
+    boxed(t:type) := class(component){}
+    Kind:castable_subtype(component) = boxed(int)
+
+assert_semantic_error(3509):
+    point := struct{}
+    Kind:castable_subtype(any) = point
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            component := class{}
+            boxed(t:type) := class(component){}
+            Take(Kind:castable_subtype(component)):void = {}
+            Bad():void = Take(boxed(int))
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            component := class{}
+            boxed(t:type) := class(component){}
+            Take(Kind:castable_subtype(component)):void = {}
+            Old():void = Take(boxed(int))
+
+component := class{}
+updatable := interface{}
+timer := class(component, updatable){}
+
+boxed(t:type) := class(component):
+    Value:?t = false
+int_boxed := class(boxed(int)){}
+
+ClassKind:castable_subtype(component) = timer
+InterfaceKind:castable_subtype(updatable) = updatable
+DerivedKind:castable_subtype(component) = int_boxed
+BoundKind:castable_subtype(boxed(int)) = int_boxed
+<#
+-->
+<!-- 082 -->
+```verse
+component := class{}                   # not marked <castable>
+updatable := interface{}
+timer := class(component, updatable){}
+
+boxed(t:type) := class(component):
+    Value:?t = false
+int_boxed := class(boxed(int)){}       # non-parametric again
+
+# Any non-parametric class or interface is a castable_subtype
+ClassKind:castable_subtype(component) = timer
+InterfaceKind:castable_subtype(updatable) = updatable
+DerivedKind:castable_subtype(component) = int_boxed
+BoundKind:castable_subtype(boxed(int)) = int_boxed
+
+# ERROR: boxed(int) is parametric, so it is not castable
+# Kind:castable_subtype(component) = boxed(int)
+```
+<!-- #> -->
+
+A type value that has already been constrained keeps its constraint. A
+`castable_subtype(t)` can be passed where a `castable_subtype` of a
+supertype of `t` is wanted, and a `castable_concrete_subtype(t)` can be
+passed as a `castable_subtype(t)`. What cannot be done is to recover
+castability once it has been given up. A `subtype(t)` value is never a
+`castable_subtype(t)`, even when `t` is marked `<castable>` and even
+when every argument a program ever passes happens to be a
+non-parametric class, because the compiler only knows the bound, and
+the bound admits parametric subclasses. A `concrete_subtype(t)` is not
+castable either. Going the other way is always fine: every
+`castable_subtype(t)` is a `subtype(t)`.
+
+<!--versetest
+assert_semantic_error(3509):
+    component := class<castable>{}
+    Match(Kind:castable_subtype(component)):int = 1
+    Forward(Kind:subtype(component)):int = Match(Kind)
+
+assert_semantic_error(3509):
+    component := class{}
+    Match(Kind:castable_subtype(component)):int = 1
+    Forward(Kind:concrete_subtype(component)):int = Match(Kind)
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            component := class<castable>{}
+            Match(Kind:castable_subtype(component)):int = 1
+            Forward(Kind:subtype(component)):int = Match(Kind)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            component := class<castable>{}
+            Match(Kind:castable_subtype(component)):int = 1
+            Forward(Kind:subtype(component)):int = Match(Kind)
+-->
+<!-- 083 -->
+```verse
+component := class<castable>{}
+timer := class(component){}
+
+Match(Kind:castable_subtype(component)):int = 1
+Count(Kind:subtype(component)):int = 2
+
+# Valid: narrower bound to wider bound, and castable_subtype to subtype
+Narrow(Kind:castable_subtype(timer)):int = Match(Kind)
+Widen(Kind:castable_subtype(component)):int = Count(Kind)
+
+# ERROR: a subtype is not castable, even though component is <castable>
+# Forward(Kind:subtype(component)):int = Match(Kind)
+
+Narrow(timer) = 1
+Widen(timer) = 2
+```
+
+#### Type Variables and Type Parameters
+
+A `castable_subtype` bound can be written in two places, and they do
+not behave alike. As the type of an ordinary parameter,
+`Kind:castable_subtype(component)`, it describes a type value that the
+caller passes and the function can use. As the bound of a type variable
+in a `where` clause, `where t:castable_subtype(component)`, it
+describes a type the compiler infers from the other arguments. No value
+is passed for it, and at runtime the variable stands for no single type
+that could have been chosen as its value. Such a variable is therefore
+not castable, whatever its bound says: the body cannot cast with
+`t[Item]`, and it cannot hand `t` to a parametric type that asks for a
+`castable_subtype`. The same is true of `concrete_subtype`: a `where`
+variable cannot be instantiated or passed on as concrete. Writing the
+type as an explicit parameter makes all of this work.
+
+The bound in a `where` clause is not ignored, though. It is still
+required of whatever the variable is inferred as, so calling such a
+function with a value whose static type is an instantiation of a
+parametric class is rejected.
+
+<!--versetest
+component := class{}
+timer := class(component){}
+boxed(t:type) := class(component){}
+
+handler(t:castable_subtype(component)) := class:
+    Count:int = 0
+
+AsKind(Item:component, t:castable_subtype(component))<computes><decides>:t =
+    t[Item]
+
+HandlerFor(t:castable_subtype(component)):handler(t) = handler(t){}
+
+Touch(Item:t where t:castable_subtype(component)):void = {}
+
+assert:
+    Item:component = timer{}
+    AsKind[Item, timer]
+    not AsKind[component{}, timer]
+    HandlerFor(timer).Count = 0
+    Touch(timer{})
+
+assert_semantic_error(3678):
+    component := class{}
+    SameKind(Sample:t, Item:component where t:castable_subtype(component))<decides>:t =
+        t[Item]
+
+assert_semantic_error(3509, 3509):
+    component := class{}
+    handler(u:castable_subtype(component)) := class{}
+    HandlerFor(Sample:t where t:castable_subtype(component)):handler(t) = handler(t){}
+
+assert_semantic_error(3509, 3509):
+    component := class{}
+    maker(u:concrete_subtype(component)) := class{}
+    MakerFor(Sample:t where t:concrete_subtype(component)):maker(t) = maker(t){}
+
+assert_semantic_error(3509):
+    component := class{}
+    boxed(u:type) := class(component){}
+    Touch(Item:t where t:castable_subtype(component)):void = {}
+    Bad():void = Touch(boxed(int){})
+<#
+-->
+<!-- 084 -->
+```verse
+component := class{}
+timer := class(component){}
+boxed(t:type) := class(component){}
+
+handler(t:castable_subtype(component)) := class:
+    Count:int = 0
+
+# Valid: t is an explicit parameter, so it can be cast to...
+AsKind(Item:component, t:castable_subtype(component))<computes><decides>:t =
+    t[Item]
+
+# ...and passed on to a parametric type that needs a castable type
+HandlerFor(t:castable_subtype(component)):handler(t) = handler(t){}
+
+# ERROR: t comes from `where`, so it is not castable
+# SameKind(Sample:t, Item:component where t:castable_subtype(component))<decides>:t =
+#     t[Item]
+# HandlerFor(Sample:t where t:castable_subtype(component)):handler(t) = handler(t){}
+
+# The bound is still checked against the argument's type
+Touch(Item:t where t:castable_subtype(component)):void = {}
+Touch(timer{})
+# Touch(boxed(int){})   # ERROR: boxed(int) is not castable
+
+Item:component = timer{}
+AsKind[Item, timer]
+HandlerFor(timer).Count = 0
+```
+<!-- #> -->
+
+#### Joining Type Values
+
+When an `if` chooses between two type values, the type of the result is
+the join of the two branches, and a constraint survives the join only
+if both branches have it. Two `castable_subtype` values, or two names
+of castable classes, join to a `castable_subtype` of their common
+bound, and the result can still be cast to. The same goes for
+`concrete_subtype` values and concrete classes, whose join can still be
+instantiated. This is also why an array, map or tuple written out with
+several class names in it is a container of `castable_subtype`.
+
+Mix a constrained value with a plain `subtype` and the result is a
+plain `subtype`: the constraint is gone, and with it the right to cast
+or to construct. Mix it with a type that is not a subtype of the bound
+at all, such as `float`, and the result does not fit the bound either.
+
+<!--versetest
+assert_semantic_error(3509):
+    component := class{}
+    Bad(Flag:logic, A:castable_subtype(component), B:subtype(component)):void =
+        Kind:castable_subtype(component) = if (Flag?) then A else B
+
+assert_semantic_error(3509):
+    component := class{}
+    Bad(Flag:logic, A:castable_subtype(component)):void =
+        Kind:castable_subtype(component) = if (Flag?) then A else float
+
+assert_semantic_error(3509):
+    component := class{}
+    Bad(Flag:logic, A:concrete_subtype(component), B:subtype(component)):void =
+        Kind:concrete_subtype(component) = if (Flag?) then A else B
+
+assert_valid:
+    vpackage(Lib, /Lib):
+        snippet:
+            base<public> := class {}
+            Take<public>(Kind:castable_subtype(base)):void = {}
+    vpackage(App, /App, ?Dependencies := (Lib), ?UploadedAtFNVersion := 4400):
+        snippet:
+            using {/Lib}
+            Pass(Kind:subtype(base)):void = Take(Kind)
+
+assert_semantic_error(3509):
+    vpackage(Lib, /Lib):
+        snippet:
+            base<public> := class {}
+            Take<public>(Kind:castable_subtype(base)):void = {}
+    vpackage(App, /App, ?Dependencies := (Lib), ?UploadedAtFNVersion := 4500):
+        snippet:
+            using {/Lib}
+            Pass(Kind:subtype(base)):void = Take(Kind)
+-->
+<!-- 085 -->
+```verse
+component := class:
+    Cost:int = 1
+timer := class(component):
+    Cost<override>:int = 2
+sensor := class(component):
+    Cost<override>:int = 3
+
+# Both branches are castable, so the result is
+PickKind(Flag:logic, A:castable_subtype(timer), B:castable_subtype(component)):castable_subtype(component) =
+    if (Flag?) then A else B
+
+# Both branches are concrete, so the result can be instantiated
+MakeOne(Flag:logic, A:concrete_subtype(timer), B:concrete_subtype(sensor))<transacts>:component =
+    Kind := if (Flag?) then A else B
+    Kind{}
+
+# A list of class names is a list of castable types
+Kinds:[]castable_subtype(component) = array{timer, sensor}
+
+# ERROR: joined with a plain subtype, the constraint is lost
+# Bad(Flag:logic, A:castable_subtype(component), B:subtype(component)):void =
+#     Kind:castable_subtype(component) = if (Flag?) then A else B
+
+Item:component = timer{}
+PickKind(true, timer, component)[Item].Cost = 2
+MakeOne(false, timer, sensor).Cost = 3
+Kinds.Length = 2
+```
+
+!!! note "Changed in Fortnite 45.00"
+    The rules in this section are enforced from 45.00. Earlier releases
+    took castability from the `<castable>` specifier, which subclasses
+    inherited, and a package uploaded below 45.00 is not checked at
+    all: a plain `subtype` value, an instantiation of a parametric
+    class, and even `false` are accepted where a `castable_subtype` is
+    required. The check is made at the version of the code that passes
+    the type, not of the code that asks for it. A package uploaded
+    below 45.00 may therefore keep passing a `subtype` to a library
+    function that requires a `castable_subtype`, even when the library
+    itself was compiled at the latest version, while the same call in a
+    package uploaded at 45.00 or later is an error.
+
 ### final_super and Type Queries
 
 The `castable_subtype` works with the `<final_super>` specifier and
@@ -1685,7 +2815,7 @@ representatives for families of related types:
 entity:=class{}
 vector3:=class{}
 -->
-<!-- 70 -->
+<!-- 086 -->
 ```verse
 component := class<castable>:
     Owner:entity
@@ -1709,7 +2839,7 @@ By marking `physics_component` as `<final_super>`, you declare it as the canonic
 The `GetCastableFinalSuperClass` function queries the type hierarchy to find the `<final_super>` class between a base type and a derived type. Two variants exist:
 
 <!--NoCompile-->
-<!-- 71 -->
+<!-- 087 -->
 ```verse
 # Takes an instance
 GetCastableFinalSuperClass(BaseType, instance)<decides>:castable_subtype(BaseType)
@@ -1731,7 +2861,7 @@ Consider this hierarchy:
 <!--versetest
 vector3:=class{}
 -->
-<!-- 72 -->
+<!-- 088 -->
 ```verse
 component := class<castable>:
     ID:int
@@ -1762,7 +2892,7 @@ rigid_body := class(physics_component):
 character_body := class(rigid_body):
     Health:int
 -->
-<!-- 73 -->
+<!-- 089 -->
 ```verse
 # All instances in the physics_component family return physics_component
 Body := character_body{ID:=1, Velocity:=vector3{}, Mass:=10.0, Health:=100}
@@ -1787,7 +2917,7 @@ the base type and the instance or type inherits from that
 `<final_super>` class:
 
 <!--versetest-->
-<!-- 74 -->
+<!-- 090 -->
 ```verse
 base := class<castable>:
     Value:int = 0
@@ -1815,7 +2945,7 @@ You can have multiple `<final_super>` classes at different levels. The
 function returns the one directly inheriting from the queried base:
 
 <!--versetest-->
-<!-- 75 -->
+<!-- 091 -->
 ```verse
 base := class<castable>:
     ID:int = 0
@@ -1849,7 +2979,7 @@ component := class<castable>{}
 physics_component := class<final_super>(component){}
 rigid_body := class(physics_component){}
 -->
-<!-- 76 -->
+<!-- 092 -->
 ```verse
 # Same behaviour, different argument: both return physics_component
 TypeFamily := GetCastableFinalSuperClassFromType[component, rigid_body]
@@ -1862,15 +2992,19 @@ This is useful when working with type values directly rather than instances.
 
 The `castable_concrete_subtype(t)` type constructor combines the requirements of both `castable_subtype` and `concrete_subtype`, representing types that are:
 - Subtypes of `t`
-- Marked with `<castable>` (enabling runtime type queries)
-- Marked with `<concrete>` (enabling instantiation)
+- Castable, that is non-parametric classes, so that the type value can be the target of a cast (enabling runtime type queries)
+- Concrete, that is constructible with the empty archetype, so that the type value can be instantiated
+
+Neither property comes from a specifier. The class passed in the
+example below happens to be marked `<castable>` and `<concrete>`, and
+it would satisfy the constraint just the same with both removed.
 
 This is useful when you need a stored type to be both castable and concrete:
 
 <!--versetest
 entity := class{}
 -->
-<!-- 77 -->
+<!-- 093 -->
 ```verse
 component := class<abstract><castable>:
     Owner:entity = entity{}
@@ -1883,9 +3017,9 @@ factory := class:
     CompType:castable_concrete_subtype(component)
 
     CreateAndCast():component =
-        # Can instantiate because CompType is <concrete>
+        # Can instantiate because CompType is concrete
         Instance := CompType{}
-        # Can cast because CompType is <castable>
+        # Can cast because CompType is castable
         if (Specific := CompType[Instance]):
             Specific
         else:
@@ -1895,12 +3029,63 @@ Made := factory{CompType := physics_component}.CreateAndCast()
 physics_component[Made].Velocity = 0.0
 ```
 
-The type value has to be held in a class *field*, as it is here. A
-`concrete_subtype` or `castable_concrete_subtype` that arrives as a
-function *parameter* cannot be instantiated: writing `CompType{}` on a
-parameter is rejected with "CompType is not a macro". Casting with a
-parameter, as in the `castable_subtype` example above, works fine; it
-is only the archetype syntax that is restricted to fields.
+The type value does not have to be held in a class *field*, as it is
+here. A `concrete_subtype` or `castable_concrete_subtype` that arrives
+as a function *parameter* can be instantiated in exactly the same way,
+and one that arrives as a `castable_concrete_subtype` can be cast to as
+well. A `castable_concrete_subtype(t)` can be passed wherever a
+`castable_subtype(t)` or a `concrete_subtype(t)` is expected, but
+neither of those can be passed as a `castable_concrete_subtype(t)`:
+each of them promises only one of the two properties.
+
+<!--versetest
+assert_semantic_error(3509):
+    component := class{}
+    Both(Kind:castable_concrete_subtype(component)):int = 1
+    Forward(Kind:castable_subtype(component)):int = Both(Kind)
+
+assert_semantic_error(3509):
+    component := class{}
+    Both(Kind:castable_concrete_subtype(component)):int = 1
+    Forward(Kind:concrete_subtype(component)):int = Both(Kind)
+
+assert_semantic_error(3509):
+    component := class<abstract>{}
+    Kind:castable_concrete_subtype(component) = component
+
+assert_semantic_error(3509):
+    component := class{}
+    boxed(t:type) := class(component){}
+    Kind:castable_concrete_subtype(component) = boxed(int)
+-->
+<!-- 094 -->
+```verse
+component := class:
+    Cost:int = 1
+timer := class(component):
+    Cost<override>:int = 2
+
+# A parameter can be instantiated and cast to, just like a field
+Replace(Kind:castable_concrete_subtype(component), Old:component)<transacts>:component =
+    if (Kind[Old]):
+        Old          # already the right kind
+    else:
+        Kind{}       # build a fresh one
+
+CastOnly(Kind:castable_subtype(component)):int = 1
+MakeOnly(Kind:concrete_subtype(component)):int = 2
+
+# Valid: it satisfies each of the weaker constraints
+Split(Kind:castable_concrete_subtype(component)):int =
+    CastOnly(Kind) + MakeOnly(Kind)
+
+# ERROR: a castable_subtype is not known to be concrete
+# Forward(Kind:castable_subtype(component)):component = Replace(Kind, component{})
+
+Replace(timer, component{}).Cost = 2
+Replace(component, timer{}).Cost = 2   # a timer is a component, so it is kept
+Split(timer) = 3
+```
 
 ### classifiable_subset
 
@@ -1923,7 +3108,9 @@ Three related types work together to provide both immutable and
 mutable type sets:
 
 **`classifiable_subset(t)`** represents an immutable set of runtime
-types, where `t` must be a `<castable>` base type. Once created, the
+types, where `t` is the base type of the instances it tracks. The
+queries need `t` to be castable, which every non-parametric class or
+interface is; it does not have to be marked `<castable>`. Once created, the
 set cannot be modified, making it suitable for configuration,
 capability descriptions, or any scenario where the type set should
 remain stable.
@@ -1948,7 +3135,7 @@ physics_component := class<final_super>(component){}
 rigid_body := class(physics_component){}
 render_component := class<castable>(component){}
 -->
-<!-- 78 -->
+<!-- 095 -->
 ```verse
 # Immutable set, initially empty
 EmptySet:classifiable_subset(component) = MakeClassifiableSubset()
@@ -1961,20 +3148,42 @@ InitialSet:classifiable_subset(component) =
 DynamicSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
 ```
 
-The base type `t` must be `<castable>`, ensuring runtime type queries
-are possible. This restriction is enforced at compile time:
+The base type `t` does not have to be marked `<castable>`. Any
+non-parametric class or interface will do, because that is what
+castable means, and it is what ensures runtime type queries are
+possible. The restriction that remains is enforced at compile time, on
+the queries rather than on the set: `Contains` and its relatives take
+`castable_subtype` arguments, so a set whose base type is an
+instantiation of a parametric class can be declared, but there is
+nothing it can be asked.
 
-<!--versetest-->
-<!-- 79 -->
+<!--versetest
+box(t:type) := class{}
+
+assert_semantic_error<depends_on_library>(3509, 3509):
+    crate(t:type) := class{}
+    Bad()<transacts><decides>:void =
+        CrateSet:classifiable_subset(crate(int)) = MakeClassifiableSubset()
+        CrateSet.Contains[crate(int)]
+-->
+<!-- 096 -->
 ```verse
 component := class<castable>{}
 ComponentSet:classifiable_subset(component) = MakeClassifiableSubset()
 
-# Invalid: non-castable types cannot be used
+# Valid: a class without <castable> works just as well
 regular_class := class:
-    Value:int
+    Value:int = 0
+special_class := class(regular_class){}
 
-# BadSet:classifiable_subset(regular_class) = MakeClassifiableSubset()
+RegularSet:classifiable_subset(regular_class) =
+    MakeClassifiableSubset(array{special_class{}})
+RegularSet.Contains[regular_class]
+RegularSet.Contains[special_class]
+
+# A parametric base type can be named, but not queried
+BoxSet:classifiable_subset(box(int)) = MakeClassifiableSubset()
+# BoxSet.Contains[box(int)]   # ERROR: box(int) is not castable
 ```
 
 You cannot subclass these types or create instances through ordinary
@@ -1999,7 +3208,7 @@ physics_component := class<castable>(component):
 rigid_body_component := class<castable>(physics_component):
     Mass:float=0.0
 -->
-<!-- 80 -->
+<!-- 097 -->
 ```verse
 # Add a rigid body instance
 Set:classifiable_subset(component) =
@@ -2026,7 +3235,7 @@ rigid_body_component := class<castable>(physics_component){ }
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 81 -->
+<!-- 098 -->
 ```verse
 # Add multiple different types
 TheSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
@@ -2046,7 +3255,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 rigid_body_component := class<castable>(physics_component){ }
 -->
-<!-- 82 -->
+<!-- 099 -->
 ```verse
 # Add multiple instances of same type
 TheSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
@@ -2077,7 +3286,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 -->
-<!-- 83 -->
+<!-- 100 -->
 ```verse
 TheSet:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -2095,7 +3304,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 -->
-<!-- 84 -->
+<!-- 101 -->
 ```verse
 TheSet:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -2113,7 +3322,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 85 -->
+<!-- 102 -->
 ```verse
 TheSet:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -2134,7 +3343,7 @@ been removed:
 component := class<castable>{}
 physics_component := class<castable>(component){}
 -->
-<!-- 86 -->
+<!-- 103 -->
 ```verse
 TheSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
 
@@ -2153,7 +3362,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 87 -->
+<!-- 104 -->
 ```verse
 TheSet:classifiable_subset(component) = MakeClassifiableSubset(array{
     physics_component{}, render_component{}, audio_component{}})
@@ -2180,7 +3389,7 @@ render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 entity := class{}
 -->
-<!-- 88 -->
+<!-- 105 -->
 ```verse
 Set1:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -2200,7 +3409,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 89 -->
+<!-- 106 -->
 ```verse
 Set1:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
 Set1.Add(physics_component{})
@@ -2213,9 +3422,11 @@ Set2.Write(Set1.Read())  # Copy Set1's contents to Set2
 
 Several important constraints govern `classifiable_subset` usage:
 
-The base type must be `<castable>` to enable runtime type
-queries. This requirement ensures that type checks can be performed
-efficiently.
+The base type must be castable to enable runtime type queries, which
+means a non-parametric class or interface; the `<castable>` specifier
+is not required. This requirement ensures that type checks can be
+performed efficiently, since a type whose arguments have been erased
+could not be told apart from its other instantiations.
 
 You cannot subclass `classifiable_subset` types or create instances
 except through the designated constructor functions. This restriction
@@ -2234,7 +3445,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 90 -->
+<!-- 107 -->
 ```verse
 render_set:classifiable_subset(render_component) = MakeClassifiableSubset()
 physics_comp:physics_component = physics_component{}
