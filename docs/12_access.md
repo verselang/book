@@ -329,7 +329,7 @@ meant to share it with, check the spelling of the path first. The error
 appears where the definition is used, as an ordinary access error, and
 never at the `scoped` itself.
 
-A named scope can also be written inside the `class<...>` macro, in the
+A named scope can also be written on the `class` keyword, in the
 position where `class<internal>` or `class<private>` would go. There it
 restricts who may construct instances of the class, while the specifier
 on the class's name continues to say who may refer to the type:
@@ -709,7 +709,7 @@ make it. A specifier may also be written only once, so a repeated
 
 A class definition has two places for specifiers, and they mean different
 things. Specifiers on the name, such as `vault<public>`, say who may refer
-to the class. Specifiers inside the `class<...>` macro describe the class
+to the class. Specifiers on the `class` keyword describe the class
 itself: `<final>`, `<abstract>`, `<concrete>`, `<unique>` and the rest,
 together with an access level for its constructor. `<final>` on the name
 of a class therefore seals nothing, and the compiler rejects it so that
@@ -754,7 +754,7 @@ assert_semantic_error(3596):
 <!-- 19 -->
 ```verse
 Bank := module:
-    # <public> on the name, <final> in the macro
+    # <public> on the name, <final> on the class keyword
     vault<public> := class<final>:
         Code<public>:int = 0
 
@@ -1600,15 +1600,15 @@ form, `@my_attr` on the line before a definition, so that it cannot be
 written as a suffix specifier. `@attribscope_specifier` and
 `@attribscope_name` cover the suffix form on a definition's name,
 `Name<my_attr>`, and `@attribscope_effect` the effect position after a
-parameter list. The macro position inside `class<...>`, `struct<...>`,
-`interface<...>` or `enum<...>` has scopes of its own, of which
+parameter list. The keyword position, inside `class<...>`, `struct<...>`,
+`interface<...>` or `enum<...>`, has scopes of its own, of which
 `@attribscope_structmacro` and `@attribscope_enummacro` are two.
 `@attribscope_identifier` and `@attribscope_expression` allow an attribute
 on a use rather than a definition, as in the call `Compute<my_attr>()`.
 
 The positions are checked as strictly as the kinds. An attribute scoped
-to classes is accepted in front of a class definition but not inside the
-`class<...>` macro, and one scoped to the macro is not accepted in front
+to classes is accepted in front of a class definition but not on the
+`class` keyword, and one scoped to the keyword is not accepted in front
 of the definition. A name-only attribute cannot be used as a prefix. An
 attribute on a callee needs the identifier or expression scope. Every
 part of a module that is defined in several pieces is checked, not only
