@@ -1,0 +1,34 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Starting in 44.10, type expressions allow only `<converges><dictates>` and reject `return`.
+
+assert_valid<depends_on_library>:
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4409):
+        snippet:
+            p(t:type)<computes>:type = t
+            a := class:
+                Field:[p(int)]int = map{}
+
+assert_semantic_error<depends_on_library>(3512):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4410):
+        snippet:
+            p(t:type)<computes>:type = t
+            a := class:
+                Field:[p(int)]int = map{}
+
+assert_semantic_error(2000):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4409):
+        snippet:
+            F():void = ?(return)
+
+assert_semantic_error(3534, 2000):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4410):
+        snippet:
+            F():void = ?(return)
+
+assert_semantic_error<depends_on_library>(3512):
+    vpackage(P0, /A, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=4410):
+        snippet:
+            F():void =
+                var X:Err("x") = array{}

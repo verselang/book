@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 using { /Verse.org/Diagnostics }
 using { /Verse.org/Native }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -205,4 +206,31 @@ assert_valid:
         snippet:
             using { /Verse.org/Decl }
             UseFoo<public>:?Foo = false
+
+# The digest keeps @export_metadata on the definitions it annotates. UEFN compiles
+# engine packages from this digest, so stripping it there would hide the export from the injection.
+assert_digest_generated
+{
+    vpackage(PDigest, /Verse.org/DigestDecl, ?Scope := PublicAPI):
+        snippet:
+            using { /Verse.org/Diagnostics }
+            @export_metadata{Category := "PublishingMutators", Key := "TestKey", Value := "args=track:t1;"}
+            Exported<public> := class:
+                X<public>:int = 0
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := PDigest, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/DigestDecl
+        Exported<public> := class:
+            X<public>:int = external{}
+
+    expected_digest(Package := PDigest):
+        # Verse path: /Verse.org/DigestDecl
+        using {/Verse.org/Diagnostics}
+        @export_metadata {Category := "PublishingMutators"; Key := "TestKey"; Value := "args=track:t1;"}
+        Exported<public> := class:
+            X<public>:int = external{}
+}
 } # toggle_compile_features

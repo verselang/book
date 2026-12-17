@@ -1,0 +1,12 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An archetype instantiation is written `class_name{Field := Value}`,
+# naming each initialized field by a bare identifier. A field name reached through a context is not
+# a definable name: 3549 (ErrSemantic_LhsNotDefineable, "The left hand side of this definition is an
+# expression that cannot be defined.").
+
+assert_semantic_error(3549):
+    c := class{ A:int = 0 }
+    F():void =
+        X := c{ Y.A := 1 }

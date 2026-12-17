@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An error assert whose code list is `_` passes if its snippet gets at least
+# one glitch, whatever the codes, for tests where the exact codes don't matter.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert_syntax_error(_){"X:int<computes> = 0"}
+
+assert_semantic_error(_):
+    X:int = "a"
+
+assert_semantic_error(_){ c := (class(){})<computes> }
+
+bp_vm_only:
+    assert_ir_error(_):
+        comparable_class := class<unique>{}
+        F(H(:comparable_class):void):void = {}
+        G(H1(:comparable_class):void, H2(:comparable):void):void=F(if(true?){H1}else{H2})
+
+    assert_link_error(_):
+        mm := module:
+            Function():int = 42
+            FUNCTION():int = 420
+
+# `_` also admits a runtime error while a global is evaluated, as listing 9003
+# does, because that error is how linking this snippet fails.
+assert_link_error(_):
+    c1 := class<allocates>{var X:int = 0}
+    C1:c1 = c1{}

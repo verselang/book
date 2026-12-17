@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -100,17 +101,55 @@ assert_semantic_error(3642):
     scopedVerse := scoped{/Verse.org}
     double_scoped<scoped{/Verse.org/Verse}><scopedVerse> := class{};        
     
-# check error detection for modules that don't exist - Module-Ref, Path-Ref, & top-level Path-Ref
-assert_semantic_error(3506, 3587, 3587):
+# check error detection for modules that don't exist - only the Module-Ref errors
+assert_semantic_error(3506):
     missing_scoped_def1 := scoped{B}
     missing_scoped_def2 := scoped{/Verse.org/Werse}
     missing_scoped_def3 := scoped{/Nerse.org/Verse}
 
-assert_semantic_error(3506, 3587, 3587):
+assert_semantic_error(3506):
     class_with_missing_scope1<scoped{B}> := class {};
     class_with_missing_scope2<scoped{/Verse.org/Werse}> := class {};
     class_with_missing_scope3<scoped{/Nerse.org/Verse}> := class {};
-    
+
+# SOL-9844 - a path naming no module in this compilation is not reported at all
+assert_valid:
+    unobservable_scope := scoped{/Missing/Verse/Path}
+    c<unobservable_scope> := class {};
+    d<scoped{/Missing/Verse/Path}> := class {};
+    e<scoped{/Nerse.org/Verse}> := class {};
+
+assert_semantic_error(3593):
+    A<public> := module:
+        c<scoped{/Missing/Verse/Path}> := class {}
+    B<public> := module:
+        bc := class:
+            Field:A.c                   # 3593 - an unresolvable scope degenerates to internal to A
+
+# A resolvable path still grants when listed next to an unresolvable one
+assert_valid:
+    A<public> := module:
+        c<scoped{/Verse.org/VerseTests/B, /Missing/Verse/Path}> := class:
+            V<public>:int = 42
+    B<public> := module:
+        bc := class:
+            Field:A.c = A.c{}
+
+assert_semantic_error(3593):
+    A<public> := module:
+        c<scoped{/Verse.org/VerseTests/B, /Missing/Verse/Path}> := class {}
+    B<public> := module:
+        x<public> := class {}
+    C<public> := module:
+        cc := class:
+            Field:A.c                   # 3593 - C is named by neither entry
+
+# The exposure set built from an unresolvable path cannot cover a public signature
+assert_semantic_error(3593):
+    A<public> := module:
+        c<scoped{/Missing/Verse/Path}> := class {}
+        F<public>(X:c):void = {}        # 3593 - F is public, c is not visible that widely
+
 # -----------------
 # module B doesn't exist, so the scoped resolution should fail for all these anonymous definitions
 assert_semantic_error(3506, 3506, 3506, 3506):
@@ -522,3 +561,183 @@ assert_valid {
             set M2C.Field = X;
         }
 }
+
+# Missing paths for using statements are not allowed
+assert_semantic_error(3587):
+    using { /Not/Real/Path}
+
+# A scoped{} clause creates nothing, so an unknown path stays unknown in either order
+assert_semantic_error(3587):
+    using { /Not/Real/Path}
+    scoped_to_missing := scoped{/Not/Real/Path}
+
+assert_semantic_error(3587):
+    scoped_to_missing := scoped{/Not/Real/Path}
+    using { /Not/Real/Path}
+    
+assert_semantic_error(3587):
+    scoped_to_missing := scoped{/Not/Real/Path}
+    M := module:
+        C1 := class {}
+        C2 := class((/Not/Real/Path:)C1) {}
+
+# A path another package provides is a real module, but not one this package may `using`
+assert_semantic_error(3507):
+    vpackage(P0,/Provided):
+        snippet:
+            scoped_to_provided := scoped{/Provided/Thing}
+            using {/Provided/Thing}
+    vpackage(P1,/Provided/Thing):
+        snippet:
+            f<public>():void={}
+
+# A scoped{} path never shadows a non-module definition, and never reports one either - whether
+# the name is taken depends on what else is compiled, so it cannot be diagnosed here
+assert_valid:
+    vpackage(P0,/A):
+        snippet:
+            a := class{}
+            b<scoped{/A/a}> := class{}
+
+assert_valid:
+    vpackage(P0,/A):
+        snippet:
+            b<scoped{/A/a}> := class{}
+            a := class{}
+
+# The same holds across packages, in both declaration orders
+assert_valid:
+    vpackage(P0,/A):
+        snippet:
+            a := class{}
+    vpackage(P1,/B, ?Dependencies:=(P0)):
+        snippet:
+            b<scoped{/A/a}> := class{}
+
+# The definer may depend on the package holding the scoped path - a scoped clause cannot reserve a
+# name in someone else's scope
+assert_valid:
+    vpackage(P1,/B):
+        snippet:
+            b<scoped{/A/a}> := class{}
+    vpackage(P0,/A, ?Dependencies:=(P1)):
+        snippet:
+            a := class{}
+
+# An enum holds the name the same way a class does
+assert_valid:
+    vpackage(P0,/A):
+        snippet:
+            a := enum{X}
+            b<scoped{/A/a}> := class{}
+
+# Nothing is shadowed when the name already belongs to a module, so the path resolves
+assert_valid:
+    vpackage(P0,/A):
+        snippet:
+            a<public> := module:
+                f<public>():void={}
+            b<scoped{/A/a}> := class{}
+
+# A dependent package may define the path as a module, and the grant then applies for real
+assert_valid:
+    vpackage(P1,/B):
+        snippet:
+            b<scoped{/A/m}> := class{}
+    vpackage(P0,/A, ?Dependencies:=(P1)):
+        snippet:
+            m<public> := module:
+                using {/B}
+                f(V:b):void={}
+
+# No segment of the path is reserved, so a dependent package may define the whole chain
+assert_valid:
+    vpackage(P1,/B):
+        snippet:
+            b<scoped{/A/Inner/c}> := class{}
+    vpackage(P0,/A, ?Dependencies:=(P1)):
+        snippet:
+            Inner<public> := module:
+                c := class{}
+
+# Two packages may record the same absent path, and a third may still define it
+assert_valid:
+    vpackage(P1,/B):
+        snippet:
+            b<scoped{/A/a}> := class{}
+    vpackage(P2,/C):
+        snippet:
+            c<scoped{/A/a}> := class{}
+    vpackage(P0,/A, ?Dependencies:=(P1,P2)):
+        snippet:
+            a := class{}
+
+# An unresolvable path is recorded verbatim in the digest, next to the paths that did resolve, so a
+# later build that can see the module re-resolves the grant instead of silently widening access
+assert_digest_generated
+{
+    vpackage(P0, /A):
+        snippet:
+            Module<public> := module:
+                Sibling<public> := module:
+                    f<public>():void = {}
+                OnlyMissing<scoped{/Missing/Verse/Path}> := class:
+                    g<public>():void = {}
+                Mixed<scoped{/A/Module/Sibling, /Missing/Verse/Path}> := class:
+                    h<public>():void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            # Module import path: /A/Module/Sibling
+            Sibling<public> := module:
+                f<public>():void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            # Module import path: /A/Module/Sibling
+            Sibling<public> := module:
+                f<public>():void = external {}
+
+            OnlyMissing<scoped {/Missing/Verse/Path}> := class:
+                g<public>():void = external {}
+
+            Mixed<scoped {/A/Module/Sibling; /Missing/Verse/Path}> := class:
+                h<public>():void = external {}
+}
+
+# A named scoped specifier on a class restricts its constructor, wherever the
+# specifier is defined, and however it is named.
+assert_semantic_error(3593):
+    P<public> := module:
+        c<public> := class<my_scope>:
+    my_scope<public> := scoped{M}
+    M<public> := module:
+        F<public>():P.c = P.c{}
+    N<public> := module:
+        G<public>():P.c = P.c{}      # 3593 - the constructor is granted to M only
+
+assert_semantic_error(3593):
+    P<public> := module:
+        c<public> := class<(/Verse.org/VerseTests:)my_scope>:
+    my_scope<public> := scoped{M}
+    M<public> := module:
+        F<public>():P.c = P.c{}
+    N<public> := module:
+        G<public>():P.c = P.c{}      # 3593 - the constructor is granted to M only
+
+# The same name elsewhere is not the specifier.
+assert_valid:
+    P<public> := module:
+        c<public> := class<(/Verse.org/Verse:)concrete>:
+    concrete<public> := scoped{M}
+    M<public> := module:
+        F<public>():P.c = P.c{}
+    N<public> := module:
+        G<public>():P.c = P.c{}

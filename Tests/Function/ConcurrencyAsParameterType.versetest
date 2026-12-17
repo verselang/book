@@ -1,0 +1,41 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A parameter type must be a type. Option.versetest and Function/ValueAsParameterType.versetest establish 3547
+# (ErrSemantic_ExpectedType) for a value written where a type is expected. Here the value is a
+# structured concurrency expression or a `defer`.
+# - `sync`, `race`, `rush` and `branch` run async expressions and
+#   have the `suspends` effect, which a parameter's type position does not allow: 3512
+#   (ErrSemantic_EffectNotAllowed), as for any effect outside the context that allows it.
+#   The helper is `<computes>` so that the call itself adds no other
+#   effect.
+# - FlowControl/defer.versetest establishes 3567 for a `defer` that is not a statement of a code block,
+#   for example a `defer` passed as an argument.
+
+assert_semantic_error(3512, 3512, 3512, 3547):
+    G()<suspends><computes>:void = {}
+    F(X:(sync{G(); G()})):void = {}
+
+assert_semantic_error(3512, 3512, 3512, 3547):
+    G()<suspends><computes>:void = {}
+    F(X:(race{G(); G()})):void = {}
+
+assert_semantic_error(3512, 3512, 3512, 3547):
+    G()<suspends><computes>:void = {}
+    F(X:(rush{G(); G()})):void = {}
+
+assert_semantic_error(3512, 3512, 3547):
+    G()<suspends><computes>:void = {}
+    F(X:(branch{G()})):void = {}
+
+assert_semantic_error(3567, 3547):
+    F(X:(defer{1})):void = {}
+
+# Control: the same expressions in the body of a suspending function.
+assert_valid:
+    G()<suspends><computes>:void = {}
+    F()<suspends>:void =
+        sync{G(); G()}
+        race{G(); G()}
+        rush{G(); G()}
+        branch{G()}

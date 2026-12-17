@@ -1,0 +1,281 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Tasks spawned by a class block of a construction that fails, held across a full garbage collection.
+#
+# With UObject leniency (the --uobject-leniency variant) a subclass's fields and blocks run before the
+# superclass constructor it delegates to:
+# class fields and blocks are evaluated together, subclass before superclass (Tests/Classes/Constructor.versetest
+# pins the order "MakeC2 MakeC2a c2 MakeC1 c1" under lenient_only). So the block of `rb_derived` below runs while
+# the fields of `rb_base` are still unset, and every task it spawns waits on one of them: a call of a function
+# field, a method call, a field read, a cast, a `var` read and write, an array append and index set, a map set,
+# `.Length` of a `var` array, a `batch`, an `if` whose condition goes lenient, and a construction through a
+# class-valued result. The delegated constructor `MakeRbBase` then fails (Arg <> 1), so the whole construction fails
+# (Constructor.versetest: `not decides_constructor.class2{... MakeClass1<constructor>[2]}`) and the fields are never
+# set. On the VVM, tasks that `spawn` creates in a
+# transactional context are rolled back when that transaction fails. The waiting operations stay reachable
+# from the rolled-back tasks, so RunGCFull (which parks the driver and makes the harness run a full collection
+# before the next tick) visits each of them (VBytecodeSuspension::VisitReferencesImpl and the captures of each
+# operation).
+#
+# Asserted afterwards: none of the rolled-back tasks' effects happened, before or after the collection, and the
+# program goes on normally: the same classes then construct successfully, and the tasks of that construction
+# compute what their code says (each value follows from the definitions below; a class
+# block runs when an instance is created).
+#
+# Without leniency the delegated constructor runs before the block (strict order "MakeC2 MakeC2a MakeC1 c1 c2"),
+# so the failing construction spawns nothing; every assert below holds in both modes.
+# VVM only: the BPVM rejects `spawn` in a class block of a class constructed in a failure context (3512;
+# `spawn` is disallowed in `<transacts><decides>` code there).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+verse_vm_only{
+
+rb_holder := class<concrete>:
+    F:int = 1
+    var V:int = 0
+    M()<transacts>:int = F + 1
+
+rb_sub_holder := class<concrete>(rb_holder):
+    F<override>:int = 3
+
+RbInc(X:int)<transacts>:int = X + 1
+RbGetSub()<transacts>:concrete_subtype(rb_holder) = rb_sub_holder
+
+rb_watcher := class:
+    var GotInt:int = 0
+    var GotObj:int = 0
+    var GotChain:int = 0
+    var GotClass:int = 0
+    var GotVar:int = 0
+    var GotMore:int = 0
+    var GotBatch:int = 0
+    var Arr:[]int = array{}
+
+    # An `if` whose condition waits on an unset field (the failure context goes lenient), and arithmetic on it.
+    IntOps(C:rb_base)<suspends><transacts>:void =
+        X := C.PInt
+        Y := X + 1
+        if (X > 0):
+            set GotInt = Y * 10
+
+    # Field read, method call and cast on an unset object field, then a `var` write on it.
+    ObjOps(C:rb_base)<suspends><transacts>:void =
+        O := C.PObj
+        A := O.F
+        B := O.M()
+        Cast := if (S := rb_sub_holder[O]) then 100 else 0
+        set O.V = 4
+        set GotObj = A + B + Cast
+
+    # A call of an unset function field; every effect after it waits on the effect token.
+    EffectChain(C:rb_base)<suspends><transacts>:void =
+        R := C.PFn(1)
+        set GotChain = 1
+        Z := GotChain
+        Arr0 := Arr
+        set Arr += array{2}
+        H := rb_holder{}
+        set H.V = 5
+        G := H.M()
+        set GotChain = R + Z + G + Arr0.Length + H.V
+
+    # A construction through the class returned by an unset function field.
+    ClassOps(C:rb_base)<suspends><transacts>:void =
+        Cls := C.PClsFn()
+        H := Cls{}
+        set GotClass = H.F
+
+    # `var` fields of the object under construction, before they exist.
+    VarOps(C:rb_base)<suspends><transacts>:void =
+        set C.PVar = 4
+        Y := C.PVar
+        set C.PArr += array{1}
+        set GotVar = Y
+
+    MoreOps(C:rb_base)<suspends><transacts>:void =
+        L := C.PArr.Length
+        if (set C.PArr[0] = 5) {}
+        if (set C.PMap[1] = 2) {}
+        set GotMore = L + 1
+
+    BatchOps(C:rb_base)<suspends><transacts>:void =
+        batch:
+            set C.PVar = 3
+            set GotBatch = 4
+
+    Untouched()<transacts><decides>:void =
+        GotInt = 0
+        GotObj = 0
+        GotChain = 0
+        GotClass = 0
+        GotVar = 0
+        GotMore = 0
+        GotBatch = 0
+        Arr.Length = 0
+
+rb_base := class:
+    PInt:int
+    PObj:rb_holder
+    PFn:type{_(:int)<transacts>:int}
+    PClsFn:type{_()<transacts>:concrete_subtype(rb_holder)}
+    var PVar:int = 0
+    var PArr:[]int = array{0}
+    var PMap:[int]int = map{1 => 1}
+
+MakeRbBase<constructor>(Arg:int)<transacts><decides> := rb_base:
+    PInt := Arg = 1
+    PObj := rb_sub_holder{}
+    PFn := RbInc
+    PClsFn := RbGetSub
+
+# Every kind of waiting operation; constructed only in a construction that fails.
+rb_derived := class(rb_base):
+    W:rb_watcher
+    block:
+        spawn{W.IntOps(Self)}
+        spawn{W.ObjOps(Self)}
+        spawn{W.EffectChain(Self)}
+        spawn{W.ClassOps(Self)}
+        spawn{W.VarOps(Self)}
+        spawn{W.MoreOps(Self)}
+        spawn{W.BatchOps(Self)}
+
+# The tasks that only read the object under construction; constructed successfully after the collection.
+rb_reader := class(rb_base):
+    W:rb_watcher
+    block:
+        spawn{W.IntOps(Self)}
+        spawn{W.ObjOps(Self)}
+        spawn{W.EffectChain(Self)}
+        spawn{W.ClassOps(Self)}
+
+RbDriver()<suspends>:void =
+    W := rb_watcher{}
+    if (rb_derived{W := W, MakeRbBase<constructor>[2]}):
+        Err("the construction should have failed: MakeRbBase fails for 2")
+    W.Untouched[] or Err("a rolled-back task had an effect before the collection")
+    RunGCFull()
+    W.Untouched[] or Err("a rolled-back task had an effect after the collection")
+    NextTick()
+    W.Untouched[] or Err("a rolled-back task had an effect a tick after the collection")
+
+    # The same tasks, in a construction that succeeds after the collection.
+    W2 := rb_watcher{}
+    if (R := rb_reader{W := W2, MakeRbBase<constructor>[1]}):
+        # PInt = 1: Y = 2, the `if` succeeds.
+        W2.GotInt = 20 or Err("IntOps: expected 20, got {W2.GotInt}")
+        # PObj is an rb_sub_holder: F = 3, M() = F + 1 = 4, the cast succeeds.
+        W2.GotObj = 107 or Err("ObjOps: expected 107, got {W2.GotObj}")
+        R.PObj.V = 4 or Err("ObjOps: expected PObj.V = 4, got {R.PObj.V}")
+        # R = RbInc(1) = 2, Z = 1, G = 2, Arr0 is empty, H.V = 5.
+        W2.GotChain = 10 or Err("EffectChain: expected 10, got {W2.GotChain}")
+        W2.Arr = array{2} or Err("EffectChain: expected Arr = array\{2\}")
+        # RbGetSub() is rb_sub_holder, whose F is 3.
+        W2.GotClass = 3 or Err("ClassOps: expected 3, got {W2.GotClass}")
+    else:
+        Err("the construction should have succeeded: MakeRbBase succeeds for 1")
+
+# With UObject leniency, the VVM dies in the successful rb_reader construction when MakeRbBase suspends in a
+# stack frame:
+#   Fatal error: [File:VVMInterpreter.cpp] [Line: 1481] Unexpected condition: State.Frame->IsStackFrame()
+#   Verse VM Call Stack:
+#     MakeRbBase
+#     InitSuper
+#     rb_reader_ConstructorProcedure
+#     RbDriver
+#     (/Verse.org/VerseTests/__TestScript:)assert0
+#   Native:
+#     Verse::FInterpreter::YieldIfNeeded() [VVMInterpreter.cpp:1482]
+#     Verse::FInterpreter::DispatchSuspensionBody<0>() [VVMInterpreter.cpp:6621]
+#     Verse::FInterpreter::DispatchSuspension<0>() [VVMInterpreter.cpp:6638]
+#     Verse::FInterpreter::Execute() [VVMInterpreter.cpp:6717]
+#     Verse::FInterpreter::CallFunction<Verse::FCallSuspensionCaptures,...>::<lambda_6>::operator()() [VVMInterpreter.cpp:2708]
+#     Verse::FInterpreter::CallFunction<Verse::FCallSuspensionCaptures,...>() [VVMInterpreter.cpp:2692]
+#     Verse::FInterpreter::DispatchSuspensionBody<0>() [VVMInterpreter.cpp:6497]
+#     Verse::FInterpreter::DispatchSuspension<0>() [VVMInterpreter.cpp:6638]
+#     Verse::FInterpreter::Execute() [VVMInterpreter.cpp:6717]
+#     Verse::FInterpreter::Resume() [VVMInterpreter.cpp:6956]
+#     Verse::VTask::Resume() [VVMInterpreter.cpp:7028]
+verse_vm_todo{
+assert:
+    spawn{RbDriver()}
+} # verse_vm_todo
+
+# The same shape with the field reads and method call in a <transacts> function that an earlier assert runs on a
+# constructed object first, so that the reads and calls of the rolled-back task wait in their inline-cached form.
+rbi_holder := class<concrete>:
+    F:int = 1
+    G:int = 2
+    M()<transacts>:int = F + G
+
+rbi_base := class:
+    PInt:int
+    PObj:rbi_holder
+
+MakeRbiBase<constructor>(Arg:int)<transacts><decides> := rbi_base:
+    PInt := Arg = 1
+    PObj := rbi_holder{F := 5}
+
+# F is set by the archetype, G keeps its default; M() = F + G; the method value called gives the same.
+RbiRead(C:rbi_base)<transacts>:int =
+    O := C.PObj
+    Mth := O.M
+    O.F * 1000 + O.G * 100 + O.M() * 10 + Mth() - O.M()
+
+rbi_watcher := class:
+    var Got:int = 0
+    Read(C:rbi_base)<suspends><transacts>:void =
+        set Got = RbiRead(C)
+
+rbi_derived := class(rbi_base):
+    W:rbi_watcher
+    block:
+        spawn{W.Read(Self)}
+
+assert:
+    if (C := MakeRbiBase[1]):
+        RbiRead(C) = 5270
+    else:
+        false?
+
+RbiDriver()<suspends>:void =
+    W := rbi_watcher{}
+    if (rbi_derived{W := W, MakeRbiBase<constructor>[2]}):
+        Err("the construction should have failed: MakeRbiBase fails for 2")
+    RunGCFull()
+    W.Got = 0 or Err("the rolled-back task had an effect after the collection: {W.Got}")
+    W2 := rbi_watcher{}
+    if (rbi_derived{W := W2, MakeRbiBase<constructor>[1]}):
+        W2.Got = 5270 or Err("expected 5270, got {W2.Got}")
+    else:
+        Err("the construction should have succeeded: MakeRbiBase succeeds for 1")
+
+# With UObject leniency, the VVM dies in the successful rbi_derived construction when MakeRbiBase suspends in a
+# stack frame:
+#   Fatal error: [File:VVMInterpreter.cpp] [Line: 1481] Unexpected condition: State.Frame->IsStackFrame()
+#   Verse VM Call Stack:
+#     MakeRbiBase
+#     InitSuper
+#     rbi_derived_ConstructorProcedure
+#     RbiDriver
+#     (/Verse.org/VerseTests/__TestScript:)assert1
+#   Native:
+#     Verse::FInterpreter::YieldIfNeeded() [VVMInterpreter.cpp:1482]
+#     Verse::FInterpreter::DispatchSuspensionBody<0>() [VVMInterpreter.cpp:6621]
+#     Verse::FInterpreter::DispatchSuspension<0>() [VVMInterpreter.cpp:6638]
+#     Verse::FInterpreter::Execute() [VVMInterpreter.cpp:6717]
+#     Verse::FInterpreter::CallFunction<Verse::FCallWithSelfSuspensionCaptures,...>::<lambda_6>::operator()() [VVMInterpreter.cpp:2708]
+#     Verse::FInterpreter::CallFunction<Verse::FCallWithSelfSuspensionCaptures,...>() [VVMInterpreter.cpp:2692]
+#     Verse::FInterpreter::DispatchSuspensionBody<0>() [VVMInterpreter.cpp:6548]
+#     Verse::FInterpreter::DispatchSuspension<0>() [VVMInterpreter.cpp:6638]
+#     Verse::FInterpreter::Execute() [VVMInterpreter.cpp:6717]
+#     Verse::FInterpreter::Resume() [VVMInterpreter.cpp:6956]
+#     Verse::VTask::Resume() [VVMInterpreter.cpp:7028]
+verse_vm_todo{
+assert:
+    spawn{RbiDriver()}
+} # verse_vm_todo
+
+} # verse_vm_only

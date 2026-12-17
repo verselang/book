@@ -1,0 +1,245 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `for` over a data member whose declared type is a class type parameter (instantiated with an array, map or
+# string) must compile on the VerseVM; the iterable must be dispatched on its instantiated type.  Also covers other
+# references to instantiated data members and functions: methods, function values, `void` parameters, overrides,
+# inherited members, interfaces, structs, writes and nested access.
+
+ue_402280_holder(t:type) := class:
+    Items:t
+
+ue_402280_var_holder(t:type) := class:
+    var Items:t
+
+UE402280SumArray(H:ue_402280_holder([]int)):int =
+    var Sum:int = 0
+    for (X : H.Items):
+        set Sum += X
+    Sum
+
+UE402280SumIndexed(H:ue_402280_holder([]int)):int =
+    var Sum:int = 0
+    for (I -> X : H.Items):
+        set Sum += I * X
+    Sum
+
+UE402280SumMap(H:ue_402280_holder([int]int)):int =
+    var Sum:int = 0
+    for (K -> V : H.Items):
+        set Sum += K * V
+    Sum
+
+UE402280CountString(H:ue_402280_holder(string)):int =
+    var Count:int = 0
+    for (C : H.Items):
+        set Count += 1
+    Count
+
+UE402280SumVarArray(H:ue_402280_var_holder([]int)):int =
+    var Sum:int = 0
+    for (X : H.Items):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumArray(ue_402280_holder([]int){Items := array{1, 2, 3}}) = 6
+
+assert:
+    UE402280SumIndexed(ue_402280_holder([]int){Items := array{1, 2, 3}}) = 8
+
+assert:
+    UE402280SumMap(ue_402280_holder([int]int){Items := map{1 => 2, 3 => 4}}) = 14
+
+assert:
+    UE402280CountString(ue_402280_holder(string){Items := "abc"}) = 3
+
+assert:
+    UE402280SumVarArray(ue_402280_var_holder([]int){Items := array{1, 2, 3}}) = 6
+
+# Function references
+ue_402280_getter(t:type) := class:
+    Items:t
+    Get()<computes>:t = Items
+
+UE402280SumGet(H:ue_402280_getter([]int)):int =
+    var Sum:int = 0
+    for (X : H.Get()):
+        set Sum += X
+    Sum
+
+UE402280SumGetValue(H:ue_402280_getter([]int)):int =
+    F := H.Get
+    var Sum:int = 0
+    for (X : F()):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumGet(ue_402280_getter([]int){Items := array{1, 2, 3}}) = 6
+
+assert:
+    UE402280SumGetValue(ue_402280_getter([]int){Items := array{1, 2, 3}}) = 6
+
+# Void parameters and members
+ue_402280_void_param(t:type) := class:
+    Items:[]int
+    Unused:t
+    SumWith(X:t):int =
+        var Sum:int = 0
+        for (I : Items):
+            set Sum += I
+        Sum
+    Discard():void = Unused
+
+UE402280SumVoid(H:ue_402280_void_param(void)):int =
+    H.Discard()
+    H.SumWith(void(42))
+
+assert:
+    UE402280SumVoid(ue_402280_void_param(void){Items := array{1, 2, 3}, Unused := void(7)}) = 6
+
+# Overrides
+ue_402280_base(t:type) := class:
+    Items:t
+    Extra()<computes>:t = Items
+
+ue_402280_override := class(ue_402280_base([]int)):
+    Items<override>:[]int = array{4, 5}
+    Extra<override>()<computes>:[]int = array{10, 20}
+
+ue_402280_inherit(t:type) := class(ue_402280_base(t)):
+    Other:int = 0
+
+UE402280SumBase(H:ue_402280_base([]int)):int =
+    var Sum:int = 0
+    for (X : H.Items):
+        set Sum += X
+    for (X : H.Extra()):
+        set Sum += X
+    Sum
+
+UE402280SumOverride(H:ue_402280_override):int =
+    var Sum:int = 0
+    for (X : H.Items):
+        set Sum += X
+    for (X : H.Extra()):
+        set Sum += X
+    Sum
+
+UE402280SumInherit(H:ue_402280_inherit([]int)):int =
+    var Sum:int = 0
+    for (X : H.Items):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumBase(ue_402280_override{}) = 39
+
+assert:
+    UE402280SumOverride(ue_402280_override{}) = 39
+
+assert:
+    UE402280SumBase(ue_402280_base([]int){Items := array{1, 2}}) = 6
+
+assert:
+    UE402280SumInherit(ue_402280_inherit([]int){Items := array{1, 2, 3}}) = 6
+
+# Var writes, option members
+ue_402280_mutable(t:type) := class:
+    var Items:t
+    Maybe:?t
+
+UE402280AppendAndSum(H:ue_402280_mutable([]int)):int =
+    set H.Items = array{1, 2}
+    set H.Items += array{3}
+    var Sum:int = 0
+    for (X : H.Items):
+        set Sum += X
+    if (L := H.Maybe?):
+        for (X : L):
+            set Sum += X
+    Sum
+
+assert:
+    UE402280AppendAndSum(ue_402280_mutable([]int){Items := array{}, Maybe := option{array{10}}}) = 16
+
+# Subclass access, interfaces, structs and nested access
+ue_402280_sub := class(ue_402280_holder([]int)):
+    Total()<transacts>:int =
+        var Sum:int = 0
+        for (X : Items):
+            set Sum += X
+        for (X : Self.Items):
+            set Sum += X
+        Sum
+
+assert:
+    ue_402280_sub{Items := array{1, 2, 3}}.Total() = 12
+
+ue_402280_iface(t:type) := interface:
+    Values:t
+
+ue_402280_impl := class(ue_402280_iface([]int)):
+    Values<override>:[]int = array{7, 8}
+
+UE402280SumIface(I:ue_402280_iface([]int)):int =
+    var Sum:int = 0
+    for (X : I.Values):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumIface(ue_402280_impl{}) = 15
+
+ue_402280_struct(t:type) := struct:
+    Items:t
+
+UE402280SumStruct(S:ue_402280_struct([]int)):int =
+    var Sum:int = 0
+    for (X : S.Items):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumStruct(ue_402280_struct([]int){Items := array{1, 2, 3}}) = 6
+
+ue_402280_outer := class:
+    Inner:ue_402280_holder([]int)
+    MaybeInner:?ue_402280_holder([]int)
+
+UE402280SumNested(O:ue_402280_outer):int =
+    var Sum:int = 0
+    for (X : O.Inner.Items):
+        set Sum += X
+    for (X : O.MaybeInner?.Items):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumNested(ue_402280_outer{Inner := ue_402280_holder([]int){Items := array{1, 2}}, MaybeInner := option{ue_402280_holder([]int){Items := array{3}}}}) = 6
+
+ue_402280_var_map(t:type) := class:
+    var Items:t
+
+UE402280SumVarMap(H:ue_402280_var_map([int]int)):int =
+    if (set H.Items[5] = 6) {}
+    var Sum:int = 0
+    for (K -> V : H.Items):
+        set Sum += K * V
+    Sum
+
+assert:
+    UE402280SumVarMap(ue_402280_var_map([int]int){Items := map{1 => 2}}) = 32
+
+ue_402280_nested_param(t:type) := class:
+    Items:[]t
+
+UE402280SumNestedParam(H:ue_402280_nested_param([]int)):int =
+    var Sum:int = 0
+    for (Row : H.Items, X : Row):
+        set Sum += X
+    Sum
+
+assert:
+    UE402280SumNestedParam(ue_402280_nested_param([]int){Items := array{array{1, 2}, array{3}}}) = 6

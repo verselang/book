@@ -1,0 +1,23 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Construction
+# through a dynamically selected `concrete_subtype` metatype takes no field arguments, so
+# `C{Field := Value}` is rejected, while a statically known class keeps its ordinary archetype rules.
+# The analyzer reports the rejection as 3552 (ErrSemantic_Unsupported).
+
+assert_semantic_error(3552):
+    c := class<concrete>:
+        X:int = 0
+    G():void =
+        T:concrete_subtype(c) = c
+        V := T{X := 1}
+
+# Control: no field arguments through the metatype, and field arguments on the class itself.
+assert_valid:
+    c := class<concrete>:
+        X:int = 0
+    G():void =
+        T:concrete_subtype(c) = c
+        V := T{}
+        W := c{X := 1}

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Concurrency }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -27,8 +28,7 @@ TestCancelSyncInRace()<suspends>:void=
 assert:
     spawn{TestCancelSyncInRace()}
     Tick(5)
-    verse_vm_only{ GetEventLogString() = "abc,d,,,e," }
-    bp_vm_only{ GetEventLogString() = "abc,d,X,YZ,e," }
+    GetEventLogString() = "abc,d,,,e,"
 
 
 TestCancelDeferSyncInRace()<suspends>:void =
@@ -60,7 +60,9 @@ assert:
     spawn{TestCancelDeferSyncInRace()}
     Tick(5)
     verse_vm_only{ GetEventLogString() = "abcd,ef,,,gh," }
-    bp_vm_only{ GetEventLogString() = "abcd,e,X,YZf,gh," }
+    # The BPVM cancels the `sync`'s subtasks when the `race` resolves, but does not run the `defer`
+    # in the losing arm that encloses the `sync` (the subtasks' cancel sections only cover their own arms).
+    bp_vm_only{ GetEventLogString() = "abcd,e,,,gh," }
 
 
 TestCancelRaceInRaceInRace()<suspends>:void=
@@ -93,8 +95,7 @@ TestCancelRaceInRaceInRace()<suspends>:void=
 assert:
     spawn{TestCancelRaceInRaceInRace()}
     Tick(6)
-    verse_vm_only{ GetEventLogString() = "abcd,e,,,,f," }
-    bp_vm_only{ GetEventLogString() = "abcd,e,VW,XY,,f," }
+    GetEventLogString() = "abcd,e,,,,f,"
 
 
 TestCancelRushInRace()<suspends>:void=
@@ -120,8 +121,7 @@ TestCancelRushInRace()<suspends>:void=
 assert:
     spawn{TestCancelRushInRace()}
     Tick(5)
-    verse_vm_only{ GetEventLogString() = "abc,d,,,e," }
-    bp_vm_only{ GetEventLogString() = "abc,d,XY,Z,e," }
+    GetEventLogString() = "abc,d,,,e,"
 
 
 TestCancelRushInRushInRace()<suspends>:void=
@@ -154,8 +154,7 @@ TestCancelRushInRushInRace()<suspends>:void=
 assert:
     spawn{TestCancelRushInRushInRace()}
     Tick(6)
-    verse_vm_only{ GetEventLogString() = "abcd,e,,,,f," }
-    bp_vm_only{ GetEventLogString() = "abcd,e,VW,XY,Z,f," }
+    GetEventLogString() = "abcd,e,,,,f,"
 
 
 TestCancelRushWaitInRush()<suspends>:void=
@@ -183,8 +182,7 @@ TestCancelRushWaitInRush()<suspends>:void=
 assert:
     spawn{TestCancelRushWaitInRush()}
     Tick(7)
-    verse_vm_only{ GetEventLogString() = "abc,de,f,,,,g," }
-    bp_vm_only{ GetEventLogString() = "abc,de,f,X,,,g," }
+    GetEventLogString() = "abc,de,f,,,,g,"
 
 
 TestCancelRushRushInRace()<suspends>:void=
@@ -220,8 +218,7 @@ TestCancelRushRushInRace()<suspends>:void=
 assert:
     spawn{TestCancelRushRushInRace()}
     Tick(7)
-    verse_vm_only{ GetEventLogString() = "abc,defg,h,,,,i," }
-    bp_vm_only{ GetEventLogString() = "abc,defg,h,WX,Y,Z,i," }
+    GetEventLogString() = "abc,defg,h,,,,i,"
 
 
 TestCompleteRushInRace()<suspends>:void=

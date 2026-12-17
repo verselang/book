@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A tuple converts to an array (`Y:[]int = X:tuple(int,int)`).
+# The two branches of an `if` join, so a tuple branch and an array branch join to an array of the
+# joined element types, in either order.
+
+Pick1(Flag:logic):[]int =
+    X := if (Flag?) then (1, 2) else array{3}
+    X
+
+Pick2(Flag:logic):[]int =
+    X := if (Flag?) then array{3} else (1, 2)
+    X
+
+assert:
+    Pick1(true) = array{1, 2}
+    Pick1(false) = array{3}
+    Pick2(true) = array{3}
+    Pick2(false) = array{1, 2}

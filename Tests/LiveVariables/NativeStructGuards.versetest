@@ -1,0 +1,55 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `when` guards that read the non-native field of a <native> struct held in a `var`, directly, in an
+# array element and in an option. For a `when`,
+# the body runs once if the guard initially succeeds and then once per failure-to-success transition;
+# `set` of a watched variable re-evaluates the guard. The test library's native_persistable_fields struct has
+# native fields and one non-native field, NonNative (Tests/Intrinsics/ToDiagnosticNativeStructNonNativeField.versetest
+# reads it). Live variables and reactive guards are VVM only.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+verse_vm_only{
+GetNonNative(S:native_persistable_fields)<computes>:int = S.NonNative
+
+assert:
+    var N:native_persistable_fields = native_persistable_fields{}
+    var Y:int = 0
+    when(GetNonNative(N) > 2):
+        set Y += 1
+    Y = 0
+    set N = native_persistable_fields{NonNative := 3}
+    Y = 1
+    set N = native_persistable_fields{NonNative := 1}
+    Y = 1
+    set N = native_persistable_fields{NonNative := 4}
+    Y = 2
+
+assert:
+    var A:[]native_persistable_fields = array{native_persistable_fields{}}
+    var Y:int = 0
+    when(GetNonNative(A[0]) > 2):
+        set Y += 1
+    Y = 0
+    set A = array{native_persistable_fields{NonNative := 3}}
+    Y = 1
+
+assert:
+    var O:?native_persistable_fields = false
+    var Y:int = 0
+    when(V := O?, GetNonNative(V) > 2):
+        set Y += 1
+    Y = 0
+    set O = option{native_persistable_fields{NonNative := 3}}
+    Y = 1
+
+assert:
+    var N:native_persistable_fields = native_persistable_fields{}
+    var Y:int = 0
+    when(N.NonNative > 2):
+        set Y += 1
+    Y = 0
+    set N.NonNative = 3
+    Y = 1
+}

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Make sure that `local` is not being used as a data definition identifier since now it is reserved.
 # While still being valid in previous language versions, it should now produce a warning.
@@ -104,7 +105,7 @@ assert_semantic_error(2015, 2015):
                 C := class(ParametricI(int)):
                     Foo<override>(local:int):int = 5
     
-assert_semantic_error(3514, 3514, 3672):
+assert_semantic_error(3514, 3672, 3514):
     vpackage(P0, /A, ?VerseVersion:=1):
         snippet:
             M := module:

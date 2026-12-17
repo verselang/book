@@ -1,0 +1,161 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Equality and map-key hashing of values whose static type is `comparable`, so that the comparison
+# is decided by the runtime types of both operands rather than by the compiler.
+#
+# The rules of comparison used here:
+#   - `false = () = array{} = map{}`: empty values equal `false`.
+#   - `string` is `[]char`, so the empty string is an empty array.
+#   - Cross-type comparison fails: `0 = 0.0` fails.
+#   - Arrays, tuples, options, maps, structs and enums are comparable when their components are.
+# A tuple converts to an array (`Y:[]int = X:tuple(int,int)`).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+dyn_struct := struct:
+    A:int = 1
+    B:float = 2.0
+
+dyn_enum := enum:
+    X
+    Y
+
+dyn_unique := class<unique>{}
+
+Eq(A:comparable, B:comparable)<computes><decides>:void = A = B
+Ne(A:comparable, B:comparable)<computes><decides>:void = A <> B
+
+# `false` equals the empty values of every container kind, and nothing else.
+assert:
+    Eq[false, array{}]
+    Eq[false, ()]
+    Eq[false, map{}]
+    Eq[false, ""]
+    None:?int = false
+    Eq[false, None]
+    Eq[None, false]
+    Eq[None, array{}]
+    Eq[array{}, false]
+    Eq[map{}, false]
+    Eq[(), false]
+    Ne[false, 0]
+    Ne[false, 0.0]
+    Ne[false, 'a']
+    Ne[false, dyn_struct{}]
+    Ne[false, dyn_enum.X]
+    Ne[false, array{1}]
+    Ne[false, map{1 => 2}]
+    Ne[false, "a"]
+    Ne[false, option{1}]
+    Ne[false, (1, 2)]
+    Ne[true, false]
+    Eq[true, true]
+
+# Scalars compare by value and only with values of the same type.
+assert:
+    Eq[1, 1]
+    Ne[1, 2]
+    Ne[1, 1.0]
+    Ne[1.0, 1]
+    Eq[1.5, 1.5]
+    Ne[1.5, 2.5]
+    Eq["ab", "ab"]
+    Ne["ab", "abc"]
+    Ne["ab", 1]
+    Eq['a', 'a']
+    Ne['a', 'b']
+    Eq[dyn_struct{}, dyn_struct{}]
+    Ne[dyn_struct{}, dyn_struct{A := 2}]
+    Ne[dyn_struct{}, 1]
+    Eq[dyn_enum.X, dyn_enum.X]
+    Ne[dyn_enum.X, dyn_enum.Y]
+    Ne[dyn_enum.X, 1]
+    U := dyn_unique{}
+    Eq[U, U]
+    Ne[U, dyn_unique{}]
+    Ne[U, 1]
+
+# Options compare by presence, then by value.
+assert:
+    None:?int = false
+    Eq[option{1}, option{1}]
+    Ne[option{1}, option{2}]
+    Ne[option{1}, None]
+    Ne[None, option{1}]
+    Ne[option{1}, 1]
+
+# Tuples and arrays compare element-wise; a tuple equals the array with the same elements.
+assert:
+    Eq[(1, "a"), (1, "a")]
+    Ne[(1, "a"), (1, "b")]
+    Ne[(1, "a"), (1, "a", 2)]
+    Eq[array{1, 2}, (1, 2)]
+    Eq[(1, 2), array{1, 2}]
+    Ne[(1, 2), array{1, 2, 3}]
+    Ne[(1, 2), array{1, 3}]
+    Ne[(1, 2), 1]
+    Eq[array{array{1}, array{2, 3}}, array{array{1}, array{2, 3}}]
+    Ne[array{1}, 1]
+    Ne[array{1}, array{1, 2}]
+    T:tuple(int, int) = (1, 2)
+    D:comparable = (1, 2)
+    Eq[array{T}, array{D}]
+    Eq[array{D}, array{T}]
+
+# Maps compare their pairs in order.
+assert:
+    Eq[map{1 => "a", 2 => "b"}, map{1 => "a", 2 => "b"}]
+    Ne[map{1 => "a", 2 => "b"}, map{2 => "b", 1 => "a"}]
+    Ne[map{1 => "a"}, map{1 => "b"}]
+    Ne[map{1 => "a"}, map{2 => "a"}]
+    Ne[map{1 => "a"}, map{1 => "a", 2 => "b"}]
+    Ne[map{1 => "a"}, 1]
+    Ne[map{1 => "a"}, array{1}]
+
+# `comparable` map keys are hashed and found by their runtime value.
+assert:
+    var M:[comparable]int = map{}
+    set M[array{1, 2}] = 1
+    set M[(3, "x")] = 2
+    set M[map{1 => 2}] = 3
+    set M[dyn_struct{A := 4}] = 4
+    set M[dyn_enum.Y] = 5
+    set M[option{6}] = 6
+    set M[true] = 7
+    set M["str"] = 8
+    set M[3.5] = 9
+    set M['c'] = 10
+    set M[array{array{1}, array{2}}] = 11
+    set M[(1, (2, 3))] = 12
+    M[array{1, 2}] = 1
+    M[(3, "x")] = 2
+    M[map{1 => 2}] = 3
+    M[dyn_struct{A := 4}] = 4
+    M[dyn_enum.Y] = 5
+    M[option{6}] = 6
+    M[true] = 7
+    M["str"] = 8
+    M[3.5] = 9
+    M['c'] = 10
+    M[array{array{1}, array{2}}] = 11
+    M[(1, (2, 3))] = 12
+    not M[array{2, 1}]
+    not M[(3, "y")]
+    not M[map{1 => 3}]
+    not M[dyn_struct{A := 5}]
+    not M[dyn_enum.X]
+    not M[option{7}]
+    not M[false]
+    M.Length = 12
+
+# Maps with `comparable` keys compare equal when built from equal keys.
+assert:
+    K1:comparable = (1, 2)
+    K2:comparable = array{3}
+    A:[comparable]int = map{K1 => 1, K2 => 2}
+    B:[comparable]int = map{K1 => 1, K2 => 2}
+    A = B
+    X:comparable = A
+    Y:comparable = B
+    X = Y

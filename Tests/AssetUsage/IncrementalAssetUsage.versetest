@@ -1,9 +1,10 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
 assert_used_assets<depends_on_library>:
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?PackageType:=Assets, ?Scope:=InternalUser, ?Dependencies:=("Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?PackageType:=Assets, ?Scope:=InternalUser, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Native }
             using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -53,6 +54,17 @@ assert_used_assets<depends_on_library>:
                             
             Dar<epic_internal> := class(Car):
 
+            quest<epic_internal> := class:
+                IntroVoiceover():void = { MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/quest/IntroVoiceover") }
+
+            voiced<epic_internal> := interface:
+                Voiceover():void
+
+            my_quest<epic_internal> := class(quest, voiced):
+                IntroVoiceover<override>():void = { MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/my_quest/IntroVoiceover") }
+                Voiceover<override>():void = { MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/my_quest/Voiceover") }
+                Outro():void = { MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/my_quest/Outro") }
+
             CaseAssets<epic_internal> := module:
                 Asset1<epic_internal>:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/CaseAssets/Asset1")
                 Asset2<epic_internal>:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/CaseAssets/Asset2")
@@ -74,7 +86,7 @@ assert_used_assets<depends_on_library>:
     expected_used_assets:= array{} # Asset packages are not Content packages so their compilation has no consequence on used asset dependencies
 
 
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -84,7 +96,7 @@ assert_used_assets<depends_on_library>:
         "/TestAssetPath/Asset"
 
 
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -100,7 +112,7 @@ assert_used_assets<depends_on_library>:
         "/TestAssetPath/Foo/B"
 
 
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -142,7 +154,7 @@ assert_used_assets<depends_on_library>:
         "/TestAssetPath/ModuleBaz/Asset_asset"
 
 
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -151,7 +163,7 @@ assert_used_assets<depends_on_library>:
         "/TestAssetPath/Bar/block/SetPath"
 
 
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -163,7 +175,7 @@ assert_used_assets<depends_on_library>:
         "/TestAssetPath/CircularB_member_AssetB"
 
 
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -173,7 +185,7 @@ assert_used_assets<depends_on_library>:
     # Constructing a reflected component class from content code *uses* it, so its defined member assets
     # are legitimately pulled into the used-asset list. This pins the used-asset list (which drives how many assets
     # are uploaded to the content worker).
-    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /Verse.org/VerseTests/AssetUsage }
@@ -185,13 +197,28 @@ assert_used_assets<depends_on_library>:
         "/TestAssetPath/SM_Remesh_Bunny/WorldMaterialGrid"
 
 
-    # Loose function are not followed deeply during asset export creation currently. Is this something we want?
-    # vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "Engine/VerseTestScriptCmd")):
-    #     snippet:
-    #         using { /Verse.org/Tests/VerseTestScriptCmd }
-    #         using { /Verse.org/VerseTests/AssetUsage }
-    #         ClassGetsAssetThroughFunctionCalls := class:
-    #             block:
-    #                 LooseFuncA()
-    # expected_used_assets:= array:
-    #     "/TestAssetPath/LooseFuncC"
+    # Module-level functions are followed through any number of calls.
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            ClassGetsAssetThroughFunctionCalls := class:
+                block:
+                    LooseFuncA()
+    expected_used_assets:= array:
+        "/TestAssetPath/LooseFuncC"
+
+
+    # Instantiating a class reaches the member functions it overrides, of both its base class and interfaces: code that
+    # holds it as one of those types can run them without naming them. Its other member functions are only reached by
+    # being called, and so are the base class's own (here, never).
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            InstantiatesQuest := class:
+                Start():void =
+                    Quest := my_quest{}
+    expected_used_assets:= array:
+        "/TestAssetPath/my_quest/IntroVoiceover",
+        "/TestAssetPath/my_quest/Voiceover"

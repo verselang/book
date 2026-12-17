@@ -1,0 +1,32 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Access specifiers on the `var` of a variable in a nested module.
+# At module scope only <public>,
+# <internal>, <scoped{...}> and <epic_internal> are valid; <protected> and <private> are
+# class-only. Modules/ModuleVarAccessSpecifier.versetest establishes 3594
+# (ErrSemantic_InvalidAccessLevel) for them on the `var` of a top-level module variable; a nested
+# module is a module scope too. weak_map.versetest establishes module-scoped `var` weak maps
+# keyed by session_key.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# <internal> write access: the variable is written inside M and read outside it.
+M := module:
+    var<internal> InternalSession<public>:weak_map(session_key, int) = map{}
+    Put<public>(Key:session_key, Value:int)<transacts><decides>:void = set InternalSession[Key] = Value
+
+assert:
+    SessionKey := Session.GetOrCreateKey(0)
+    M.Put[SessionKey, 7]
+    M.InternalSession[SessionKey] = 7
+
+assert_semantic_error<depends_on_library>(3594):
+    using { /Verse.org/Tests/VerseTestScriptCmd }
+    M := module:
+        var<private> PrivateSession<public>:weak_map(session_key, int) = map{}
+
+assert_semantic_error<depends_on_library>(3594):
+    using { /Verse.org/Tests/VerseTestScriptCmd }
+    M := module:
+        var<protected> ProtectedSession<public>:weak_map(session_key, int) = map{}

@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `live` appears only in a declaration,
+# `live Y:int = Exp` or `var live X:int = Exp`, and in `set live X = Exp`. Used anywhere else, as an
+# argument, as an initializer or as a function result, it is rejected with 3502. These constructs
+# exist only on the VVM; LiveVariables/Unavailable.versetest covers the BPVM, where `live` is an
+# unknown identifier.
+verse_vm_only
+{
+assert_semantic_error(3502):
+    G(X:int):void = {}
+    F():void =
+        var Y:int = 0
+        G(live Y)
+
+assert_semantic_error(3502):
+    F():void =
+        var Y:int = 0
+        Z:int = live Y
+
+assert_semantic_error(3502):
+    F():int =
+        var Y:int = 0
+        live Y
+}

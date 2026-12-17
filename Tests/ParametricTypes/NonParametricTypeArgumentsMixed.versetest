@@ -1,0 +1,9 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# NonParametricTypeArguments.versetest establishes that invoking a class that is not parametric with
+# types is 3699, and with a value of the wrong type is 3509 (ErrSemantic_IncompatibleArgument). An
+# argument list that mixes a type and a value is not a list of type arguments, so it is the 3509 case,
+# whichever element comes first.
+assert_semantic_error(3509){ c := class{}; F():void=c(int, 0) }
+assert_semantic_error(3509){ c := class{}; F():void=c(0, int) }

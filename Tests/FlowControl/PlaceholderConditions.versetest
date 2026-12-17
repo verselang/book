@@ -1,0 +1,401 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Conditions that wait on placeholders: `case`, chained and nested `if`, `and`, `or`, `not`, `option{}` and `logic{}`.
+# A condition only waits for a placeholder and never binds it, and the branch it selects runs once the test binds the
+# placeholder. Every expected value is what the same code gives when each binding directly follows its
+# MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+placeholder_condition_color := enum:
+    Red
+    Green
+    Blue
+
+PlaceholderCaseInt(X:int)<transacts>:string =
+    case (X):
+        1 => "one"
+        2 => "two"
+        _ => "other"
+
+# A `case` on a placeholder selects its first, a later and its default clause.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    RX := PlaceholderCaseInt(X)
+    RY := PlaceholderCaseInt(Y)
+    RZ := PlaceholderCaseInt(Z)
+    Z = 3
+    Y = 2
+    X = 1
+    RX = "one"
+    RY = "two"
+    RZ = "other"
+
+PlaceholderCaseColor(Color:placeholder_condition_color)<transacts>:int =
+    case (Color):
+        placeholder_condition_color.Red => 1
+        placeholder_condition_color.Green => 2
+        placeholder_condition_color.Blue => 3
+
+# A `case` with a clause for every enumerator and no default.
+assert:
+    C := MakePlaceholder(placeholder_condition_color)
+    D := MakePlaceholder(placeholder_condition_color)
+    RC := PlaceholderCaseColor(C)
+    RD := PlaceholderCaseColor(D)
+    C = placeholder_condition_color.Blue
+    D = placeholder_condition_color.Red
+    RC = 3
+    RD = 1
+
+PlaceholderCaseString(S:string)<transacts>:int =
+    case (S):
+        "a" => 1
+        "b" => 2
+        _ => 0
+
+# A `case` on a placeholder string, whose clauses compare whole containers.
+assert:
+    S := MakePlaceholder(string)
+    T := MakePlaceholder(string)
+    RS := PlaceholderCaseString(S)
+    RT := PlaceholderCaseString(T)
+    S = "b"
+    T = "z"
+    RS = 2
+    RT = 0
+
+PlaceholderFirstPositive(X:int, Y:int, Z:int)<transacts>:string =
+    if (X > 0) then "x" else if (Y > 0) then "y" else if (Z > 0) then "z" else "none"
+
+# Each `else if` is reached only when the condition before it fails, so a later placeholder that arrives early decides
+# nothing until the earlier ones are known. The last condition holds, none does, and two hold of which the first wins.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    R := PlaceholderFirstPositive(X, Y, Z)
+    Z = 1
+    Y = 0
+    X = 0
+    R = "z"
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    R := PlaceholderFirstPositive(X, Y, Z)
+    X = 0
+    Y = 0
+    Z = 0
+    R = "none"
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    R := PlaceholderFirstPositive(X, Y, Z)
+    Y = 5
+    Z = 5
+    X = 0
+    R = "y"
+
+PlaceholderQuadrant(X:int, Y:int)<transacts>:int =
+    if (X >= 0):
+        if (Y >= 0) then 1 else 4
+    else:
+        if (Y >= 0) then 2 else 3
+
+# A condition inside a branch that itself runs late: still waiting when the branch runs, and already decidable then.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderQuadrant(X, Y)
+    X = -1
+    Y = -1
+    R = 3
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderQuadrant(X, Y)
+    Y = 1
+    X = 1
+    R = 1
+
+PlaceholderBothPositive(X:int, Y:int)<transacts>:int = if (X > 0 and Y > 0) then 1 else 0
+
+PlaceholderEitherPositive(X:int, Y:int)<transacts>:int = if (X > 0 or Y > 0) then 1 else 0
+
+PlaceholderNeitherPositive(X:int, Y:int)<transacts>:int = if (not X > 0, not Y > 0) then 1 else 0
+
+PlaceholderNotBothPositive(X:int, Y:int)<transacts>:int = if (not (X > 0 and Y > 0)) then 1 else 0
+
+# `and`, `or` and `not` over two placeholders, for each outcome of the left operand and each order of arrival. Every
+# comparison has a literal operand, so each waits on one placeholder only.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Both := PlaceholderBothPositive(X, Y)
+    Either := PlaceholderEitherPositive(X, Y)
+    Neither := PlaceholderNeitherPositive(X, Y)
+    NotBoth := PlaceholderNotBothPositive(X, Y)
+    Y = 1
+    X = 0
+    Both = 0
+    Either = 1
+    Neither = 0
+    NotBoth = 1
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Both := PlaceholderBothPositive(X, Y)
+    Either := PlaceholderEitherPositive(X, Y)
+    Neither := PlaceholderNeitherPositive(X, Y)
+    NotBoth := PlaceholderNotBothPositive(X, Y)
+    X = 1
+    Y = 1
+    Both = 1
+    Either = 1
+    Neither = 0
+    NotBoth = 0
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Both := PlaceholderBothPositive(X, Y)
+    Either := PlaceholderEitherPositive(X, Y)
+    Neither := PlaceholderNeitherPositive(X, Y)
+    NotBoth := PlaceholderNotBothPositive(X, Y)
+    X = 0
+    Y = 0
+    Both = 0
+    Either = 0
+    Neither = 1
+    NotBoth = 1
+
+# `option{}` and `logic{}` are failure contexts of their own: what they hold waits, and their value is decided late.
+# The comparison of the two placeholders gets its right operand first.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Kept := option{X > 5}
+    Dropped := option{Y > 5}
+    Flag := logic{X > Y}
+    Y = 3
+    X = 7
+    Kept? = 7
+    not Dropped?
+    Flag?
+
+PlaceholderElementOrMinusOne(Elements:[]int, Index:int)<transacts>:int = Elements[Index] or -1
+
+PlaceholderFirstSet(First:?int, Second:?int)<transacts>:int = First? or Second? or 0
+
+# `or` as an expression: its value is its right operand only once its left operand, which waits, has failed.
+assert:
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    InRange := PlaceholderElementOrMinusOne(array{1, 2}, I)
+    OutOfRange := PlaceholderElementOrMinusOne(array{1, 2}, J)
+    J = 2
+    I = 1
+    InRange = 2
+    OutOfRange = -1
+
+# A chain of two `or`: each query is reached only once the one before it has failed.
+assert:
+    A := MakePlaceholder(?int)
+    B := MakePlaceholder(?int)
+    C := MakePlaceholder(?int)
+    FromFirst := PlaceholderFirstSet(A, B)
+    FromSecond := PlaceholderFirstSet(C, B)
+    FromNeither := PlaceholderFirstSet(C, C)
+    B = option{2}
+    A = option{1}
+    C = false
+    FromFirst = 1
+    FromSecond = 2
+    FromNeither = 0
+
+PlaceholderInRange(X:int)<transacts>:int = if (X > 0, X < 10) then 1 else 0
+
+PlaceholderSquareIsSmall(X:int)<transacts>:int = if (X * X < 10) then 1 else 0
+
+PlaceholderAscending(X:int, Y:int, Z:int)<transacts>:int = if (X > 0, Y > X, Z > Y) then 1 else 0
+
+PlaceholderContentPositive(Option:?int)<transacts>:int = if (Option? > 0) then 1 else 0
+
+# One condition with several waits: two tests of the same placeholder, and a test of a value computed from it.
+assert:
+    X := MakePlaceholder(int)
+    InRange := PlaceholderInRange(X)
+    SquareIsSmall := PlaceholderSquareIsSmall(X)
+    X = 3
+    InRange = 1
+    SquareIsSmall = 1
+
+assert:
+    X := MakePlaceholder(int)
+    InRange := PlaceholderInRange(X)
+    SquareIsSmall := PlaceholderSquareIsSmall(X)
+    X = 10
+    InRange = 0
+    SquareIsSmall = 0
+
+# Tests that become ready one after another, each with its right operand known by the time its left one arrives.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    R := PlaceholderAscending(X, Y, Z)
+    X = 1
+    Y = 2
+    Z = 3
+    R = 1
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    R := PlaceholderAscending(X, Y, Z)
+    X = 1
+    Y = 2
+    Z = 2
+    R = 0
+
+# A query whose result is itself a placeholder, which the comparison then waits on.
+assert:
+    X := MakePlaceholder(int)
+    O := MakePlaceholder(?int)
+    R := PlaceholderContentPositive(O)
+    O = option{X}
+    X = 1
+    R = 1
+
+PlaceholderWriteThenCompare(X:int, Y:int)<transacts>:int =
+    var V:int = 0
+    if:
+        set V = 1
+        X < Y
+    then:
+        V + 10
+    else:
+        V + 20
+
+PlaceholderLess(X:int, Y:int)<computes><decides>:void = X < Y
+
+PlaceholderIsLess(X:int, Y:int)<transacts>:int = if (PlaceholderLess[X, Y]) then 1 else 0
+
+# A comparison that waits for its left operand and then for its right one, in a condition that also writes and in the
+# body of a callee. The same in a condition that only compares is in
+# Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteThenCompare(X, Y)
+    X = 1
+    Y = 2
+    R = 11
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteThenCompare(X, Y)
+    X = 2
+    Y = 1
+    R = 20
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderIsLess(X, Y)
+    X = 1
+    Y = 2
+    R = 1
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderIsLess(X, Y)
+    X = 2
+    Y = 1
+    R = 0
+
+# The same in the assert's own failure context, where the comparison's failure would fail the assert.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Smaller := X < Y
+    Twice := Smaller * 2
+    X = 1
+    Y = 2
+    Twice = 2
+
+PlaceholderMatches(A:[]int, S:string, O:?int, T:tuple(int, logic))<transacts>:string =
+    var Result:string = ""
+    if (A = array{1, 2}) { set Result += "a" }
+    if (S = "abc") { set Result += "s" }
+    if (O = option{3}) { set Result += "o" }
+    if (T = (4, true)) { set Result += "t" }
+    if (A <> array{1, 2}) { set Result += "A" }
+    if (S <> "abc") { set Result += "S" }
+    Result
+
+# `=` in a condition compares, so it waits for a placeholder container as a whole and leaves it unbound. The four `=`
+# hold in the first assert and fail in the second, where the two `<>` hold instead.
+assert:
+    A := MakePlaceholder([]int)
+    S := MakePlaceholder(string)
+    O := MakePlaceholder(?int)
+    T := MakePlaceholder(tuple(int, logic))
+    R := PlaceholderMatches(A, S, O, T)
+    T = (4, true)
+    O = option{3}
+    S = "abc"
+    A = array{1, 2}
+    R = "asot"
+
+assert:
+    A := MakePlaceholder([]int)
+    S := MakePlaceholder(string)
+    O := MakePlaceholder(?int)
+    T := MakePlaceholder(tuple(int, logic))
+    R := PlaceholderMatches(A, S, O, T)
+    A = array{1}
+    S = "abd"
+    O = false
+    T = (4, false)
+    R = "AS"
+
+placeholder_condition_cell := class:
+    var Contents:int = 0
+
+# A statement-level `if` whose condition waits: the writes in its branches, and the writes of the `if` after it, run in
+# source order once each condition is decided.
+assert:
+    Cell := placeholder_condition_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    if (X > 0) { set Cell.Contents += 1 } else { set Cell.Contents += 2 }
+    if (Y > 0) { set Cell.Contents *= 10 } else { set Cell.Contents *= 20 }
+    Y = 0
+    X = 1
+    Cell.Contents = 20
+
+# The same with a `var` of the assert itself.
+assert:
+    var V:int = 1
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    if (X > 0) { set V += 1 } else { set V += 2 }
+    if (Y > 0) { set V *= 10 } else { set V *= 20 }
+    Y = 0
+    X = 1
+    V = 40
+}

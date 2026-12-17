@@ -1,0 +1,11 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A qualifier must come right before the identifier it qualifies. The grammar has
+#   QualIdent := ['(' Scan [Commas] ":)" Space] Ident
+#   Base := '(' List ')' | ... | !Reserved QualIdent
+# so `(a:)` may only open a QualIdent at the start of a Base. After the call `f` the parenthesis is the
+# argument list of the call, which must end with `)`; `:)` there is rejected by the parser with 3100 (S82,
+# VerseGrammar.h), in the style of Syntax/MarkupTagErrors.versetest.
+
+assert_syntax_error(<#S82#>3100){"X := f(a:)b"}

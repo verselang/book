@@ -1,0 +1,61 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A runtime error raised while a write re-evaluates watchers propagates out of
+# that write. Suspended guards re-evaluate synchronously
+# at the write (or at the end of the enclosing batch), a `when`/`upon` body runs
+# at the guard's failure-to-success transition, and a `set live` target is
+# recomputed when what it reads changes. `Err` aborts execution
+# with an unhandleable runtime error.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+verse_vm_only {
+# The recomputation of a `set live` target raises.
+assert_runtime_error:
+    var X:int = 0
+    var Y:int = 0
+    set live X = if (Y > 0) then Err("live recompute") else 0
+    set Y = 1
+
+# A `when` body raises at the transition triggered by the write.
+assert_runtime_error:
+    var X:int = 0
+    when(X > 0):
+        Err("when body")
+    set X = 1
+
+# An `upon` guard over a map entry; adding the key triggers the body, which raises.
+assert_runtime_error:
+    var M:[int]int = map{}
+    upon(M[1] > 0):
+        Err("upon body")
+    set M[1] = 2
+
+# The task suspended in `await` resumes at the write and raises.
+AwaitThenErr()<suspends>:void =
+    var X:int = 0
+    branch:
+        await{X > 0}
+        Err("await continuation")
+    set X = 1
+
+assert_runtime_error:
+    spawn{AwaitThenErr()}
+
+# Inside `batch`, the watcher runs at the end of the batch and raises there.
+assert_runtime_error:
+    var X:int = 0
+    when(X > 0):
+        Err("when body after batch")
+    batch:
+        set X = 1
+
+# Control: the same programs without the error complete.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    set live X = if (Y > 0) then 5 else 0
+    set Y = 1
+    X = 5
+}

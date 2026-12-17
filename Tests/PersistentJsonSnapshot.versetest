@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Persistence JSON snapshots, one deserialized clause per release, oldest first. Each clause
 # checks that JSON written by that release still decodes to `expected`.
@@ -19,7 +20,7 @@ using { /Verse.org/Tests/VerseTestScriptCmd }
 
 assert_persistence_snapshot
 {
-    vpackage(PSnapshot, /PersistenceSnapshot, ?Dependencies := ("Engine/VerseTestScriptCmd")):
+    vpackage(PSnapshot, /PersistenceSnapshot, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
         vmodule(Snapshots):
             snippet:
                 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -117,7 +118,7 @@ assert_persistence_snapshot
                 Name := "Chloe"
 
     encodes:
-        "\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-persistent_test_object\",\"x_LogicData\":true,\"x_CharData\":97,\"x_Char32Data\":128640,\"x_IntData\":1,\"x_FloatData\":2,\"x_StringData\":\"hello\",\"x_OptionData\":\{\"\":\"world\"\},\"x_ArrayData\":[\"One\",\"Two\",\"Three\"],\"x_MapData\":[\{\"k\":\{\"\":\"One\"\},\"v\":\{\"\":\"1\"\}\},\{\"k\":\{\"\":\"Two\"\},\"v\":\{\"\":\"2\"\}\},\{\"k\":\{\"\":\"Three\"\},\"v\":\{\"\":\"3\"\}\}],\"x_EnumData\":\"Snapshots-number::Two\",\"x_ObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-object\",\"x_Name\":\"Bean\"\},\"x_StructData\":\{\"x_Name\":\"Cauliflower\"\},\"x_NestedEnumData\":\"Snapshots-A-a_number::Three\",\"x_NestedObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-A-a_object\",\"x_Name\":\"Dexter\"\},\"x_NestedStructData\":\{\"x_Name\":\"Chloe\"\}\}"
+        "\{\"$class_name\":\"/PersistenceSnapshot/Snapshots/persistent_test_object\",\"x_LogicData\":true,\"x_CharData\":97,\"x_Char32Data\":128640,\"x_IntData\":1,\"x_FloatData\":2,\"x_StringData\":\"hello\",\"x_OptionData\":\{\"\":\"world\"\},\"x_ArrayData\":[\"One\",\"Two\",\"Three\"],\"x_MapData\":[\{\"k\":\{\"\":\"One\"\},\"v\":\{\"\":\"1\"\}\},\{\"k\":\{\"\":\"Two\"\},\"v\":\{\"\":\"2\"\}\},\{\"k\":\{\"\":\"Three\"\},\"v\":\{\"\":\"3\"\}\}],\"x_EnumData\":\"Snapshots-number::Two\",\"x_ObjectData\":\{\"$class_name\":\"/PersistenceSnapshot/Snapshots/object\",\"x_Name\":\"Bean\"\},\"x_StructData\":\{\"x_Name\":\"Cauliflower\"\},\"x_NestedEnumData\":\"Snapshots-A-a_number::Three\",\"x_NestedObjectData\":\{\"$class_name\":\"/PersistenceSnapshot/Snapshots/A/a_object\",\"x_Name\":\"Dexter\"\},\"x_NestedStructData\":\{\"x_Name\":\"Chloe\"\}\}"
 
     # 3400 covers the three oldest payloads. The first two came from the scaffolding
     # CL 40242488 and predate the per-release tagging convention.
@@ -227,5 +228,11 @@ assert_persistence_snapshot
         "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"persistent_test_object\",\"x_LogicData\":true,\"x_CharData\":97,\"x_Char32Data\":128640,\"x_IntData\":1,\"x_FloatData\":2,\"x_StringData\":\"hello\",\"x_OptionData\":\{\"\":\"world\"\},\"x_ArrayData\":[\"One\",\"Two\",\"Three\"],\"x_MapData\":[\{\"k\":\{\"\":\"One\"\},\"v\":\{\"\":\"1\"\}\},\{\"k\":\{\"\":\"Two\"\},\"v\":\{\"\":\"2\"\}\},\{\"k\":\{\"\":\"Three\"\},\"v\":\{\"\":\"3\"\}\}],\"x_EnumData\":\"number::Two\",\"x_ObjectData\":\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"object\",\"x_Name\":\"Bean\"\},\"x_StructData\":\{\"x_Name\":\"Cauliflower\"\},\"x_NestedEnumData\":\"A-a_number::Three\",\"x_NestedObjectData\":\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"A-a_object\",\"x_Name\":\"Dexter\"\},\"x_NestedStructData\":\{\"x_Name\":\"Chloe\"\}\}"
 
     deserialized(UploadedAtFNVersion := 4300):
+        "\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-persistent_test_object\",\"x_LogicData\":true,\"x_CharData\":97,\"x_Char32Data\":128640,\"x_IntData\":1,\"x_FloatData\":2,\"x_StringData\":\"hello\",\"x_OptionData\":\{\"\":\"world\"\},\"x_ArrayData\":[\"One\",\"Two\",\"Three\"],\"x_MapData\":[\{\"k\":\{\"\":\"One\"\},\"v\":\{\"\":\"1\"\}\},\{\"k\":\{\"\":\"Two\"\},\"v\":\{\"\":\"2\"\}\},\{\"k\":\{\"\":\"Three\"\},\"v\":\{\"\":\"3\"\}\}],\"x_EnumData\":\"Snapshots-number::Two\",\"x_ObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-object\",\"x_Name\":\"Bean\"\},\"x_StructData\":\{\"x_Name\":\"Cauliflower\"\},\"x_NestedEnumData\":\"Snapshots-A-a_number::Three\",\"x_NestedObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-A-a_object\",\"x_Name\":\"Dexter\"\},\"x_NestedStructData\":\{\"x_Name\":\"Chloe\"\}\}"
+
+    deserialized(UploadedAtFNVersion := 4310):
+        "\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-persistent_test_object\",\"x_LogicData\":true,\"x_CharData\":97,\"x_Char32Data\":128640,\"x_IntData\":1,\"x_FloatData\":2,\"x_StringData\":\"hello\",\"x_OptionData\":\{\"\":\"world\"\},\"x_ArrayData\":[\"One\",\"Two\",\"Three\"],\"x_MapData\":[\{\"k\":\{\"\":\"One\"\},\"v\":\{\"\":\"1\"\}\},\{\"k\":\{\"\":\"Two\"\},\"v\":\{\"\":\"2\"\}\},\{\"k\":\{\"\":\"Three\"\},\"v\":\{\"\":\"3\"\}\}],\"x_EnumData\":\"Snapshots-number::Two\",\"x_ObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-object\",\"x_Name\":\"Bean\"\},\"x_StructData\":\{\"x_Name\":\"Cauliflower\"\},\"x_NestedEnumData\":\"Snapshots-A-a_number::Three\",\"x_NestedObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-A-a_object\",\"x_Name\":\"Dexter\"\},\"x_NestedStructData\":\{\"x_Name\":\"Chloe\"\}\}"
+
+    deserialized(UploadedAtFNVersion := 4410):
         "\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-persistent_test_object\",\"x_LogicData\":true,\"x_CharData\":97,\"x_Char32Data\":128640,\"x_IntData\":1,\"x_FloatData\":2,\"x_StringData\":\"hello\",\"x_OptionData\":\{\"\":\"world\"\},\"x_ArrayData\":[\"One\",\"Two\",\"Three\"],\"x_MapData\":[\{\"k\":\{\"\":\"One\"\},\"v\":\{\"\":\"1\"\}\},\{\"k\":\{\"\":\"Two\"\},\"v\":\{\"\":\"2\"\}\},\{\"k\":\{\"\":\"Three\"\},\"v\":\{\"\":\"3\"\}\}],\"x_EnumData\":\"Snapshots-number::Two\",\"x_ObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-object\",\"x_Name\":\"Bean\"\},\"x_StructData\":\{\"x_Name\":\"Cauliflower\"\},\"x_NestedEnumData\":\"Snapshots-A-a_number::Three\",\"x_NestedObjectData\":\{\"$package_name\":\"/PSnapshot/_Verse\",\"$class_name\":\"Snapshots-A-a_object\",\"x_Name\":\"Dexter\"\},\"x_NestedStructData\":\{\"x_Name\":\"Chloe\"\}\}"
 }

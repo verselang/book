@@ -1,0 +1,51 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A <public> module reaches the public digest by name even when every one of its members is
+# <epic_internal> and nothing at all is emitted inside it, so its name can collide with a module of
+# the same name in a consumer package. An <epic_internal> module is absent instead. This is what
+# decides whether an internal-only API can be nested under a public module name.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200):
+        snippet:
+            using { /Verse.org/Native }
+            entity<public> := class {}
+
+            @available{MinUploadedAtFNVersion := 4120}
+            PublicUI<public> := module:
+                umg_widget<epic_internal> := class(entity) {}
+
+            @available{MinUploadedAtFNVersion := 4120}
+            InternalUI<epic_internal> := module:
+                other_widget<epic_internal> := class(entity) {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/SceneGraph
+
+        using {/Verse.org/Native}
+
+        entity<public> := class:
+
+        @available {MinUploadedAtFNVersion := 4120}
+
+        # Module import path: /Verse.org/SceneGraph/PublicUI
+
+        PublicUI<public> := module:
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/SceneGraph
+        using {/Verse.org/Native}
+        entity<public> := class:
+        @available {MinUploadedAtFNVersion := 4120}
+        # Module import path: /Verse.org/SceneGraph/PublicUI
+        PublicUI<public> := module:
+            umg_widget<epic_internal> := class(entity):
+        @available {MinUploadedAtFNVersion := 4120}
+        # Module import path: /Verse.org/SceneGraph/InternalUI
+        InternalUI<epic_internal> := module:
+            other_widget<epic_internal> := class(entity):
+}

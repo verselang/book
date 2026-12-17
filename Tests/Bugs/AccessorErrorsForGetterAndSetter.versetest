@@ -1,0 +1,10 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Accessor errors for the getter at position 1 and the setter at position 0 are kept separately. They shared a key, so
+# the setter's error replaced the getter's and was reported against a getter that doesn't exist.
+assert_semantic_error<depends_on_library>(3671, 3558):
+    c := class:
+        var A<getter(GetA)><setter(SetA)>:[]int = external{}
+        GetA(:accessor)<transacts>:[]int = array{}
+        SetA(:accessor, :float)<transacts>:void = {}

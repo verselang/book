@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# CustomClassVarAccessors.versetest establishes the accessor signatures `GetX(:accessor)<transacts>:t`
+# and `SetX(:accessor, :t)<transacts>:void`, and that an accessor of the wrong type is reported as
+# 3671 together with 3558 on the data member. This covers a getter that lacks the required effect.
+
+# A getter without the <transacts> effect.
+assert_semantic_error<depends_on_library>(3671, 3558):
+    a := class:
+        var X<getter(GetX)><setter(SetX)>:int = external{}
+        GetX(:accessor)<computes>:int = 0
+        SetX(:accessor, :int)<transacts>:void = false

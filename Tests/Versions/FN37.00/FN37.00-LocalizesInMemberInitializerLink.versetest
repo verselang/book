@@ -1,0 +1,25 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Bugs/SOL-8137-AttributeLocalizesIsNotAllowedOnLocalVariables.versetest: before 37.00 a
+# `<localizes>` definition may be nested in the initializer of a class member (3651 from 37.00 on).
+# That test checks the old program with assert_valid, which stops after IR generation. A valid program
+# must also link, which on the VVM compiles the member initializer with its nested definition.
+
+# The nested definition is an archetype field initializer (the SOL-8137 program).
+assert_link_valid<depends_on_library>():
+  vpackage(P0, /LocalizesInArchetype, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3699):
+    snippet:
+      a := class:
+        DefaultText<public><localizes>:message := ""
+      b := class:
+        A:a = a{DefaultText := Sign<localizes>:message = "+"}
+
+# The nested definition is an array element, in a package uploaded before 34.10, when such
+# definitions are also visible to attribute expressions
+# (Versions/FN34.10/FN34.10-DisallowInstanceInAttributeExpression.versetest).
+assert_link_valid<depends_on_library>():
+  vpackage(P0, /LocalizesInArray, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3400):
+    snippet:
+      c := class:
+        Messages:[]message = array{ M<localizes>:message = "hi" }

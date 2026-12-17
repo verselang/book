@@ -1,0 +1,24 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Definitions directly in attribute expressions are rejected without creating
+# references that outlive their enclosing module scope.
+assert_semantic_error(3547, 3553){ M<(A:int)>:=0 }
+assert_semantic_error(3553){ M<(A:=1)>:int=0 }
+assert_semantic_error(3553){ M<(A:int)>():int=0 }
+assert_semantic_error(3101, 3540, 3553, 3553){ (A:int, B:int).Method<tuple(A:int, B:int)>(computes):int=42 }
+assert_semantic_error(3553){ M<(A:int)>:=module{} }
+assert_semantic_error(3553){ M<(A:=1)>:=class{} }
+assert_semantic_error(3553){ M<(A():int=1)>:int=0 }
+assert_semantic_error(3610){ M<block{A:=public; A}>:=module{} }
+
+# Function-shaped definitions are rejected too, including ones with identifier
+# specifiers, parameter attributes, or effect specifiers on the invocation.
+assert_semantic_error(3553){ M<(A<public>():int=1)>:int=0 }
+assert_semantic_error(3553){ M<(A(@B X:int):int=1)>:int=0 }
+assert_semantic_error(3553){ M<(A<public>(X:int)<computes>:int=1)>():int=0 }
+
+# `type{...}` introduces definitions as well, so it is rejected as an attribute argument.
+assert_semantic_error(3553, 3502, 9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:type }; C := class { @Attr{V:=type{X:int where X > 0}} X:int } }
+assert_semantic_error(3553, 9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:type }; C := class { @Attr{V:=type{_(:int):int}} X:int } }
+assert_semantic_error(3553, 3502){ @attribscope_data Attr(t:type) := class<computes>(attribute) { }; C := class { @Attr(type{X:int where X > 0}){} X:int } }

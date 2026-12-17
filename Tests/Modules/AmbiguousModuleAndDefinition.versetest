@@ -1,0 +1,37 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A name that two `using`s make refer to a module and to a data definition.
+# TypeAliasResolution.versetest establishes 3588 (ErrSemantic_AmbiguousIdentifier) for a name that
+# two `using`s bring in from different modules; explicit
+# qualifiers are needed to disambiguate names that shadow each other. Here one of the two is the
+# module /A/B, which cannot be used as a value, and the other is the data definition (/X:)B.
+# The ambiguity is still an error, and it is reported once: the use is typed as the data
+# definition, so `B + 1` gets no follow-on diagnostic.
+
+assert_semantic_error(3588):
+    vpackage(P0, /A/B):
+        snippet:
+            X<public>:int = 1
+    vpackage(P1, /X):
+        snippet:
+            B<public>:int = 3
+    vpackage(P2, /Q, ?Dependencies:=(P0, P1)):
+        snippet:
+            using{/A}
+            using{/X}
+            F():int = B + 1
+
+# The qualifier resolves it.
+assert_valid:
+    vpackage(P0, /A/B):
+        snippet:
+            X<public>:int = 1
+    vpackage(P1, /X):
+        snippet:
+            B<public>:int = 3
+    vpackage(P2, /Q, ?Dependencies:=(P0, P1)):
+        snippet:
+            using{/A}
+            using{/X}
+            F():int = (/X:)B + 1

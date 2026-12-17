@@ -1,0 +1,17 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A native function's parameter and result types are checked before the values of definitions outside function bodies
+# are analyzed, so a type inferred from such a value, e.g. `(L:=0)`, isn't known yet. It's reported rather than read.
+assert_semantic_error(3502):
+    F<native>(:(L:=())):void
+assert_semantic_error(3502):
+    F<native>(X:?(L:=0), Y:int):(M:=1)
+
+# Known types are still checked at the same point, so a non-native struct is still reported (3564).
+assert_semantic_error(3564):
+    s := struct{}
+    F<native>(X:s):void
+
+assert_valid:
+    F<native>(X:int):void

@@ -1,0 +1,42 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A dynamically selected
+# `concrete_subtype(t)` metatype can be constructed with `C{}`, and a `<concrete>` subclass of `t` is a
+# `concrete_subtype(t)`. Selecting between a `concrete_subtype` value and a concrete class with
+# `if ... then ... else` (in either order, or between two `concrete_subtype` values) gives a
+# `concrete_subtype` that constructs the selected class.
+
+base_c := class<abstract>{ Id:int }
+sub_a := class<concrete>(base_c){ Id<override>:int = 1 }
+sub_b := class<concrete>(base_c){ Id<override>:int = 2 }
+
+PickA(B:logic)<computes>:concrete_subtype(base_c) =
+    A:concrete_subtype(base_c) = sub_a
+    if (B?) then A else sub_b
+
+PickB(B:logic)<computes>:concrete_subtype(base_c) =
+    A:concrete_subtype(base_c) = sub_a
+    if (B?) then sub_b else A
+
+PickC(B:logic)<computes>:concrete_subtype(base_c) =
+    A:concrete_subtype(base_c) = sub_a
+    C:concrete_subtype(base_c) = sub_b
+    if (B?) then A else C
+
+assert:
+    PickA(true){}.Id = 1
+    PickA(false){}.Id = 2
+    PickB(true){}.Id = 2
+    PickB(false){}.Id = 1
+    PickC(true){}.Id = 1
+    PickC(false){}.Id = 2
+
+# Overloads must be distinct; only subtype-related
+# parameter types are indistinct. Two different enumerations are unrelated, so overloading on them is
+# valid.
+assert_valid:
+    e1 := enum{A, B}
+    e2 := enum{C, D}
+    F(X:e1):int = 1
+    F(X:e2):int = 2

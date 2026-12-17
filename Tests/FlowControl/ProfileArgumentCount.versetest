@@ -1,0 +1,24 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The form of `profile` is `profile("Label"). Code`, with one
+# string label, or `profile: Code` with none (profile_simple.versetest). profile_simple.versetest
+# establishes that a label that is not a string is 3540 (ErrSemantic_MalformedParameter). An
+# argument list with more than one label, or an empty argument list, does not give one string label
+# either.
+
+assert_semantic_error(3540):
+    F():void =
+        profile("First", "Second"):
+            G := 1
+
+assert_semantic_error(3540):
+    F():void =
+        profile():
+            G := 1
+
+# Control: one string label.
+assert_valid:
+    F():void =
+        profile("Label"):
+            G := 1

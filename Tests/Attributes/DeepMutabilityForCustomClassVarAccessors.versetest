@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -92,8 +93,8 @@ with_accessors := module:
         var AS<public><getter(GetAS)><setter(SetAS)>:[]s2 = external{}
         var AAF<public><getter(GetAAF)><setter(SetAAF)>:[][]float = external{}
         var AAS<public><getter(GetAAS)><setter(SetAAS)>:[][]s2 = external{}
-        var MI<public><getter(GetMI)><setter(SetMI)>:[int]int = external{}
-        var SM<public><getter(GetSM)><setter(SetSM)>:s4 = external{}
+        var MI<public><getter(GetMI)><setter(SetMI)><remover(RemoveMI)>:[int]int = external{}
+        var SM<public><getter(GetSM)><setter(SetSM)><remover(RemoveSM)>:s4 = external{}
         var C<public><getter(GetC)><setter(SetC)>:t2 = external{}
         var String<public><getter(GetString)><setter(SetString)>:string = external{}
         var AOI<public><getter(GetAOI)><setter(SetAOI)>:[]s3 = external{}
@@ -196,6 +197,7 @@ with_accessors := module:
         SetMI(:accessor, N:[int]int)<transacts>:void = { LogWrite("SetMI1"); set MIData = N }
         GetMI(:accessor, J:int)<transacts><decides>:int = { LogWrite("GetMI2"); MIData[J] }
         SetMI(:accessor, J:int, N:int)<transacts><decides>:void = { LogWrite("SetMI2"); set MIData[J] = N }
+        RemoveMI(:accessor, J:int)<transacts>:void = { LogWrite("RemoveMI2"); set MIData[J] : false }
 
         var SMData<private>:s4 = s4{}
         GetSM(:accessor)<transacts>:s4 = { LogWrite("GetSM1"); SMData }
@@ -204,6 +206,7 @@ with_accessors := module:
         SetSM(:accessor, Member:string, N:[int]int)<transacts>:void = { LogWrite("SetSM2"); set SMData.MI = N }
         GetSM(:accessor, Member:string, J:int)<transacts><decides>:int = { LogWrite("GetSM3"); SMData.MI[J] }
         SetSM(:accessor, Member:string, J:int, N:int)<transacts><decides>:void = { LogWrite("SetSM3"); set SMData.MI[J] = N }
+        RemoveSM(:accessor, Member:string, J:int)<transacts>:void = { LogWrite("RemoveSM3"); set SMData.MI[J] : false }
 
         var CData<private>:t2 = t2{}
         GetC(:accessor)<transacts>:t2 =
@@ -303,6 +306,14 @@ assert:
     LogCheck("SetSM3,GetSM3")
 assert:
     T := with_accessors.t1{}
+    set T.MI[3] : false
+    LogCheck("RemoveMI2")
+assert:
+    T := with_accessors.t1{}
+    set T.SM.MI[3] : false
+    LogCheck("RemoveSM3")
+assert:
+    T := with_accessors.t1{}
     set T.String[0] = 'j'
     T.String = "jello"
     LogCheck("SetString2,GetString1")
@@ -376,3 +387,134 @@ assert:
     T.AccessorCalled = true
     set T.D.X.Z = 3.3
     T.D.X.Z = 3.3
+
+# array getter at depth 1 requires <decides>; <transacts> alone is wrong
+assert_semantic_error<depends_on_library>(3671, 3558) {
+    c := class:
+        var AF<getter(GetAF)><setter(SetAF)>:[]int = external{}
+        GetAF(:accessor)<transacts>:[]int = array{}
+        GetAF(:accessor, :int)<transacts>:int = 0                          # missing <decides>
+        SetAF(:accessor, :[]int)<transacts>:void = false
+        SetAF(:accessor, :int, :int)<transacts><decides>:void = false
+}
+
+# array setter at depth 1 requires <decides>; <transacts> alone is wrong
+assert_semantic_error<depends_on_library>(3671, 3558) {
+    c := class:
+        var AF<getter(GetAF)><setter(SetAF)>:[]int = external{}
+        GetAF(:accessor)<transacts>:[]int = array{}
+        GetAF(:accessor, :int)<transacts><decides>:int = 0
+        SetAF(:accessor, :[]int)<transacts>:void = false
+        SetAF(:accessor, :int, :int)<transacts>:void = false               # missing <decides>
+}
+
+# map getter at depth 1 requires <decides>; <transacts> alone is wrong
+assert_semantic_error<depends_on_library>(3671, 3558) {
+    c := class:
+        var MI<getter(GetMI)><setter(SetMI)><remover(RemoveMI)>:[int]int = external{}
+        GetMI(:accessor)<transacts>:[int]int = map{}
+        GetMI(:accessor, :int)<transacts>:int = 0                          # missing <decides>
+        SetMI(:accessor, :[int]int)<transacts>:void = false
+        SetMI(:accessor, :int, :int)<transacts>:void = false
+        RemoveMI(:accessor, :int)<transacts>:void = false
+}
+
+# correct: array getter and setter at depth 1 both have <decides>
+assert_valid<depends_on_library> {
+    c := class:
+        var AF<getter(GetAF)><setter(SetAF)>:[]int = external{}
+        GetAF(:accessor)<transacts>:[]int = array{}
+        GetAF(:accessor, :int)<transacts><decides>:int = 0
+        SetAF(:accessor, :[]int)<transacts>:void = false
+        SetAF(:accessor, :int, :int)<transacts><decides>:void = false
+}
+
+# correct: map getter at depth 1 has <decides>, map setter and remover at depth 1 do not
+assert_valid<depends_on_library> {
+    c := class:
+        var MI<getter(GetMI)><setter(SetMI)><remover(RemoveMI)>:[int]int = external{}
+        GetMI(:accessor)<transacts>:[int]int = map{}
+        GetMI(:accessor, :int)<transacts><decides>:int = 0
+        SetMI(:accessor, :[int]int)<transacts>:void = false
+        SetMI(:accessor, :int, :int)<transacts>:void = false
+        RemoveMI(:accessor, :int)<transacts>:void = false
+}
+
+# depth-2 array getter missing <decides>
+assert_semantic_error<depends_on_library>(3671, 3558) {
+    c := class:
+        var AAF<getter(GetAAF)><setter(SetAAF)>:[][]int = external{}
+        GetAAF(:accessor)<transacts>:[][]int = array{}
+        GetAAF(:accessor, :int)<transacts><decides>:[]int = array{}
+        GetAAF(:accessor, :int, :int)<transacts>:int = 0                   # missing <decides> at depth 2
+        SetAAF(:accessor, :[][]int)<transacts>:void = false
+        SetAAF(:accessor, :int, :[]int)<transacts><decides>:void = false
+        SetAAF(:accessor, :int, :int, :int)<transacts><decides>:void = false
+}
+
+# correct: [][]int — all indexed accessors (depths 1 and 2) require <decides>
+assert_valid<depends_on_library> {
+    c := class:
+        var AAF<getter(GetAAF)><setter(SetAAF)>:[][]int = external{}
+        GetAAF(:accessor)<transacts>:[][]int = array{}
+        GetAAF(:accessor, :int)<transacts><decides>:[]int = array{}
+        GetAAF(:accessor, :int, :int)<transacts><decides>:int = 0
+        SetAAF(:accessor, :[][]int)<transacts>:void = false
+        SetAAF(:accessor, :int, :[]int)<transacts><decides>:void = false
+        SetAAF(:accessor, :int, :int, :int)<transacts><decides>:void = false
+}
+
+# correct: [int][]int — map at depth 1 (getter needs <decides>, setter and remover do not),
+# array at depth 2 (both getter and setter need <decides>, no remover)
+assert_valid<depends_on_library> {
+    c := class:
+        var MAF<getter(GetMAF)><setter(SetMAF)><remover(RemoveMAF)>:[int][]int = external{}
+        GetMAF(:accessor)<transacts>:[int][]int = map{}
+        GetMAF(:accessor, :int)<transacts><decides>:[]int = array{}
+        GetMAF(:accessor, :int, :int)<transacts><decides>:int = 0
+        SetMAF(:accessor, :[int][]int)<transacts>:void = false
+        SetMAF(:accessor, :int, :[]int)<transacts>:void = false
+        SetMAF(:accessor, :int, :int, :int)<transacts><decides>:void = false
+        RemoveMAF(:accessor, :int)<transacts>:void = false
+}
+
+# correct: [int][int]int — map of maps; setter and remover need no <decides> at depth 1 or 2
+assert_valid<depends_on_library> {
+    c := class:
+        var MMI<getter(GetMMI)><setter(SetMMI)><remover(RemoveMMI)>:[int][int]int = external{}
+        GetMMI(:accessor)<transacts>:[int][int]int = map{}
+        GetMMI(:accessor, :int)<transacts><decides>:[int]int = map{}
+        GetMMI(:accessor, :int, :int)<transacts><decides>:int = 0
+        SetMMI(:accessor, :[int][int]int)<transacts>:void = false
+        SetMMI(:accessor, :int, :[int]int)<transacts>:void = false
+        SetMMI(:accessor, :int, :int, :int)<transacts>:void = false
+        RemoveMMI(:accessor, :int)<transacts>:void = false
+        RemoveMMI(:accessor, :int, :int)<transacts>:void = false
+}
+
+# correct: []s where s is a struct — depth 1 parent is array (both need <decides>),
+# depth 2 parent is struct (neither needs <decides>)
+assert_valid<depends_on_library> {
+    s := struct<computes>:
+        F:int = 0
+    c := class:
+        var ASM<getter(GetASM)><setter(SetASM)>:[]s = external{}
+        GetASM(:accessor)<transacts>:[]s = array{}
+        GetASM(:accessor, :int)<transacts><decides>:s = s{}
+        GetASM(:accessor, :int, :string)<transacts>:int = 0
+        SetASM(:accessor, :[]s)<transacts>:void = false
+        SetASM(:accessor, :int, :s)<transacts><decides>:void = false
+        SetASM(:accessor, :int, :string, :int)<transacts>:void = false
+}
+
+# correct: struct-field getter and setter at depth 1 have <transacts> alone
+assert_valid<depends_on_library> {
+    s := struct<computes>:
+        F:int = 0
+    c := class:
+        var SM<getter(GetSM)><setter(SetSM)>:s = external{}
+        GetSM(:accessor)<transacts>:s = s{}
+        GetSM(:accessor, :string)<transacts>:int = 0
+        SetSM(:accessor, :s)<transacts>:void = false
+        SetSM(:accessor, :string, :int)<transacts>:void = false
+}

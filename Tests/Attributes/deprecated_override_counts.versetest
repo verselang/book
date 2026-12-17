@@ -1,0 +1,84 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An override of a deprecated Epic API definition is a use of it: removing the definition breaks the override.
+# The overriding classes carry @deprecated so the override declaration adds no warning, the tracker ignores that.
+
+# A function override in a user package
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            child_class := class(base_class):
+                F<override>():void = {}
+
+# A data member override
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use Y instead."}
+                X<public>:int = 0
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            child_class := class(base_class):
+                X<override>:int = 1
+
+# An interface implementation
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            interface1<public> := interface:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            class1 := class(interface1):
+                F<override>():void = {}
+
+# The override follows the cutoff like any other use
+assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
+                F<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            child_class := class(base_class):
+                F<override>():void = {}
+
+# Overriding a definition that is not deprecated is not tracked
+assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                F<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            child_class := class(base_class):
+                F<override>():void = {}
+
+# A user package overriding its own deprecated definition is not Epic API
+assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void = {}
+            @deprecated{Message := "Use other_class instead."}
+            child_class := class(base_class):
+                F<override>():void = {}

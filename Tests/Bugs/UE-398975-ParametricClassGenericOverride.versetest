@@ -1,0 +1,44 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Generic overrides whose signatures mention their parametric class retain the generalized class.
+ue_398975_base := class:
+    F(X:int)<transacts>:int = X
+    G(V:u where u:type)<transacts>:?ue_398975_base = false
+
+ue_398975_derived(t:type) := class(ue_398975_base):
+    F<override>(X:int)<transacts>:int = X + 1
+    G<override>(V:u where u:type)<transacts>:?ue_398975_derived(t) = false
+
+assert:
+    Derived:ue_398975_base = ue_398975_derived(int){}
+    Derived.F(1) = 2
+    not Derived.G(0)?
+
+ue_398975_base2 := class:
+    A:int = 0
+    F(X:int)<transacts>:int = X
+    G(V:u where u:type)<transacts>:?ue_398975_base2 = false
+
+ue_398975_derived2(t:type) := class(ue_398975_base2):
+    A<override>:int = 1
+    F<override>(X:int)<transacts>:int = X + 2
+    G<override>(V:u where u:type)<transacts>:?ue_398975_derived2(t) = false
+
+assert:
+    Derived:ue_398975_base2 = ue_398975_derived2(int){}
+    Derived.A = 1
+    Derived.F(1) = 3
+    not Derived.G(0)?
+
+# Instantiating the parametric class with other arguments while linking its overrides is an error, not an assert.
+assert_semantic_error(3509):
+    ue_398975_base3 := class:
+        F(X:int)<transacts>:int = X
+        G(V:u where u:type)<transacts>:?ue_398975_base3 = false
+
+    ue_398975_derived3(t:type) := class(ue_398975_base3):
+        F<override>(X:int)<transacts>:int = X + 1
+        G<override>(V:u where u:type)<transacts>:?ue_398975_derived3(int) = false

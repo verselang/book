@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `true` is a type, the unit type containing only the value `false`.
+# Where a `type` value is expected, the identifier `true` names that type
+# (Literals/TrueAsTypeValue.versetest checks the same programs with assert_valid, which stops after
+# IR generation). Here the programs run, so the VVM code generator compiles the type value `true`.
+
+true_as_type_value := module:
+    T<public>:type = true
+    TakesType<public>(X:type):int = 1
+
+assert:
+    true_as_type_value.TakesType(true) = 1
+
+assert:
+    true_as_type_value.TakesType(true_as_type_value.T) = 1
+
+assert:
+    T:type = true
+    true_as_type_value.TakesType(T) = 1

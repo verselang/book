@@ -1,9 +1,8 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # The test that overriding an interface variable with a native variable works is done in VerseNativeTest.ccpp
 # Here we test that the compiler accept the syntax, and refuses things that aren't implemented.
-
-verse_vm_todo {
 
 assert_valid:
     interface_with_data := interface:
@@ -74,5 +73,3 @@ assert_valid:
 
     native_class_override_class_data<native> := class(class_with_data):
         var Value<override><native> : int
-
-}

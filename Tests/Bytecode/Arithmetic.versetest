@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Bytecode shape of arithmetic, comparison and logic operators - one operator per assert_bytecode block.
 # See Bytecode.versetest for an explanation of `assert_bytecode` and the `# CHECK:` directive syntax.
@@ -86,13 +87,12 @@ assert_bytecode:
     # CHECK: [[R:r[0-9]+]] = Lte(LeftSource: [[X]], RightSource: c{{[0-9]+}}=10)
     X <= 10
 
-# X = 5 -> equality is unification: the comparison register takes X, then the literal (chosen equal to X
-# so the block also passes when executed).
+# X = 5 -> equality is unification: unifies X with the literal (chosen equal to X so the block also passes
+# when executed).
 assert_bytecode:
     # CHECK: [[X:r[0-9]+]] = Move(Source: c{{[0-9]+}}=5)
-    # CHECK: [[EQ:r[0-9]+]] = Move(Source: [[X]])
     X := 5
-    # CHECK: [[EQ]] = Move(Source: c{{[0-9]+}}=5)
+    # CHECK: Unify(Left: [[X]], Right: c{{[0-9]+}}=5)
     X = 5
 
 # X <> 3 -> Neq
@@ -118,10 +118,11 @@ assert_bytecode:
     # CHECK: [[FF:r[0-9]+]] = [[LEN:r[0-9]+]] = GtFastFail(Lhs: [[X]], Rhs: c{{[0-9]+}}=100, OnFailure: [[LALT:L[0-9]+]])
     # CHECK: EndFastFailureContext(LeniencyIndicator: [[LEN]], OnDone: [[LEND:L[0-9]+]])
     # CHECK: [[RES:r[0-9]+]] = Move(Source: [[FF]])
-    # CHECK: Jump(JumpOffset: [[LEND]])
+    # CHECK: EndBranch(Done: [[LEND]])
     # CHECK: [[LALT]]:
     # CHECK: [[ALT:r[0-9]+]] = Lt(LeftSource: [[X]], RightSource: c{{[0-9]+}}=10)
-    # CHECK: [[RES]] = MoveTrailed(Source: [[ALT]])
+    # CHECK: Unify(Left: [[RES]], Right: [[ALT]])
+    # CHECK: EndBranch(Done: [[LEND]])
     (X > 100) or (X < 10)
 
     # CHECK: [[LEND]]:

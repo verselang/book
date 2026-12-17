@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Concurrency }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -250,6 +251,7 @@ assert_semantic_error(3509):
 assert_semantic_error(3502){t(u:type) := []t(u)}
 assert_semantic_error(3502){t(u:type) := [int]t(u)}
 assert_semantic_error(3502){t(u:type) := ?t(u)}
+assert_semantic_error(3502){t<public>(u:type) := []t(u)}
 assert_semantic_error(3502){t(u:type) := u->t(u)}
 assert_semantic_error(3502){t(u:type) := t(u)->u}
 assert_semantic_error(3590){t(u:type) := class(t(u)){}}
@@ -406,7 +408,6 @@ assert:
     T := test_native_parametric_type(int){DataMember:=13}
     GetFromTestNativeParametricTypeInt(T)=13
 
-verse_vm_todo{
 assert:
     X := TestNativeTypeFunction(test_native_type_function_sub)
     X.Property = 42
@@ -414,7 +415,6 @@ assert:
 assert:
     X := TestNativeTypeFunction(test_native_type_function_sub)
     X.Property = 42
-} #verse_vm_todo
 
 assert:
     X := test_native_parametric_type_inheritance1(int):
@@ -431,7 +431,6 @@ assert:
     X:test_native_parametric_iface(int) = test_native_parametric_impl{}
     X.Method() = 13
 
-verse_vm_todo{
 Double(X:int):int = X * 2
 
 # Native overrides implement the overridden prototype,
@@ -439,7 +438,6 @@ Double(X:int):int = X * 2
 assert:
     X:test_native_parametric_impl = test_native_parametric_impl{}
     X.Map(Double) = 84
-} #verse_vm_todo
 
 # Test the abstract attribute on parametric classes.
 assert_valid               {t(u:type) := class<abstract>{F():void}}
@@ -1407,3 +1405,14 @@ assert_semantic_error(3502, 3512):
         snippet:
             class1(t:type)<computes> := class {}
             X:class1(int) = class1(int) {}
+
+# Test that instantiating a parametric class whose member type refers back to
+# the class terminates.  Instantiation of `b(a)` (via `c(a)`) instantiates
+# `F`'s type `?b(a)`, which must hit the instantiation cache rather than
+# instantiate `b(a)` again.
+assert_valid:
+    a := class {}
+    b(t:subtype(a)) := class:
+        F:?b(t) = false
+    c(t:subtype(a)) := class(b(t)) {}
+    M(X:c(a)):b(a) = X

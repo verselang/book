@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -66,6 +67,24 @@ assert{TestSignedRationalToDiagnosticString[11]}
 assert{TestSignedRationalToDiagnosticString[13]}
 assert{TestSignedRationalToDiagnosticString[1645333507]}
 
+# The reduced rational is printed, so one that reduces to a whole number prints without a denominator.
+assert{TestDiagnosticString[10/2, "5"]}
+assert{TestDiagnosticString[-10/2, "-5"]}
+assert{TestDiagnosticString[10/-2, "-5"]}
+assert{TestDiagnosticString[-10/-2, "5"]}
+assert{TestDiagnosticString[6/6, "1"]}
+
+# Rationals whose reduced terms don't fit in an int64.
+assert:
+    MinInt:int = -9223372036854775808
+    MinusOne:int = -1
+    TestDiagnosticString[MinInt / MinusOne, "9223372036854775808"]
+    TestDiagnosticString[MinusOne / MinInt, "1/9223372036854775808"]
+    TestDiagnosticString[MinInt / -3, "9223372036854775808/3"]
+    TestDiagnosticString[-3 / MinInt, "3/9223372036854775808"]
+    TestDiagnosticString[MinInt / 3, "-9223372036854775808/3"]
+    TestDiagnosticString[3 / MinInt, "-3/9223372036854775808"]
+
 # Floats
 
 TestSignedFloatToDiagnosticString(Value:float, ExpectedString:string)<reads><decides>:void=
@@ -117,6 +136,15 @@ assert{TestDiagnosticString["{0of4}{0o8f}{0obf}{0obf}", "\"\{0u10ffff\}\""]}
 assert{TestDiagnosticString["{0off}{0o00}{0o00}{0o00}", "\"\{0off\}\{0o00\}\{0o00\}\{0o00\}\""]}
 assert{TestDiagnosticString["{0off}{0obf}{0o00}{0o00}", "\"\{0off\}\{0obf\}\{0o00\}\{0o00\}\""]}
 assert{TestDiagnosticString["{0off}{0obf}{0obf}{0o00}", "\"\{0off\}\{0obf\}\{0obf\}\{0o00\}\""]}
+
+# Continuation bytes without a lead byte
+assert{TestDiagnosticString["{0o80}{0o80}{0o80}", "\"\{0o80\}\{0o80\}\{0o80\}\""]}
+assert{TestDiagnosticString["{0obf}{0obf}{0obf}", "\"\{0obf\}\{0obf\}\{0obf\}\""]}
+
+# Overlong encodings
+assert{TestDiagnosticString["{0oc1}{0obf}", "\"\{0oc1\}\{0obf\}\""]}
+assert{TestDiagnosticString["{0oe0}{0o80}{0oa2}", "\"\{0oe0\}\{0o80\}\{0oa2\}\""]}
+assert{TestDiagnosticString["{0of0}{0o80}{0o80}{0oa2}", "\"\{0of0\}\{0o80\}\{0o80\}\{0oa2\}\""]}
 
 # Options
 
@@ -182,10 +210,11 @@ assert{TestDiagnosticString[e.B, "(/Verse.org/VerseTests:)e.B"]}
 
 # Structs
 
-s := struct{X:int, Y:float}
+# A name no other test uses: builds without case-preserving names print it with the case of whichever test in the same process registered it first.
+to_diagnostic_test_struct := struct{X:int, Y:float}
 
-assert{TestDiagnosticString[s{X:=10,Y:=11.1}, "(/Verse.org/VerseTests:)s\{X := 10, Y := 11.1\}"]}
-assert{TestDiagnosticString[s{X:=12,Y:=13.1}, "(/Verse.org/VerseTests:)s\{X := 12, Y := 13.1\}"]}
+assert{TestDiagnosticString[to_diagnostic_test_struct{X:=10,Y:=11.1}, "(/Verse.org/VerseTests:)to_diagnostic_test_struct\{X := 10, Y := 11.1\}"]}
+assert{TestDiagnosticString[to_diagnostic_test_struct{X:=12,Y:=13.1}, "(/Verse.org/VerseTests:)to_diagnostic_test_struct\{X := 12, Y := 13.1\}"]}
 
 assert{TestDiagnosticString[tuple_struct{Elem0:=14,Elem1:=15.1}, "(/Verse.org/Tests/VerseTestScriptCmd:)tuple_struct\{Elem0 := 14, Elem1 := 15.1\}"]}
 
@@ -229,7 +258,7 @@ assert{TestTypeDiagnosticString[my_parametric_class                , "(/Verse.or
 assert{TestTypeDiagnosticString[my_parametric_class(int)           , "(/Verse.org/VerseTests:)my_parametric_class(int)"  , "VerseClass /SolIdeDataSources/_Verse.my_parametric_class"                    , "(/Verse.org/VerseTests:)my_parametric_class"            ]}
 assert{TestTypeDiagnosticString[diagnosable                        , "(/Verse.org/Verse:)diagnosable"                    , "VerseClass /Verse/_Verse/VNI/Verse.Verse_diagnosable"                        , "(/Verse.org/Verse:)diagnosable"                         ]}
 assert{TestTypeDiagnosticString[e                                  , "(/Verse.org/VerseTests:)e"                         , "None"                                                                        , "(/Verse.org/VerseTests:)e"                              ]}
-assert{TestTypeDiagnosticString[s                                  , "(/Verse.org/VerseTests:)s"                         , "VerseStruct /SolIdeDataSources/_Verse.s"                                                                        , "(/Verse.org/VerseTests:)s"                              ]}
+assert{TestTypeDiagnosticString[to_diagnostic_test_struct          , "(/Verse.org/VerseTests:)to_diagnostic_test_struct" , "VerseStruct /SolIdeDataSources/_Verse.to_diagnostic_test_struct"              , "(/Verse.org/VerseTests:)to_diagnostic_test_struct"      ]}
 
 # ToDiagnostic on a diagnostic should just yield the diagnostic again.
 assert{TestDiagnosticString[ToDiagnostic("test"), "\"test\""]}

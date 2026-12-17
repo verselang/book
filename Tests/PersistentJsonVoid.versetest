@@ -1,0 +1,208 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Persisted `void` containers and `logic` maps (FORT-1179140).
+# `void` is only persistable as a container element (`[k]void`, `[]void`, `?void`). VerseVM writes
+# such an element as whatever value was converted to `void` (live saves of a cosmetic styles map
+# `[int][int]void` hold `false`), BPVM writes `"EVerseTrue::Value"`. VerseVM could read none of
+# these and BPVM only its own, so TryAddPlayerOnJoin discarded the player's whole weak_map entry
+# on join. A `void` value carries no data, so any stored value must load.
+
+void_map_ref := class<persistable><final>:
+    Contents:[int]void = map{}
+
+nested_void_map_ref := class<persistable><final>:
+    Contents:[int][int]void = map{}
+
+void_array_ref := class<persistable><final>:
+    Contents:[]void = array{}
+
+void_option_ref := class<persistable><final>:
+    Contents:?void = false
+
+logic_map_ref := class<persistable><final>:
+    Contents:[int]logic = map{}
+
+nested_logic_map_ref := class<persistable><final>:
+    Contents:[int][int]logic = map{}
+
+tuple_map_ref := class<persistable><final>:
+    Contents:[int]tuple() = map{}
+
+int_array_map_ref := class<persistable><final>:
+    Contents:[int][]int = map{}
+
+# Void map: whatever ToJson writes, FromJson must read back.
+assert:
+    X := void_map_ref{Contents := map{1 => 0, 2 => 0}}
+    Y := Persistence.FromJson[Persistence.ToJson[X], void_map_ref]
+    Y.Contents.Length = 2
+    Y.Contents[1]
+    Y.Contents[2]
+
+assert:
+    X := nested_void_map_ref{Contents := map{10 => map{1 => 0, 2 => 0}, 20 => map{3 => 0}}}
+    Y := Persistence.FromJson[Persistence.ToJson[X], nested_void_map_ref]
+    Y.Contents.Length = 2
+    Y.Contents[10].Length = 2
+    Y.Contents[10][1]
+    Y.Contents[10][2]
+    Y.Contents[20].Length = 1
+    Y.Contents[20][3]
+
+# Void map: serialization is stable once loaded. The first load may normalize the stored value.
+assert:
+    X := nested_void_map_ref{Contents := map{10 => map{1 => 0}}}
+    Json := Persistence.ToJson[Persistence.FromJson[Persistence.ToJson[X], nested_void_map_ref]]
+    Json = Persistence.ToJson[Persistence.FromJson[Json, nested_void_map_ref]]
+
+# Void map: empty maps.
+assert:
+    Expected := "\{\"$class_name\":\"/Verse.org/VerseTests/void_map_ref\",\"x_Contents\":[]\}"
+    X := Persistence.FromJson[Expected, void_map_ref]
+    X.Contents.Length = 0
+    Expected = Persistence.ToJson[X]
+
+assert:
+    Expected := "\{\"$class_name\":\"/Verse.org/VerseTests/nested_void_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":10\},\"v\":\{\"\":[]\}\}]\}"
+    X := Persistence.FromJson[Expected, nested_void_map_ref]
+    X.Contents[10].Length = 0
+    Expected = Persistence.ToJson[X]
+
+# Void map: the shape already stored in live saves, with `false` values, must load.
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":false\}\},\{\"k\":\{\"\":2\},\"v\":\{\"\":false\}\}]\}"
+    X := Persistence.FromJson[Saved, void_map_ref]
+    X.Contents.Length = 2
+    X.Contents[1]
+    X.Contents[2]
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"nested_void_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":10\},\"v\":\{\"\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":false\}\},\{\"k\":\{\"\":2\},\"v\":\{\"\":false\}\}]\}\}]\}"
+    X := Persistence.FromJson[Saved, nested_void_map_ref]
+    X.Contents[10].Length = 2
+    X.Contents[10][1]
+    X.Contents[10][2]
+
+# Void map: the BPVM encoding (enum name of `EVerseTrue`) must load on either VM.
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":\"EVerseTrue::Value\"\}\}]\}"
+    X := Persistence.FromJson[Saved, void_map_ref]
+    X.Contents.Length = 1
+    X.Contents[1]
+
+# Void map: any other stored value must load too.
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":7\}\},\{\"k\":\{\"\":2\},\"v\":\{\"\":\"a\"\}\},\{\"k\":\{\"\":3\},\"v\":\{\"\":true\}\}]\}"
+    X := Persistence.FromJson[Saved, void_map_ref]
+    X.Contents.Length = 3
+
+# Void array.
+assert:
+    X := void_array_ref{Contents := array{0, 0}}
+    Y := Persistence.FromJson[Persistence.ToJson[X], void_array_ref]
+    Y.Contents.Length = 2
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_array_ref\",\"x_Contents\":[false]\}"
+    X := Persistence.FromJson[Saved, void_array_ref]
+    X.Contents.Length = 1
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_array_ref\",\"x_Contents\":[\"EVerseTrue::Value\",\"EVerseTrue::Value\"]\}"
+    X := Persistence.FromJson[Saved, void_array_ref]
+    X.Contents.Length = 2
+
+# Void option: a set option must stay set. An unset option is stored as `false` without a wrapper.
+assert:
+    X := void_option_ref{Contents := option{0}}
+    Y := Persistence.FromJson[Persistence.ToJson[X], void_option_ref]
+    Y.Contents?
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_option_ref\",\"x_Contents\":\{\"\":false\}\}"
+    X := Persistence.FromJson[Saved, void_option_ref]
+    X.Contents?
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_option_ref\",\"x_Contents\":\{\"\":\"EVerseTrue::Value\"\}\}"
+    X := Persistence.FromJson[Saved, void_option_ref]
+    X.Contents?
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"void_option_ref\",\"x_Contents\":false\}"
+    X := Persistence.FromJson[Saved, void_option_ref]
+    not X.Contents?
+
+# Reading `void` data as another type. The compiler rejects changing a persistable field between
+# these types (see CompatibilityConstraints.versetest), so these only pin down what the readers do.
+
+# As `logic`: `false` loads as `false`. Any string reads as a boolean, so the BPVM encoding loads as `false` too.
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"logic_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":false\}\}]\}"
+    X := Persistence.FromJson[Saved, logic_map_ref]
+    X.Contents[1] = false
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"logic_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":\"EVerseTrue::Value\"\}\}]\}"
+    X := Persistence.FromJson[Saved, logic_map_ref]
+    X.Contents[1] = false
+
+# As `tuple()`: both encodings load.
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"tuple_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":false\}\}]\}"
+    X := Persistence.FromJson[Saved, tuple_map_ref]
+    X.Contents.Length = 1
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"tuple_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":\"EVerseTrue::Value\"\}\}]\}"
+    X := Persistence.FromJson[Saved, tuple_map_ref]
+    X.Contents.Length = 1
+
+# As an array: BPVM rejects both encodings. VerseVM decodes a string as an array of its characters,
+# so it is not checked there.
+bp_vm_only {
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_array_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":false\}\}]\}"
+    not Persistence.FromJson[Saved, int_array_map_ref]
+
+assert:
+    Saved := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_array_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":\"EVerseTrue::Value\"\}\}]\}"
+    not Persistence.FromJson[Saved, int_array_map_ref]
+}
+
+# Reading `logic`, `tuple()` and empty array data as `void` loads.
+assert:
+    Json := Persistence.ToJson[logic_map_ref{Contents := map{1 => true, 2 => false}}]
+    Persistence.FromJson[Json, void_map_ref].Contents.Length = 2
+
+assert:
+    Json := Persistence.ToJson[tuple_map_ref{Contents := map{1 => ()}}]
+    Persistence.FromJson[Json, void_map_ref].Contents.Length = 1
+
+assert:
+    Json := Persistence.ToJson[int_array_map_ref{Contents := map{1 => array{}}}]
+    Persistence.FromJson[Json, void_map_ref].Contents.Length = 1
+
+# Logic: exact round trip of both values.
+assert:
+    Expected := "\{\"$class_name\":\"/Verse.org/VerseTests/logic_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":true\}\},\{\"k\":\{\"\":2\},\"v\":\{\"\":false\}\}]\}"
+    X := Persistence.FromJson[Expected, logic_map_ref]
+    X.Contents.Length = 2
+    X.Contents[1] = true
+    X.Contents[2] = false
+    Expected = Persistence.ToJson[X]
+
+assert:
+    X := logic_map_ref{Contents := map{1 => true, 2 => false}}
+    Y := Persistence.FromJson[Persistence.ToJson[X], logic_map_ref]
+    Y.Contents[1] = true
+    Y.Contents[2] = false
+
+assert:
+    Expected := "\{\"$class_name\":\"/Verse.org/VerseTests/nested_logic_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":10\},\"v\":\{\"\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":false\}\},\{\"k\":\{\"\":2\},\"v\":\{\"\":true\}\}]\}\}]\}"
+    X := Persistence.FromJson[Expected, nested_logic_map_ref]
+    X.Contents[10][1] = false
+    X.Contents[10][2] = true
+    Expected = Persistence.ToJson[X]

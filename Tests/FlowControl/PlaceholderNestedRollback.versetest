@@ -1,0 +1,479 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Failure contexts inside failure contexts, each waiting on a placeholder with writes already made. When a context
+# fails late, exactly its own writes and those of the contexts inside it are rolled back, whichever of them is decided
+# first. Every expected value is what the same code gives when each binding directly follows its MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderNestedWrites(X:int, Y:int)<transacts>:int =
+    var V:int = 1
+    if:
+        set V += 10
+        if:
+            set V += 100
+            X > 0
+        Y > 0
+    V
+
+# Both conditions succeed.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    X = 1
+    Y = 1
+    R = 111
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    Y = 1
+    X = 1
+    R = 111
+
+# The inner condition fails: only its write is rolled back.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    X = 0
+    Y = 1
+    R = 11
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    Y = 1
+    X = 0
+    R = 11
+
+# The outer condition fails: the inner condition's write is rolled back with it, whether the inner one was decided
+# before or after.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    X = 1
+    Y = 0
+    R = 1
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    Y = 0
+    X = 1
+    R = 1
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, Y)
+    Y = 0
+    X = 0
+    R = 1
+
+# One binding decides both conditions.
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, X)
+    X = 0
+    R = 1
+
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, X)
+    X = 1
+    R = 111
+
+# Only one of the two conditions waits.
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(X, 1)
+    X = 0
+    R = 11
+
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderNestedWrites(1, X)
+    X = 0
+    R = 1
+
+PlaceholderWriteInLateBranch(X:int, Y:int)<transacts>:int =
+    var V:int = 0
+    if (X > 0):
+        if:
+            set V += 100
+            Y > 0
+    V
+
+# A condition that writes, in a branch that itself runs late. The condition succeeds late, is already decided when
+# the branch runs, or is never reached. The case where it fails late is in
+# Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteInLateBranch(X, Y)
+    X = 1
+    Y = 1
+    R = 100
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteInLateBranch(X, Y)
+    Y = 0
+    X = 1
+    R = 0
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteInLateBranch(X, Y)
+    Y = 1
+    X = 0
+    R = 0
+
+PlaceholderWriteInLoop(Elements:[]int, Y:int)<transacts>:int =
+    var V:int = 0
+    for (Element : Elements):
+        if:
+            set V += Element
+            Y > 0
+    V
+
+# One such condition for each iteration, each started while the one before it still waits, and all decided by one
+# binding: every write is kept or every write is rolled back.
+assert:
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteInLoop(array{1, 2}, Y)
+    Y = 1
+    R = 3
+
+assert:
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteInLoop(array{1, 2}, Y)
+    Y = 0
+    R = 0
+
+# The same where the loop itself starts late.
+assert:
+    A := MakePlaceholder([]int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderWriteInLoop(A, Y)
+    A = array{1, 2}
+    Y = 1
+    R = 3
+
+placeholder_rollback_cell := class:
+    var Contents:int = 0
+
+PlaceholderAddIfPositive(Cell:placeholder_rollback_cell, Amount:int, X:int)<transacts><decides>:void =
+    set Cell.Contents += Amount
+    X > 0
+
+PlaceholderTryAdd(Cell:placeholder_rollback_cell, X:int)<transacts>:int =
+    if (PlaceholderAddIfPositive[Cell, 5, X]) then 1 else 0
+
+# A callee's write to an object the caller still holds, kept or rolled back by the caller's condition.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderTryAdd(Cell, X)
+    X = 1
+    R = 1
+    Cell.Contents = 5
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderTryAdd(Cell, X)
+    X = 0
+    R = 0
+    Cell.Contents = 0
+
+PlaceholderAddAround(Cell:placeholder_rollback_cell, X:int)<transacts><decides>:void =
+    set Cell.Contents += 10
+    PlaceholderAddIfPositive[Cell, 1, X]
+    set Cell.Contents += 100
+
+PlaceholderTryAddAround(Cell:placeholder_rollback_cell, X:int)<transacts>:int =
+    if (PlaceholderAddAround[Cell, X]) then 1 else 0
+
+# The test that waits is in a callee of the callee, which writes before and after that call: the three writes are
+# kept or rolled back together.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderTryAddAround(Cell, X)
+    X = 1
+    R = 1
+    Cell.Contents = 111
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderTryAddAround(Cell, X)
+    X = 0
+    R = 0
+    Cell.Contents = 0
+
+PlaceholderDeferredAdd(Cell:placeholder_rollback_cell, X:int)<transacts><decides>:void =
+    defer:
+        set Cell.Contents += 1
+    X > 0
+
+PlaceholderTryDeferredAdd(Cell:placeholder_rollback_cell, X:int)<transacts>:int =
+    if (PlaceholderDeferredAdd[Cell, X]) then 1 else 0
+
+# A deferred block that writes, in a callee whose test waits. The write is kept when the callee succeeds. When the
+# callee fails, a deferred block does not run, so no write is left.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderTryDeferredAdd(Cell, X)
+    X = 1
+    R = 1
+    Cell.Contents = 1
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderTryDeferredAdd(Cell, X)
+    X = 0
+    R = 0
+    Cell.Contents = 0
+
+PlaceholderNotAdded(Cell:placeholder_rollback_cell, X:int)<transacts>:int =
+    if (not PlaceholderAddIfPositive[Cell, 1, X]) then 1 else 0
+
+# `not` rolls back its operand's writes whether the operand succeeds or fails.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderNotAdded(Cell, X)
+    X = 1
+    R = 0
+    Cell.Contents = 0
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderNotAdded(Cell, X)
+    X = 0
+    R = 1
+    Cell.Contents = 0
+
+PlaceholderEitherAdded(Cell:placeholder_rollback_cell, X:int, Y:int)<transacts>:int =
+    if (PlaceholderAddIfPositive[Cell, 1, X] or PlaceholderAddIfPositive[Cell, 10, Y]) then 1 else 0
+
+# `or` runs its right operand only after its left operand has failed and been rolled back, so a right operand whose
+# placeholder arrives first still waits.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderEitherAdded(Cell, X, Y)
+    Y = 1
+    X = 1
+    R = 1
+    Cell.Contents = 1
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderEitherAdded(Cell, X, Y)
+    Y = 1
+    X = 0
+    R = 1
+    Cell.Contents = 10
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderEitherAdded(Cell, X, Y)
+    X = 0
+    Y = 1
+    R = 1
+    Cell.Contents = 10
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderEitherAdded(Cell, X, Y)
+    X = 0
+    Y = 0
+    R = 0
+    Cell.Contents = 0
+
+PlaceholderBothAdded(Cell:placeholder_rollback_cell, X:int, Y:int)<transacts>:int =
+    if (PlaceholderAddIfPositive[Cell, 1, X] and PlaceholderAddIfPositive[Cell, 10, Y]) then 1 else 0
+
+# `and` keeps both operands' writes or neither's.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderBothAdded(Cell, X, Y)
+    Y = 1
+    X = 1
+    R = 1
+    Cell.Contents = 11
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderBothAdded(Cell, X, Y)
+    X = 1
+    Y = 0
+    R = 0
+    Cell.Contents = 0
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderBothAdded(Cell, X, Y)
+    Y = 1
+    X = 0
+    R = 0
+    Cell.Contents = 0
+
+PlaceholderOptionAdded(Cell:placeholder_rollback_cell, X:int)<transacts>:?int =
+    option:
+        PlaceholderAddIfPositive[Cell, 1, X]
+        Cell.Contents
+
+# `option{}` keeps the writes made inside it only when it produces a value.
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderOptionAdded(Cell, X)
+    X = 1
+    R? = 1
+    Cell.Contents = 1
+
+assert:
+    Cell := placeholder_rollback_cell{}
+    X := MakePlaceholder(int)
+    R := PlaceholderOptionAdded(Cell, X)
+    X = 0
+    not R?
+    Cell.Contents = 0
+
+PlaceholderSetAt(Index:int)<transacts>:[]int =
+    var Elements:[]int = array{1, 2, 3}
+    if (set Elements[Index] = 9) {}
+    Elements
+
+PlaceholderSetKey(Key:int)<transacts>:[int]int =
+    var Values:[int]int = map{1 => 10}
+    if (set Values[Key] = 20) {}
+    Values
+
+# An indexed write whose index is a placeholder is itself the operation that may fail late. Each runs in its own
+# assert: a condition that has to wait for the effects before it, and then fails late, is the verse_vm_todo case in
+# PlaceholderVarRollback.versetest.
+assert:
+    I := MakePlaceholder(int)
+    R := PlaceholderSetAt(I)
+    I = 0
+    R = array{9, 2, 3}
+
+assert:
+    I := MakePlaceholder(int)
+    R := PlaceholderSetAt(I)
+    I = 3
+    R = array{1, 2, 3}
+
+assert:
+    K := MakePlaceholder(int)
+    R := PlaceholderSetKey(K)
+    K = 1
+    R = map{1 => 20}
+
+assert:
+    K := MakePlaceholder(int)
+    R := PlaceholderSetKey(K)
+    K = 2
+    R = map{1 => 10, 2 => 20}
+
+placeholder_rollback_table := class:
+    var Rows:[][]int = array{array{1, 2}, array{3, 4}}
+    var Named:[string][]int = map{"a" => array{1}}
+
+PlaceholderSetCell(Table:placeholder_rollback_table, Row:int, Column:int)<transacts>:[][]int =
+    if (set Table.Rows[Row][Column] = 9) {}
+    Table.Rows
+
+# An indexed write two levels deep into a class field, with both indices placeholders bound in either order: in
+# range, and out of range at the inner and at the outer level.
+assert:
+    Table := placeholder_rollback_table{}
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    R := PlaceholderSetCell(Table, I, J)
+    J = 0
+    I = 1
+    R = array{array{1, 2}, array{9, 4}}
+    Table.Rows = array{array{1, 2}, array{9, 4}}
+
+assert:
+    Table := placeholder_rollback_table{}
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    R := PlaceholderSetCell(Table, I, J)
+    I = 1
+    J = 0
+    R = array{array{1, 2}, array{9, 4}}
+
+assert:
+    Table := placeholder_rollback_table{}
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    R := PlaceholderSetCell(Table, I, J)
+    J = 2
+    I = 1
+    R = array{array{1, 2}, array{3, 4}}
+
+assert:
+    Table := placeholder_rollback_table{}
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    R := PlaceholderSetCell(Table, I, J)
+    J = 0
+    I = 2
+    R = array{array{1, 2}, array{3, 4}}
+
+PlaceholderSetNamed(Table:placeholder_rollback_table, Name:string, Index:int)<transacts>:[string][]int =
+    if (set Table.Named[Name][Index] = 9) {}
+    Table.Named
+
+# The same into an array held by a map, where a key that is missing fails the write instead of adding an entry.
+assert:
+    Table := placeholder_rollback_table{}
+    Name := MakePlaceholder(string)
+    I := MakePlaceholder(int)
+    R := PlaceholderSetNamed(Table, Name, I)
+    I = 0
+    Name = "a"
+    R = map{"a" => array{9}}
+
+assert:
+    Table := placeholder_rollback_table{}
+    Name := MakePlaceholder(string)
+    I := MakePlaceholder(int)
+    R := PlaceholderSetNamed(Table, Name, I)
+    I = 0
+    Name = "b"
+    R = map{"a" => array{1}}
+}

@@ -1,0 +1,71 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Writes to `var` locals made inside a condition that is still waiting on a placeholder when the code after it runs.
+# The writes are kept when the condition then succeeds and rolled back when it fails. Every expected value is what the
+# same code gives when each binding directly follows its MakePlaceholder call.
+#
+# Each call runs in its own assert: a condition that has to wait for the effects before it, and then fails late, is
+# the verse_vm_todo case below.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderTestThenWrite(X:int)<transacts>:int =
+    var V:int = 1
+    if:
+        X > 0
+        set V += 10
+    V
+
+# A write that follows the waiting test in the same condition.
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderTestThenWrite(X)
+    X = 1
+    R = 11
+
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderTestThenWrite(X)
+    X = 0
+    R = 1
+
+PlaceholderLateWrites(X:int)<transacts>:int =
+    var V:int = 1
+    var W:int = 1
+    if:
+        set V = X + 1
+        set W = V * 2
+        X < 100
+    V * 10 + W
+
+# Writes that come before the waiting test: the first stores a value computed from the placeholder, and the second a
+# value computed from a read of the first. Whether a write waits for its value or stores it unbound is not settled for
+# the language, so these expectations rest only on agreeing with the same code run with the value known up front.
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderLateWrites(X)
+    X = 5
+    R = 72
+
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderLateWrites(X)
+    X = 200
+    R = 11
+
+verse_vm_todo {
+# A condition that has to wait for the effects of an earlier call before it starts, and that then fails late, rolls
+# back its own writes and no others. This currently crashes the VM.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderLateWrites(X)
+    S := PlaceholderLateWrites(Y)
+    X = 5
+    Y = 200
+    R = 72
+    S = 11
+} # verse_vm_todo
+}

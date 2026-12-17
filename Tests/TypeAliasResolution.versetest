@@ -1,0 +1,289 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A type alias and its target resolve as one type when a file imports both.
+
+# Bare use in a type position.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            F(V:t):float = V.X
+
+# Struct literal through the bare name.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            G():t = t{X := 1.0}
+
+# The alias is dropped in favour of its target, so a deprecated alias does not warn when both are imported.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated{Message := "Use `t` from /Verse.org/A instead."}
+            t<public> := A.t
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            G():t = t{X := 1.0}
+
+# Importing only the alias still resolves to the alias and warns.
+assert_semantic_error(2009):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated{Message := "Use `t` from /Verse.org/A instead."}
+            t<public> := A.t
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/B}
+            F(V:t):float = V.X
+
+# A qualified use of a deprecated alias warns.
+assert_semantic_error(2009):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated{Message := "Use `t` from /Verse.org/A instead."}
+            t<public> := A.t
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            G():(/Verse.org/B:)t = (/Verse.org/A:)t{X := 1.0}
+
+# An alias of an alias collapses to the same type.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+    vpackage(P2, /Verse.org/C, ?Scope:=PublicAPI, ?Dependencies:=(P1)):
+        snippet:
+            t<public> := B.t
+    vpackage(P3, /D, ?Scope:=PublicUser, ?Dependencies:=(P0, P1, P2)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            using {/Verse.org/C}
+            G():t = t{X := 1.0}
+
+# Two aliases of the same type, without the target, collapse as well.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+    vpackage(P2, /Verse.org/C, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+    vpackage(P3, /D, ?Scope:=PublicUser, ?Dependencies:=(P0, P1, P2)):
+        snippet:
+            using {/Verse.org/B}
+            using {/Verse.org/C}
+            G():t = t{X := 1.0}
+
+# Two distinct types with the same name stay ambiguous.
+assert_semantic_error(3588):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            F(V:t):float = V.X
+
+# An alias of a different type with the same name stays ambiguous.
+assert_semantic_error(3588):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI):
+        snippet:
+            u<public> := struct<concrete>:
+                X<public>:float = 0.0
+            t<public> := u
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            F(V:t):float = V.X
+
+# Accessibility takes no part in the choice between an alias and its type, because an alias can never be more
+# accessible than the type it names.
+assert_semantic_error(3593):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<epic_internal> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+
+# Merging an alias with its type does not hide inaccessibility: when every candidate is inaccessible the use is
+# still an error.
+assert_semantic_error(3593):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<epic_internal> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<epic_internal> := A.t
+    vpackage(P2, /C, ?Scope:=PublicUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            F(V:t):void = {}
+
+# Inaccessible candidates are filtered out before an alias is merged with its type, so an inaccessible type with
+# the same name does not take part, and the accessible alias and its type resolve as one.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<epic_internal> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P2, /Verse.org/C, ?Scope:=PublicAPI, ?Dependencies:=(P1)):
+        snippet:
+            t<public> := B.t
+    vpackage(P3, /D, ?Scope:=PublicUser, ?Dependencies:=(P0, P1, P2)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            using {/Verse.org/C}
+            F(V:t):void = {}
+
+# A qualified name is a single-candidate lookup, so the accessible alias and its type can each be named directly.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<epic_internal> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P2, /Verse.org/C, ?Scope:=PublicAPI, ?Dependencies:=(P1)):
+        snippet:
+            t<public> := B.t
+    vpackage(P3, /D, ?Scope:=PublicUser, ?Dependencies:=(P0, P1, P2)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            using {/Verse.org/C}
+            F(V:(/Verse.org/C:)t):(/Verse.org/B:)t = V
+
+# The same three properties with module-scoped access.
+
+# A public alias of an internal type is rejected. An internal type can only be aliased from a subpath, where a
+# same-named alias is also flagged as shadowing the enclosing definition.
+assert_semantic_error(3593, 3532):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<internal> := struct<concrete>:
+                X<public>:float = 0.0
+            Sub<public> := module:
+                t<public> := (/Verse.org/A:)t
+
+# An internal same-named type is filtered out, so the accessible alias and its type resolve as one.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<internal> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete>:
+                X<public>:float = 0.0
+    vpackage(P2, /Verse.org/C, ?Scope:=PublicAPI, ?Dependencies:=(P1)):
+        snippet:
+            t<public> := B.t
+    vpackage(P3, /D, ?Scope:=PublicUser, ?Dependencies:=(P0, P1, P2)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/B}
+            using {/Verse.org/C}
+            F(V:t):void = {}
+
+# When the internal type and its equally internal alias are the only candidates, the use is still an error.
+assert_semantic_error(3593, 3532):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<internal> := struct<concrete>:
+                X<public>:float = 0.0
+            Sub<public> := module:
+                t<internal> := (/Verse.org/A:)t
+    vpackage(P1, /D, ?Scope:=PublicUser, ?Dependencies:=(P0)):
+        snippet:
+            using {/Verse.org/A}
+            using {/Verse.org/A/Sub}
+            F(V:t):void = {}
+
+# A persistable field published through the alias is compatible with the same field through the target.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            t<public> := struct<concrete><persistable>:
+                X<public>:float = 0.0
+    vpackage(P1, /Verse.org/B, ?Scope:=PublicAPI, ?Dependencies:=(P0)):
+        snippet:
+            t<public> := A.t
+    vpackage(P2, /C, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/B}
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+            data<public> := class<final><persistable>:
+                Value<public>:t = t{}
+            var Saved<public>:weak_map(player, data) = map{}
+    vpackage(P3, /C, ?Role:=Source, ?Scope:=InternalUser, ?Dependencies:=(P0, P1)):
+        snippet:
+            using {/Verse.org/A}
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+            data<public> := class<final><persistable>:
+                Value<public>:t = t{}
+            var Saved<public>:weak_map(player, data) = map{}

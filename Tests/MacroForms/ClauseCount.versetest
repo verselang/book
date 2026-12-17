@@ -1,0 +1,58 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Each built-in macro accepts a fixed set of clause forms. MacroForms.versetest establishes that a
+# macro taking a single brace clause rejects an extra clause with 3559
+# (ErrSemantic_TooManyMacroClauses, "Too many clauses following macro identifier."), using
+# `logic{1<2}do{q:=1}`, and Option.versetest does the same for `option{}do{}`. These asserts apply
+# that rule to every other single-clause macro: the forms are `array{...}`, `map{...}`,
+# `loop:`, `block:`, `defer:`, `module:`,
+# `enum{...}`, `using{...}`, `type{...}`, `spawn{...}`, `branch{...}`,
+# `scoped{...}`, `external{}`, `let{...}` (Constructor.versetest)
+# and the archetype `c{...}`.
+
+assert_semantic_error(3559){ F():void = { X := array{1}do{2} } }
+assert_semantic_error(3559){ F():void = { X := array(1){2} } }
+assert_semantic_error(3559){ F():void = { X := map{1=>2}do{3} } }
+assert_semantic_error(3559){ F():void = { loop{break}do{1} } }
+assert_semantic_error(3559){ F():void = { block{1}do{2} } }
+assert_semantic_error(3559){ F():void = { defer{1}do{2} } }
+assert_semantic_error(3559){ F():void = { X := external{}do{} } }
+assert_semantic_error(3559){ m := module{}do{} }
+assert_semantic_error(3559){ e := enum{a}do{b} }
+assert_semantic_error(3559){ F():void = { let{X:=1}do{X} } }
+assert_semantic_error(3559){ T := type{1}do{2} }
+assert_semantic_error(3559){ G()<suspends>:void = {}; F()<suspends>:void = { spawn{G()}do{G()} } }
+assert_semantic_error(3559){ G()<suspends>:void = {}; F()<suspends>:void = { branch{G()}do{G()} } }
+assert_semantic_error(3559){ c := class{}; F():void = { X := c{}do{} } }
+assert_semantic_error(3559){ using{M}do{} }
+assert_semantic_error(3559){ S := scoped{}do{} }
+
+# Macros that also take a parenthesized clause (`class(Base){...}`, `profile("Label"){...}`,
+# `sync{...}`, `race{...}`, `rush{...}`) accept a second clause only without a tag. A `do` tag on
+# the second clause is 3102 (ErrSyntax_UnexpectedClauseTag, "Clause tag `[X]` is unexpected in this
+# context.").
+assert_semantic_error(3102){ c := class{}do{} }
+assert_semantic_error(3102){ F():void = { profile{}do{} } }
+assert_semantic_error(3102){ G()<suspends>:void = {}; F()<suspends>:void = { sync{G()}do{G()} } }
+assert_semantic_error(3102){ G()<suspends>:void = {}; F()<suspends>:void = { race{G()}do{G()} } }
+assert_semantic_error(3102){ G()<suspends>:void = {}; F()<suspends>:void = { rush{G()}do{G()} } }
+
+# first.versetest: the brace-only form `first{A; B}` desugars to `first(A){B}`, and `for{...}` does the
+# same, so the brace clause needs at least one expression. An empty one is reported with the
+# clause-tag code 3102.
+assert_semantic_error(3102){ F():void = { for{} } }
+assert_semantic_error(3102){ F():void = { first{} } }
+
+# `union`, `await` and `batch` take one brace clause and `upon` takes a parenthesized condition and a
+# body. They exist only on the VVM;
+# LiveVariables/Unavailable.versetest and Union.versetest cover the BPVM. A missing clause is 3605
+# (ErrSemantic_NotEnoughMacroClauses), as ParametricTypes.versetest establishes for `t{}`.
+verse_vm_only
+{
+assert_semantic_error(3559){ u := union{a}do{b} }
+assert_semantic_error(3559){ F()<suspends>:void = { var X:int = 0; await{X > 1}do{X > 2} } }
+assert_semantic_error(3559){ F():void = { var X:int = 0; batch{set X = 1}do{set X = 2} } }
+assert_semantic_error(3605){ F():void = { var X:int = 0; upon{X > 1} } }
+assert_semantic_error(3605){ F():void = { var X:int = 0; when{X > 1} } }
+}

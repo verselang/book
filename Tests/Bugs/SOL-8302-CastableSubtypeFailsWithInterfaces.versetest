@@ -1,10 +1,11 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Property generator fails to create the castable_subtype(root) property type due to it assuming class
 root := interface {}
 
 wrapper(t:castable_subtype(root)) := class:
-    Type:subtype(t)
+    Type:castable_subtype(t)
     Wrapped:type{_(:t):void}
     Wrapper(Arg:root):void =
         if (X := Type[Arg]):

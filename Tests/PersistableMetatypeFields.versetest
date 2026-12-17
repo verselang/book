@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `persistable` includes int, float, logic, char, char32, string,
+# arrays, maps, tuples and options of persistable types, `<final><persistable>` classes and `<persistable>`
+# structs and enums; `type` is NOT persistable. persistable.versetest establishes 3662 for a field of a
+# `<persistable>` struct whose type is not persistable (`X:type` among others).
+# `castable_subtype(c)` and `concrete_subtype(c)` are metatypes, types whose values are types,
+# so they are not persistable either. A generator is not in the
+# persistable list. The valid control is the same struct with an int field.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+assert_valid:
+    c := class<castable><concrete>{}
+    struct1 := struct<persistable>:
+        X:int
+
+assert_semantic_error(3662):
+    c := class<castable>{}
+    struct1 := struct<persistable>:
+        X:castable_subtype(c)
+
+assert_semantic_error(3662):
+    c := class<concrete>{}
+    struct1 := struct<persistable>:
+        X:concrete_subtype(c)
+
+assert_semantic_error(3662):
+    struct1 := struct<persistable>:
+        X:generator(int)

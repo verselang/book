@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Verse }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -380,3 +381,80 @@ assert:
     not FC.Contains[base_type]
     not FC.Contains[derived_type]
     not FC.Contains[derived_type2]
+
+# Erased parametric classes passed as castable_subtype are rejected at the native boundary.
+param_box(t:type) := class:
+    Value:t
+
+assert_runtime_error("GeneratedNativeInternal"):
+    IntBoxAsBase := UnsafeCast(param_box(int){Value := 42}, base_type)
+    ParamFloatType := UnsafeCast(param_box(float), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{IntBoxAsBase, base_type{}})
+    Subset.Contains[ParamFloatType]
+
+assert_runtime_error("GeneratedNativeInternal"):
+    IntBoxAsBase := UnsafeCast(param_box(int){Value := 42}, base_type)
+    ParamIntType := UnsafeCast(param_box(int), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{IntBoxAsBase, base_type{}})
+    Subset.Contains[ParamIntType]
+
+assert_runtime_error("GeneratedNativeInternal"):
+    IntBoxAsBase := UnsafeCast(param_box(int){Value := 42}, base_type)
+    ParamFloatType := UnsafeCast(param_box(float), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{IntBoxAsBase, base_type{}})
+    Subset.FilterByType(ParamFloatType)
+
+assert_runtime_error("GeneratedNativeInternal"):
+    IntBoxAsBase := UnsafeCast(param_box(int){Value := 42}, base_type)
+    ParamIntType := UnsafeCast(param_box(int), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{IntBoxAsBase, base_type{}})
+    Subset.FilterByType(ParamIntType)
+
+assert:
+    SubsetVar:classifiable_subset_var(base_type) := MakeClassifiableSubsetVar()
+    IntBoxAsBase := UnsafeCast(param_box(int){Value := 42}, base_type)
+    ParamKey := SubsetVar.Add(IntBoxAsBase)
+    BaseKey := SubsetVar.Add(base_type{})
+    Filtered:classifiable_subset_var(base_type) := MakeClassifiableSubsetVar()
+    Filtered.Write(SubsetVar.FilterByType(base_type))
+    not Filtered.Remove[ParamKey]
+    Filtered.Remove[BaseKey]
+
+# Parametric interfaces and mixed arrays containing parametric types are also rejected at the native boundary.
+param_iface(t:type) := interface:
+    Get():t
+
+assert_runtime_error("GeneratedNativeInternal"):
+    ParamIfaceType := UnsafeCast(param_iface(float), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{base_type{}})
+    Subset.Contains[ParamIfaceType]
+
+assert_runtime_error("GeneratedNativeInternal"):
+    ParamIfaceType := UnsafeCast(param_iface(float), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{base_type{}})
+    Subset.FilterByType(ParamIfaceType)
+
+assert_runtime_error("GeneratedNativeInternal"):
+    ParamFloatType := UnsafeCast(param_box(float), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{base_type{}})
+    Subset.ContainsAll[array{base_type, ParamFloatType}]
+
+assert_runtime_error("GeneratedNativeInternal"):
+    ParamFloatType := UnsafeCast(param_box(float), castable_subtype(base_type))
+    Subset:classifiable_subset(base_type) := MakeClassifiableSubset(array{base_type{}})
+    Subset.ContainsAny[array{derived_type, ParamFloatType}]
+
+# Non-parametric <castable> interfaces match implementing classes in classifiable_subset queries.
+castable_iface := interface<castable>{}
+iface_impl := class(base_type, castable_iface){}
+
+assert:
+    SubsetVar:classifiable_subset_var(base_type) := MakeClassifiableSubsetVar()
+    ImplKey := SubsetVar.Add(iface_impl{})
+    BaseKey := SubsetVar.Add(base_type{})
+    SubsetVar.Contains[castable_iface]
+    not MakeClassifiableSubset(array{base_type{}}).Contains[castable_iface]
+    Filtered:classifiable_subset_var(base_type) := MakeClassifiableSubsetVar()
+    Filtered.Write(SubsetVar.FilterByType(castable_iface))
+    Filtered.Remove[ImplKey]
+    not Filtered.Remove[BaseKey]

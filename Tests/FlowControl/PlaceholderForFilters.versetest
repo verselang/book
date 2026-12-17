@@ -1,0 +1,131 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `for` loops whose filter waits on a placeholder: an element of the array the loop iterates, or a value the filter
+# compares each element with. The loop ends before its filter is decided, and each iteration's body runs, or is
+# skipped, once the test binds the placeholder. Every expected value is what the same code gives when each binding
+# directly follows its MakePlaceholder call.
+#
+# Each loop runs in its own assert: a loop whose filter starts while effects before it still wait is the second
+# verse_vm_todo case below.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderIsEven(X:int)<transacts><decides>:void = Mod[X, 2] = 0
+
+PlaceholderCountEven(Elements:[]int)<transacts>:int =
+    var Count:int = 0
+    for (Element : Elements, PlaceholderIsEven[Element]):
+        set Count += 1
+    Count
+
+# The filter is a callee that waits on an element, and the body writes.
+assert:
+    B := MakePlaceholder(int)
+    Count := PlaceholderCountEven(array{B, 4})
+    B = 2
+    Count = 2
+
+PlaceholderSumEven(Elements:[]int)<transacts>:int =
+    var Sum:int = 0
+    for (Element : Elements, PlaceholderIsEven[Element]):
+        set Sum += Element
+    Sum
+
+# The body reads the element its filter waited for.
+assert:
+    B := MakePlaceholder(int)
+    Sum := PlaceholderSumEven(array{10, B, 100})
+    B = 2
+    Sum = 112
+
+PlaceholderEvenElements(Elements:[]int)<transacts>:[]int =
+    for (Element : Elements, PlaceholderIsEven[Element]) { Element }
+
+# The loop's value holds the element once its filter accepts it.
+assert:
+    B := MakePlaceholder(int)
+    Evens := PlaceholderEvenElements(array{1, B, 4})
+    B = 2
+    Evens = array{2, 4}
+
+PlaceholderCountBelow(Elements:[]int, Limit:int)<transacts>:int =
+    var Count:int = 0
+    for (Element : Elements, Element < Limit):
+        set Count += 1
+    Count
+
+# The filter is a comparison that waits on an element.
+assert:
+    B := MakePlaceholder(int)
+    Count := PlaceholderCountBelow(array{B, 2}, 4)
+    B = 3
+    Count = 2
+
+# The filter waits in every iteration, on the value it compares each element with, and rejects the last two.
+assert:
+    L := MakePlaceholder(int)
+    Count := PlaceholderCountBelow(array{1, 2, 3, 4}, L)
+    L = 3
+    Count = 2
+
+# A filter that rejects late skips the body: in the only iteration, in the last one, and in every one.
+assert:
+    B := MakePlaceholder(int)
+    Count := PlaceholderCountBelow(array{B}, 4)
+    B = 5
+    Count = 0
+
+assert:
+    B := MakePlaceholder(int)
+    Count := PlaceholderCountBelow(array{2, B}, 4)
+    B = 5
+    Count = 1
+
+assert:
+    L := MakePlaceholder(int)
+    Count := PlaceholderCountBelow(array{1, 2, 3, 4}, L)
+    L = 0
+    Count = 0
+
+PlaceholderElementsBelow(Elements:[]int, Limit:int)<transacts>:[]int =
+    for (Element : Elements, Element < Limit) { Element }
+
+# The loop's value leaves out the elements its filter rejects late.
+assert:
+    L := MakePlaceholder(int)
+    Below := PlaceholderElementsBelow(array{1, 2, 3, 4}, L)
+    L = 3
+    Below = array{1, 2}
+
+PlaceholderScaledAboveFour(Elements:[]int, Factor:int)<transacts>:[]int =
+    for (Element : Elements, Scaled := Element * Factor, Scaled > 4) { Scaled }
+
+# A definition in the loop's domain waits, and the filter waits on what it defines.
+assert:
+    F := MakePlaceholder(int)
+    Scaled := PlaceholderScaledAboveFour(array{1, 2, 3}, F)
+    F = 5
+    Scaled = array{5, 10, 15}
+
+verse_vm_todo {
+# An iteration whose filter fails late skips its body, as in a strict run. The first iteration to wait currently runs
+# its body anyway when a later iteration's filter succeeds, giving 2.
+assert:
+    B := MakePlaceholder(int)
+    Count := PlaceholderCountBelow(array{B, 2}, 4)
+    B = 5
+    Count = 1
+
+# A loop whose filter starts while effects before it still wait runs its body only for the elements the filter
+# accepts. The body currently runs for every element, giving array{1, 4}.
+assert:
+    B := MakePlaceholder(int)
+    Count := PlaceholderCountEven(array{B, 4})
+    Evens := PlaceholderEvenElements(array{1, 4})
+    B = 2
+    Count = 2
+    Evens = array{4}
+} # verse_vm_todo
+}

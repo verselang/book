@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -31,10 +32,31 @@ assert_semantic_error(3512):
     Main()<suspends>:void =
         await{F()}
 
+# `await` requires all of `<transacts>` of its context, not only the `<reads>`
+# its guard is held to.
 assert_semantic_error(3512):
-    F()<computes><reads>:void = {}
     Main()<computes><suspends>:void =
-        await{F()}
+        await{1}
+
+assert_valid:
+    Main()<transacts><suspends>:void =
+        await{1}
+
+assert_semantic_error(3512):
+    Main()<reads><suspends>:void =
+        await{1}
+
+assert_semantic_error(3512):
+    Main()<writes><allocates><suspends>:void =
+        await{1}
+
+assert_semantic_error(3512):
+    Main()<reads><allocates><suspends>:void =
+        await{1}
+
+assert_semantic_error(3512):
+    Main()<reads><writes><suspends>:void =
+        await{1}
 
 int_ref := class:
     var Contents:int = 0
@@ -42,11 +64,38 @@ int_ref := class:
 void_ref := class:
     var Contents:void = false
 
+# An `await` whose guard already succeeds completes immediately, running the
+# continuation synchronously within `spawn`.
+Immediate := module:
+    F<public>(Out:int_ref)<suspends>:void =
+        var X:int = 1
+        await{X > 0}
+        set Out.Contents = 1
+
+assert:
+    X := int_ref{}
+    spawn:
+        Immediate.F(X)
+    X.Contents = 1
+
+# `await` yields the guard's result: immediately when it already succeeds.
+ImmediateResult := module:
+    F<public>(Out:int_ref)<suspends>:void =
+        var X:int = 3
+        set Out.Contents = await{X + 1}
+
+assert:
+    X := int_ref{}
+    spawn:
+        ImmediateResult.F(X)
+    X.Contents = 4
+
+# A guard that never succeeds suspends forever.
 Stuck := module:
     F<public>(Out:int_ref)<suspends>:void =
         var X:int = 0
         branch:
-            await{X}
+            await{X > 0}
             set Out.Contents = 1
 
 assert:
@@ -59,7 +108,7 @@ HelloWorld := module:
     F<public>(Out:int_ref)<suspends>:void =
         var X:int = 0
         branch:
-            await{X}
+            await{X > 0}
             set Out.Contents = 1
         set X = 2
 
@@ -69,11 +118,13 @@ assert:
         HelloWorld.F(X)
     X.Contents = 1
 
+# `await` yields the guard's result: from the succeeding re-evaluation when it
+# initially fails.
 Result := module:
     F<public>(Y:int_ref)<suspends>:void =
         var X:int = 0
         branch:
-            set Y.Contents = await{X}
+            set Y.Contents = await{X > 0}
         set X = 1
 
 assert:
@@ -82,37 +133,39 @@ assert:
         Result.F(X)
     X.Contents = 1
 
-SatisfiedTest := module:
+# A write that leaves the guard failing is invisible: the task stays suspended.
+StillFailing := module:
     F<public>(Out:int_ref)<suspends>:void =
         var X:int = 0
         branch:
-            await{X = 0}
+            await{X > 0}
+            set Out.Contents = 1
+        set X = -1
+
+assert:
+    X := int_ref{}
+    spawn:
+        StillFailing.F(X)
+    X.Contents = 0
+
+# A value-preserving write does not complete a failing guard.
+SameValue := module:
+    F<public>(Out:int_ref)<suspends>:void =
+        var X:int = 0
+        branch:
+            await{X > 0}
             set Out.Contents = 1
         set X = 0
 
 assert:
     X := int_ref{}
     spawn:
-        SatisfiedTest.F(X)
-    X.Contents = 1
-
-UnsatisfiedTest := module:
-    F<public>(Out:int_ref)<suspends>:void =
-        var X:int = 0
-        branch:
-            await{X = 0}
-            set Out.Contents = 1
-        set X = 2
-
-assert:
-    X := int_ref{}
-    spawn:
-        UnsatisfiedTest.F(X)
+        SameValue.F(X)
     X.Contents = 0
 
 Cancel := module:
     F<public>(X:int_ref, Y:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 0}
         set Y.Contents = 2
 
 assert:
@@ -127,7 +180,7 @@ assert:
 
 Transaction := module:
     F<public>(X:int_ref, Y:int_ref)<suspends>:int =
-        await{X.Contents}
+        await{X.Contents > 0}
         set Y.Contents = 1
         X.Contents
 
@@ -163,9 +216,28 @@ assert:
     set X.Contents = 3
     Y.Contents = 1
 
+# Immediate completion participates in the arming transaction: rolling the
+# transaction back undoes the continuation.
+TransactionalImmediate := module:
+    F<public>(X:int_ref, Y:int_ref)<transacts><suspends>:void =
+        await{X.Contents = 0}
+        set Y.Contents = 1
+
+assert:
+    X := int_ref{}
+    Y:int_ref = int_ref{}
+    if:
+        spawn:
+            TransactionalImmediate.F(X, Y)
+        false?
+    Y.Contents = 0
+    spawn:
+        TransactionalImmediate.F(X, Y)
+    Y.Contents = 1
+
 SuspendInsideTransaction := module:
     F<public>(X:int_ref, Y:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 0}
         CoroUtils.WaitTicks(1)
         set Y.Contents = 1
 
@@ -189,7 +261,7 @@ IteratedSuspendInsideTransaction := module:
     F<public>(X:int_ref, Y:int_ref)<suspends>:void =
         for (I := 1..5):
             if (I = 1):
-                await{X.Contents}
+                await{X.Contents > 0}
             else if (I = 2):
                 CoroUtils.WaitTicks(1)
             set Y.Contents += I
@@ -224,7 +296,7 @@ LoopingSuspendInsideTransaction := module:
             set Y.Contents += K
             J := I
             if (J = 1):
-                await{X.Contents}
+                await{X.Contents > 0}
             else if (J = 2):
                 CoroUtils.WaitTicks(1)
             set Y.Contents += J
@@ -256,7 +328,7 @@ LoopingSuspendWithDeferInsideTransaction := module:
             defer:
                 set Y.Contents += J
             if (J = 1):
-                await{X.Contents}
+                await{X.Contents > 0}
             set I += 1
 
 assert:
@@ -274,7 +346,7 @@ assert:
 
 DeferInsideTransaction := module:
     F<public>(X:int_ref, Y:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 0}
         defer:
             set Y.Contents += 1
         CoroUtils.WaitTicks(1)
@@ -331,12 +403,12 @@ assert:
     Y.Contents = 2
 
 InterleavedNative := module:
-    F(X:int_ref)<computes><reads>:void =
+    F(X:int_ref)<computes><reads>:int =
         X.Contents
     G<public>(Y:int_ref)<suspends>:void =
         X := int_ref{}
         branch:
-            await{FunctionUtils.InvokeComputesReads(F, X)}
+            await{FunctionUtils.InvokeComputesReads(F, X) > 0}
             set Y.Contents = X.Contents
         set X.Contents = 1
 
@@ -348,7 +420,7 @@ assert:
 
 SetAfterAwait := module:
     F<public>(X:int_ref, Y:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 0}
         set X.Contents += 1
         set Y.Contents = X.Contents
 
@@ -362,9 +434,9 @@ assert:
 
 AddFirstAwaitInTransaction := module:
     F<public>(X:int_ref, Y:int_ref, Z:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 0}
         set Z.Contents = 1
-        await{Y.Contents}
+        await{Y.Contents > 0}
         set Z.Contents = 2
 
 assert:
@@ -381,11 +453,11 @@ assert:
 
 AddSecondAwaitInTransaction := module:
     F<public>(Y:int_ref)<suspends>:void =
-        await{Y.Contents}
+        await{Y.Contents > 0}
     G<public>(X:int_ref, Y:int_ref, Z:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 0}
         set Z.Contents = 1
-        await{Y.Contents}
+        await{Y.Contents > 0}
         set Z.Contents = 2
 
 assert:
@@ -410,6 +482,8 @@ NestedFailureContext := module:
             await:
                 if (X <> 0):
                     Y = 3
+                else:
+                    false?
             set Z.Contents = 1
         set X = 2
         set Y = 3
@@ -425,7 +499,8 @@ Array := module:
         var X:[]int = array{1}
         branch:
             await:
-                X
+                Q := X
+                Q[0] > 1
             set Y.Contents = 1
         if:
             set X[0] = 2
@@ -441,7 +516,7 @@ ArrayElement := module:
         var X:[]int = array{1}
         branch:
             await:
-                X[0]
+                X[0] > 1
             set Y.Contents = 1
         if:
             set X[0] = 2
@@ -457,7 +532,7 @@ OtherArrayElement := module:
         var X:[]int = array{1, 2}
         branch:
             await:
-                X[0]
+                X[0] > 1
             set Y.Contents = 1
         if:
             set X[1] = 2
@@ -473,7 +548,7 @@ ArrayFreezeElement := module:
         var Y:[]int = array{1, 2}
         branch:
             await:
-                Y[0]
+                Y[0] > 1
         Z := Y
         if:
             Contents := Z[0]
@@ -490,7 +565,8 @@ Map := module:
         var X:[int]int = map{0 => 1}
         branch:
             await:
-                X
+                Q := X
+                Q[0] > 1
             set Y.Contents = 1
         if:
             set X[0] = 2
@@ -499,14 +575,14 @@ assert:
     X := int_ref{}
     spawn:
         Map.F(X)
-    X.Contents = 1 
+    X.Contents = 1
 
 MapValue := module:
     F<public>(Y:int_ref)<suspends>:void =
         var X:[int]int = map{0 => 1}
         branch:
             await:
-                X[0]
+                X[0] > 1
             set Y.Contents = 1
         if:
             set X[0] = 2
@@ -522,7 +598,7 @@ OtherMapValue := module:
         var X:[int]int = map{0 => 1, 1 => 2}
         branch:
             await:
-                X[0]
+                X[0] > 1
             set Y.Contents = 1
         if:
             set X[1] = 2
@@ -538,7 +614,7 @@ MapFreezeValue := module:
         var Y:[int]int = map{0 => 1, 1 => 2}
         branch:
             await:
-                Y[0]
+                Y[0] > 1
         Z := Y
         if:
             Contents := Z[0]
@@ -550,6 +626,155 @@ assert:
         MapFreezeValue.F(X)
     X.Contents = 1
 
+MapAddKey := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int]int = map{0 => 1}
+        branch:
+            await:
+                Q := X
+                Q[1] > 1
+            set Y.Contents = 1
+        if:
+            set X[1] = 2
+
+assert:
+    X := int_ref{}
+    spawn:
+        MapAddKey.F(X)
+    X.Contents = 1
+
+MapAddKeyToEmpty := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int]int = map{}
+        branch:
+            await:
+                Q := X
+                Q[0] > 0
+            set Y.Contents = 1
+        if:
+            set X[0] = 1
+
+assert:
+    X := int_ref{}
+    spawn:
+        MapAddKeyToEmpty.F(X)
+    X.Contents = 1
+
+MapMissingValue := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int]int = map{0 => 1}
+        branch:
+            await:
+                X[1] > 1
+            set Y.Contents = 1
+        if:
+            set X[1] = 2
+
+assert:
+    X := int_ref{}
+    spawn:
+        MapMissingValue.F(X)
+    X.Contents = 1
+
+# Adding a key leaves a guard on another key's value failing: the task stays suspended.
+OtherMapValueAddKey := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int]int = map{0 => 1}
+        branch:
+            await:
+                X[0] > 1
+            set Y.Contents = 1
+        if:
+            set X[1] = 2
+
+assert:
+    X := int_ref{}
+    spawn:
+        OtherMapValueAddKey.F(X)
+    X.Contents = 0
+
+MapAddKeyThenFail := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int]int = map{0 => 1}
+        branch:
+            await:
+                Q := X
+                Q[1] > 1
+            set Y.Contents = 1
+        if:
+            set X[1] = 2
+            false?
+
+assert:
+    X := int_ref{}
+    spawn:
+        MapAddKeyThenFail.F(X)
+    X.Contents = 0
+
+NestedMapAddKey := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int][int]int = map{0 => map{0 => 1}}
+        branch:
+            await:
+                Q := X
+                Q[0][1] > 1
+            set Y.Contents = 1
+        if:
+            set X[0][1] = 2
+
+assert:
+    X := int_ref{}
+    spawn:
+        NestedMapAddKey.F(X)
+    X.Contents = 1
+
+ArrayAppend := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[]int = array{1}
+        branch:
+            await:
+                Q := X
+                Q.Length > 1
+            set Y.Contents = 1
+        set X += array{2}
+
+assert:
+    X := int_ref{}
+    spawn:
+        ArrayAppend.F(X)
+    X.Contents = 1
+
+ArrayMissingElement := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[]int = array{1}
+        branch:
+            await:
+                X[1]
+            set Y.Contents = 1
+        set X += array{2}
+
+assert:
+    X := int_ref{}
+    spawn:
+        ArrayMissingElement.F(X)
+    X.Contents = 1
+
+NestedArrayAppend := module:
+    F<public>(Y:int_ref)<suspends>:void =
+        var X:[int][]int = map{0 => array{1}}
+        branch:
+            await:
+                X
+            set Y.Contents = 1
+        if:
+            set X[0] += array{2}
+
+assert:
+    X := int_ref{}
+    spawn:
+        NestedArrayAppend.F(X)
+    X.Contents = 1
+
 struct1 := struct<computes>:
     Data1:int = 0
     Data2:int = 0
@@ -559,14 +784,15 @@ Struct := module:
         var X:struct1 = struct1{}
         branch:
             await:
-                X
+                Q := X
+                Q.Data1 > 1
             set Y.Contents = 1
         set X.Data1 = 2
 
 assert:
     X := int_ref{}
     spawn:
-        StructField.F(X)
+        Struct.F(X)
     X.Contents = 1
 
 StructField := module:
@@ -574,7 +800,7 @@ StructField := module:
         var X:struct1 = struct1{}
         branch:
             await:
-                X.Data1
+                X.Data1 > 1
             set Y.Contents = 1
         set X.Data1 = 2
 
@@ -589,7 +815,7 @@ OtherStructField := module:
         var X:struct1 = struct1{}
         branch:
             await:
-                X.Data1
+                X.Data1 > 1
             set Y.Contents = 1
         set X.Data2 = 2
 
@@ -605,7 +831,7 @@ StructFreezeField := module:
             Data1 := 1
         branch:
             await:
-                Y.Data1
+                Y.Data1 > 1
         Z := Y
         set X.Contents = Z.Data1
 

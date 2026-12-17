@@ -1,0 +1,9 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A return type that calls an overload of the function being defined, where that overload's inferred return type
+# contains an unknown type. The return type is reported, rather than its positive type being used as the negative
+# return type, which failed a check when the body was checked against it.
+assert_semantic_error(3506, 3601, 3502, 3532):
+    p():=s:?c
+    p():p()=()

@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Import.versetest establishes the form `Alias := import(/Path)`: the left side names the new module
+# alias. A left side that is not a plain identifier cannot be defined, which is 3549
+# (ErrSemantic_LhsNotDefineable, "The left hand side of this definition is an expression that cannot
+# be defined."), as ArchetypeQualifiedFieldName.versetest establishes for other definitions.
+
+# A type annotation on the alias.
+assert_semantic_error(3549):
+    A:int := import(/Verse.org/Verse)
+
+# A dotted name.
+assert_semantic_error(3549):
+    m := module{}
+    m.A := import(/Verse.org/Verse)
+
+# Modules are not first-class (they cannot be assigned, passed or stored). An
+# alias names a module, so using it as a value is rejected like using the module itself, which is 3502.
+assert_semantic_error(3502):
+    m := module{}
+    F():void =
+        X := m
+
+assert_semantic_error(3502):
+    A := import(/Verse.org/Verse)
+    F():void =
+        X := A

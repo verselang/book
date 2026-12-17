@@ -1,0 +1,192 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+#
+# Tests for FORT-1165112: a BPVM-only NullType convert crash at
+# `VerseRuntimeType.h:97` (`DynamicallyTypedValue.h:66` in NoChecks builds) when
+# a typed event's `Await()` result is converted to the awaited type.
+#
+# Root cause: when a `race` resolves, `FCodeGenerator::EmitRace` cancels each
+# arm's own coroutine task local (`FTaskBlock::CoroutineTaskProperty`), but not
+# the tasks of a `sync`/`rush`/`race` nested inside a losing arm: those are held
+# by the nested construct's own task blocks. This is the bug that
+# BPVMOnly/AsyncContextCancellation.versetest (test 5) observes with a `rush`.
+# A losing arm suspended at `E.Await()` inside a nested `sync` therefore leaves
+# its awaiter registered in `E.SuspendedAwaits` after the `race` resolves.
+#
+# That only crashes once the enclosing coroutine loops and runs the `race`
+# again: the same `E.Await()` site stores a fresh awaiter task in the same
+# `$AsyncTask_X` frame local. The next `E.Signal()` pops the stale awaiter
+# first, which resumes the await site's continuation. That continuation reads
+# its result through `$AsyncTask_X` - now the fresh, unsignaled task, whose
+# `_RetVal` is still a null `FDynamicallyTypedValue` - and the conversion to the
+# awaited type crashes.
+#
+# Unlike FORT-1088027, nothing signals re-entrantly: the `race` resolves through
+# an ordinary timeout, and the event is signaled from outside the coroutine
+# (such as natively, by a device).
+#
+# The fix (in the BPVM codegen): `sync`, `race`, `rush` and `branch` record
+# their task blocks' task locals in the enclosing task block when they pop them
+# (`FCodeGenerator::TaskBlockPop`), and `EmitRace` cancels those along with each
+# arm's own task local when it resolves. Only `sync` and `race` can crash this
+# way, because `rush` and `branch` cannot appear inside a loop on the BPVM;
+# cancelling their subtasks too matches the VVM, where the `race` arm that is
+# their parent task has ended (see test 5 of
+# BPVMOnly/AsyncContextCancellation.versetest).
+#
+# Tests in this file:
+#   1. Minimal repro          - a `race` in a loop whose losing arm is
+#                               suspended at a typed `Await()` in a nested `sync`
+#   2. Root cause observation - non-crashing test showing that the losing arm's
+#                               nested `Await()` no longer outlives the `race`
+#   3. Retry loop repro       - retrying a spawn with a timeout until its
+#                               spawned event arrives
+#   4. Nested `race` repro    - test 1 with the losing arm suspended in a
+#                               nested `race` instead of a `sync`
+
+using { /Verse.org/Tests/VerseTestScriptCmd } # CoroUtils
+
+payload := class:
+	var Done:int = 0
+	Do():void=
+		set Done += 1
+
+AssertLogStr(TestName:string, Expected:string, ?BPVMExpected:string = Expected)<transacts><decides>:void =
+	Actual := CoroUtils.GetEventLogString()
+	verse_vm_only:
+		if (Actual <> Expected):
+			DebugPrint("{TestName} FAIL (VVM): Expected '{Expected}' but got '{Actual}'")
+			false?
+	bp_vm_only:
+		if (Actual <> BPVMExpected):
+			DebugPrint("{TestName} FAIL (BPVM): Expected '{BPVMExpected}' but got '{Actual}'")
+			false?
+
+
+# Test 1 — Minimal repro. The timeout arm wins the first `race` while the `sync`
+# is suspended at `E.Await()`; the loop then starts the second `race`, whose
+# `E.Await()` reuses the first one's task local.
+c1 := class:
+	E : event(payload) = event(payload){}
+
+	Listener()<suspends>:void =
+		loop:
+			race:
+				sync:
+					CoroUtils.WaitTicks(1)
+					E.Await().Do()
+				CoroUtils.WaitTicks(2)
+
+assert:
+	C0 := payload{}
+	C1 := c1{}
+	spawn { C1.Listener() }
+	CoroUtils.Tick(2)
+	C1.E.Signal(C0)
+	C0.Done = 1
+
+
+# Test 2 — Root cause observation. Without a loop there is no task local to
+# reuse, so nothing crashes, but before the fix the losing arm's nested
+# `E.Await()` was still registered after the `race` resolved, and the BPVM
+# resumed it on the next `E.Signal()` and ran the rest of the losing arm.
+# Both VMs now cancel it with the losing arm.
+c2 := class:
+	E : event() = event(){}
+
+	Listener()<suspends>:void =
+		race:
+			sync:
+				CoroUtils.WaitTicks(1)
+				block:
+					E.Await()
+					CoroUtils.LogEvent("Stale")
+			CoroUtils.WaitTicks(2)
+		CoroUtils.LogEvent("Resolved")
+		E.Await()
+		CoroUtils.LogEvent("Live")
+
+assert:
+	CoroUtils.ResetThenLogEvent("A")
+	C2 := c2{}
+	spawn { C2.Listener() }
+	CoroUtils.Tick(2)
+	C2.E.Signal()
+	CoroUtils.Tick(1)
+	AssertLogStr["Test2", "A,,ResolvedLive,"]
+
+
+# Test 3 — Retry loop repro: retry a spawn until its spawned event arrives,
+# giving each attempt a timeout. A spawn that takes longer than the timeout is
+# announced while the next attempt is waiting.
+
+# Stands in for a spawner device: `Spawn()` only requests a spawn, and the
+# spawned payload is announced later through `SpawnedEvent`.
+spawner := class:
+	SpawnedEvent : event(payload) = event(payload){}
+	var Requests : int = 0
+	Spawn():void =
+		set Requests += 1
+	Reset():void = {}
+
+c3 := class:
+	Spawner : spawner = spawner{}
+	var Failures : int = 0
+
+	SpawnWithRetry()<suspends>:void =
+		var Attempts:int = 0
+		loop:
+			var DidSpawn:logic = false
+			race:
+				block:
+					Spawned := sync:
+						block:
+							CoroUtils.WaitTicks(1)
+							Spawner.Spawn()
+							Spawner.Reset()
+						Spawner.SpawnedEvent.Await()
+					Spawned(1).Do()
+					set DidSpawn = true
+				CoroUtils.WaitTicks(3)
+			if (DidSpawn?):
+				break
+			set Attempts += 1
+			if (Attempts >= 3):
+				set Failures += 1
+				break
+
+assert:
+	C0 := payload{}
+	C3 := c3{}
+	spawn { C3.SpawnWithRetry() }
+	# The first attempt requests its spawn at tick 1 and times out at tick 3,
+	# when the second attempt starts waiting for `SpawnedEvent`.
+	CoroUtils.Tick(3)
+	C3.Spawner.Requests = 1
+	# The first attempt's spawn is announced during the second attempt.
+	C3.Spawner.SpawnedEvent.Signal(C0)
+	CoroUtils.Tick(1)
+	C0.Done = 1
+	C3.Failures = 0
+
+
+# Test 4 — Test 1 with the losing arm suspended at `E.Await()` in a nested
+# `race` rather than a `sync`.
+c4 := class:
+	E : event(payload) = event(payload){}
+
+	Listener()<suspends>:void =
+		loop:
+			race:
+				race:
+					E.Await().Do()
+					CoroUtils.WaitTicks(3)
+				CoroUtils.WaitTicks(1)
+
+assert:
+	C0 := payload{}
+	C4 := c4{}
+	spawn { C4.Listener() }
+	CoroUtils.Tick(1)
+	C4.E.Signal(C0)
+	C0.Done = 1

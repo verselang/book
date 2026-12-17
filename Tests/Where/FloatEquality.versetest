@@ -1,0 +1,15 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The clauses of a refinement type's
+# `where` use `<=`, `<`, `>=` and `>` against literals only, not `=` or `<>`.
+# WhereConstrainedInts.versetest and Where/NonComparison.versetest establish that other clauses are
+# rejected with 3502. These are the float refinement forms of the `=` and `<>` clauses.
+assert_semantic_error(3502):
+    t := type{_X:float where _X = 1.0}
+
+assert_semantic_error(3502):
+    t := type{_X:float where _X <> 1.0}
+
+assert_semantic_error(3502):
+    t := type{_X:float where 0.0 <= _X, _X = 1.0}

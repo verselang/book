@@ -1,0 +1,9 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A block comment after a postfix `^` or `?` in a member access chain stays where it was written
+# (Comments.versetest establishes that comments roundtrip in place; the grammar's Postfix lists '^',
+# '?' and '.' QualIdent).
+
+assert_roundtrip{a^<#C0#>.b}
+assert_roundtrip{a?<#C0#>.b}

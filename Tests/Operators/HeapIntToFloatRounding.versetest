@@ -1,0 +1,46 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `1.0 * N` is the numeric conversion of an int to float,
+# and float operations follow IEEE 754,
+# whose default rounding is to the nearest value, ties to even. On the VVM the int
+# may be a heap integer beyond int64. These operands have more than 53 significant bits, so
+# they sit exactly halfway between two floats or just above halfway, and the bits that decide the
+# tie are in the lower 32-bit digits of the heap integer.
+#
+# 2^96 + 2^43 is halfway between 2^96 and 2^96 + 2^44: the tie goes to the even mantissa, 2^96.
+# 2^96 + 2^43 + 1 is above halfway: it rounds up to 2^96 + 2^44.
+# 2^64 + 2^11 + 1 is above halfway between 2^64 and 2^64 + 2^12: it rounds up.
+# 2^64 + 2^11 is halfway: the tie goes to 2^64.
+#
+# The BPVM uses 64-bit ints, so building these operands overflows there; this file is
+# VVM only, like the heap-integer parts of Tests/Math/Bitwise.versetest.
+
+verse_vm_only{
+P32()<computes>:int = 4294967296
+F32()<computes>:float = 4294967296.0
+
+assert:
+    X := P32() * P32() * P32() + P32() * 2048
+    X * 1.0 = F32() * F32() * F32()
+
+assert:
+    X := P32() * P32() * P32() + P32() * 2048 + 1
+    X * 1.0 = F32() * F32() * F32() + F32() * 4096.0
+
+assert:
+    X := P32() * P32() * P32() + P32() * 2048 + 1
+    1.0 * X = F32() * F32() * F32() + F32() * 4096.0
+
+assert:
+    X := P32() * P32() + 2049
+    X * 1.0 = F32() * F32() + 4096.0
+
+assert:
+    X := P32() * P32() + 2048
+    X * 1.0 = F32() * F32()
+
+assert:
+    X := -(P32() * P32() * P32() + P32() * 2048 + 1)
+    X * 1.0 = -(F32() * F32() * F32() + F32() * 4096.0)
+}

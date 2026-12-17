@@ -1,0 +1,38 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `PublicAPI` package is creator-facing and goes into the public digest,
+# while an `InternalAPI` package is hidden from creators. A public definition of a PublicAPI package
+# therefore must not mention a definition of an InternalAPI package in its signature: the public
+# digest would refer to something creators cannot see. The diagnostic is 3593
+# (ErrSemantic_Inaccessible), the code for a definition that depends on something less visible than
+# itself.
+
+assert_semantic_error(3593):
+    vpackage(P0,/P0,?Scope:=InternalAPI):
+        snippet:
+            t<public> := class{}
+    vpackage(P1,/P1,?Scope:=PublicAPI,?Dependencies:=(P0)):
+        snippet:
+            using{/P0}
+            F<public>(X:t):void = {}
+
+# Control: an internal definition does not go into the public digest.
+assert_valid:
+    vpackage(P0,/P0,?Scope:=InternalAPI):
+        snippet:
+            t<public> := class{}
+    vpackage(P1,/P1,?Scope:=PublicAPI,?Dependencies:=(P0)):
+        snippet:
+            using{/P0}
+            F<internal>(X:t):void = {}
+
+# Control: an InternalAPI package may depend on another InternalAPI package.
+assert_valid:
+    vpackage(P0,/P0,?Scope:=InternalAPI):
+        snippet:
+            t<public> := class{}
+    vpackage(P1,/P1,?Scope:=InternalAPI,?Dependencies:=(P0)):
+        snippet:
+            using{/P0}
+            F<public>(X:t):void = {}

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -451,12 +452,16 @@ assert:
 
     Updates := Persistence.TakeRecordedUpdates()
 
-    Updates.Length >= 1
+    # Each write is reported, except by the BPVM without AutoRTFM, which reports each key once
+    # per transaction.
+    verse_vm_only{Updates.Length = 2}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 2} else {Updates.Length = 1}}
 
     for (Update : Updates):
         Update(0) = "Verse.org/VerseTests/PartialRefCall.Data"
         Update(1) = "PartialRefCall.Data"
         Update(2) = PersistentKey3
+        verse_vm_only{Update(3) = struct1{Data1 := 3, Data2 := 2}}
 
 # Repeatedly set partial data
 assert:
@@ -473,13 +478,15 @@ assert:
     PartialRefCall.Data[PersistentKey3].Data2 = 4
 
     Updates := Persistence.TakeRecordedUpdates()
-    
-    Updates.Length >= 1
+
+    verse_vm_only{Updates.Length = 2}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 2} else {Updates.Length = 1}}
 
     for (Update : Updates):
         Update(0) = "Verse.org/VerseTests/PartialRefCall.Data"
         Update(1) = "PartialRefCall.Data"
         Update(2) = PersistentKey3
+        verse_vm_only{Update(3) = struct1{Data1 := 3, Data2 := 4}}
 
 # Set data, then fail
 assert:
@@ -519,13 +526,16 @@ assert:
     PartialRefCall.Data[PersistentKey3].Data2 = 8
 
     Updates := Persistence.TakeRecordedUpdates()
-    
-    Updates.Length >= 1
+
+    # The writes in the failed nested transaction are not reported.
+    verse_vm_only{Updates.Length = 2}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 2} else {Updates.Length = 1}}
 
     for (Update : Updates):
         Update(0) = "Verse.org/VerseTests/PartialRefCall.Data"
         Update(1) = "PartialRefCall.Data"
         Update(2) = PersistentKey3
+        verse_vm_only{Update(3) = struct1{Data1 := 7, Data2 := 8}}
 
 # Test moving to invalid key
 assert:
@@ -620,7 +630,9 @@ assert_semantic_error(3509):
         X := if (true?) {1} else {"hello"}
         not FitsInPlayerMap[X]
 
-# Limited number of persistent `var` `weak_map`s per island.  Set to 4 for VerseTestScriptCmd.
+# Limited number of persistent `var` `weak_map`s per UEFN module (one `Source` package), not per
+# Verse `module` or per island. Set to 4 for VerseTestScriptCmd; other limits are covered by
+# `NegativeTests/PersistentVarLimits`, run by `Dev.py test persistent-var-limits`.
 assert_valid:
     class1 := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}
     var X0:weak_map(class1, int) = map{}
@@ -663,10 +675,8 @@ assert_semantic_error(3502, 3502, 3502, 3502, 3502, 3502):
     var X4:weak_map(class1, int) = map{}
     var X5:weak_map(class1, int) = map{}
 
-# Test that the number of persistent weak maps is reported correctly in compilation metadata.
-assert_valid(?ExpectedNumPersistentWeakMaps:=0){class1 := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}}
-assert_valid(?ExpectedNumPersistentWeakMaps:=1){class1 := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}; var X0:weak_map(class1, int) = map{}}
-assert_valid(?ExpectedNumPersistentWeakMaps:=2){class1 := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}; var X0:weak_map(class1, int) = map{}; var X1:weak_map(class1, int) = map{}}
+# How many persistent weak maps a project has, and which package owns each, is covered by
+# `Incremental/11_persistence_counts.versetest`.
 
 # Test transient keys
 

@@ -1,0 +1,95 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Fixture 14 - a digest that imports a deprecated module compiles without warnings (SOL-7497).
+
+# A skipped package is parsed from its digest. The digest of an Epic package writes `@deprecated` above a
+# `using` of a deprecated module, so the skip reports nothing the source build did not.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewApi instead."}
+            Api<public> := module:
+                payload<public> := class{}
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            @deprecated
+            using { /A/Api }
+            @deprecated{Message := "Use NewG instead."}
+            G<public>(X:payload):int = 1
+    vpackage(P2, /C, ?Dependencies:=("P1"), ?Scope:=InternalUser):
+        snippet:
+            H<public>():int = 2
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1", "P2" }
+    expected_diagnostics := array{ }
+
+    # Only P2 changed, so P0 and P1 are parsed from their digests
+    vpackage(P2, /C, ?Dependencies:=("P1"), ?Scope:=InternalUser):
+        snippet:
+            H<public>():int = 3
+    build_packages{}
+    expected_rebuild_set := array{ "P2" }
+    expected_diagnostics := array{ }
+
+    # A cold process boot compiles the source again
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0", "P1", "P2" }
+    expected_diagnostics := array{ }
+}
+
+# A creator package cannot use `@deprecated`, so its digest keeps a plain `using` and compiling it warns
+# like the source did. The digest must not carry the attribute, which would fail the skip with 3593.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewApi instead."}
+            Api<public> := module:
+                payload<public> := class{}
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /A/Api }
+            G<public>(X:payload):int = 1
+    vpackage(P2, /C, ?Dependencies:=("P1"), ?Scope:=InternalUser):
+        snippet:
+            H<public>():int = 2
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1", "P2" }
+    expected_diagnostics := array{ "2009" }
+
+    vpackage(P2, /C, ?Dependencies:=("P1"), ?Scope:=InternalUser):
+        snippet:
+            H<public>():int = 3
+    build_packages{}
+    expected_rebuild_set := array{ "P2" }
+    expected_diagnostics := array{ "2009" }
+}
+
+# An API-scoped package outside the Epic paths cannot use `@deprecated` either, so its digest keeps the plain `using` too.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewApi instead."}
+            Api<public> := module:
+                payload<public> := class{}
+    vpackage(P1, /Foo, ?Dependencies:=("P0"), ?Scope:=InternalAPI):
+        snippet:
+            using { /A/Api }
+            G<public>(X:payload):int = 1
+    vpackage(P2, /C, ?Dependencies:=("P1"), ?Scope:=InternalUser):
+        snippet:
+            H<public>():int = 2
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1", "P2" }
+    expected_diagnostics := array{ "2009" }
+
+    vpackage(P2, /C, ?Dependencies:=("P1"), ?Scope:=InternalUser):
+        snippet:
+            H<public>():int = 3
+    build_packages{}
+    expected_rebuild_set := array{ "P2" }
+    expected_diagnostics := array{ "2009" }
+}

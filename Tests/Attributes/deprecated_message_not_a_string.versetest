@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A use of a definition whose @deprecated Message is not a string.
+# Attributes/deprecated.versetest establishes 3509 for "Wrong field type (int instead of string)"
+# at the declaration, and the deprecation warning 2009 at each use of a @deprecated definition
+# (with the message appended only when there is one). A Message that is not a string is no
+# message, so the use still gets 2009.
+
+assert_semantic_error(2009, 3509):
+    @deprecated{Message := 1}
+    X:int = 1
+    F():int = X
+
+# A class: its use as the return type and in the archetype are both reported.
+assert_semantic_error(2009, 2009, 3509):
+    @deprecated{Message := 1.0}
+    c := class{}
+    F():c = c{}

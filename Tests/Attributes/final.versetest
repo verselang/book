@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Ensure catch of subclassing from final class
 assert_semantic_error(3569):
@@ -128,3 +129,34 @@ assert_semantic_error(3591):
     i_y := interface:
         MethodX():int
     class_z := class(class_x, i_y) {}
+
+# On the class's own name the specifier seals nothing, so it is rejected.
+assert_semantic_error(3596):
+
+    class_a<final> := class {}
+
+# The same rule covers an attribute class.
+assert_semantic_error(3596):
+
+    attr_a<final> := class(attribute) {}
+
+# The macro form is the one that seals the class.
+assert_valid:
+
+    class_a := class<final> {}
+
+    attr_a := class<final>(attribute) {}
+
+# Packages uploaded before FNv42.40 keep compiling. The specifier stays a silent no-op there,
+# so class_a is still open to subclassing.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4230, ?Scope:=PublicAPI):
+        snippet:
+            class_a<public><final> := class {}
+            class_b<public> := class(class_a) {}
+
+# From FNv42.40 the same declaration is an error.
+assert_semantic_error(3596):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4240, ?Scope:=PublicAPI):
+        snippet:
+            class_a<public><final> := class {}

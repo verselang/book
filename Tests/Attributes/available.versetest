@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 using { /Verse.org/Native }  # for available
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -63,8 +64,8 @@ assert:
     C:c_class := c_class{ I := 43 }
     C.I = 43
 
-# Now lets see if we can drop things out of the VST using the attribute
-assert_valid:
+# @available does not remove a definition, so two definitions of one name are duplicates at every version
+assert_semantic_error(3552, 3552, 3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -72,7 +73,7 @@ assert_valid:
                 I<public>:int = 0
             @available{MinUploadedAtFNVersion := 3000}
             M := module:
-                I<public>:int = 42 # not a duplicate because the version gate removes it
+                I<public>:int = 42
 
 <#> multi-part modules with available aren't yet supported, so this visibility test will fail for the wrong reason
     assert_semantic_error(3532):
@@ -85,7 +86,7 @@ assert_valid:
                 M := module:
                     I<public>:int = 42  # 3532
 
-assert_valid:
+assert_semantic_error(3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -101,7 +102,7 @@ assert_semantic_error(3532):
             @available{MinUploadedAtFNVersion := 3000}
             C := class {}
 
-assert_valid:
+assert_semantic_error(3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -117,7 +118,7 @@ assert_semantic_error(3532):
             @available{MinUploadedAtFNVersion := 3000}
             I := interface {}
 
-assert_valid:
+assert_semantic_error(3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -133,7 +134,7 @@ assert_semantic_error(3532):
             @available{MinUploadedAtFNVersion := 3000}
             S := struct {}
 
-assert_valid:
+assert_semantic_error(3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -151,7 +152,7 @@ assert_semantic_error(3532):
                 @available{MinUploadedAtFNVersion := 3000}
                 F():int = 42
 
-assert_valid:
+assert_semantic_error(3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -167,7 +168,7 @@ assert_semantic_error(3532):
             @available{MinUploadedAtFNVersion := 3000}
             F():int = 42
 
-assert_valid:
+assert_semantic_error(3532):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
@@ -224,24 +225,17 @@ assert:
     TestAvailableAttribute.AvailableFunctionReturns42() = 42
     TestAvailableAttribute.AvailableFunctionReturns43() = 43
 
-assert_semantic_error<depends_on_library>(3506):
-    using { /Verse.org/Tests/VerseTestScriptCmd }
-    M := module:
-        C := class:
-            F():int=
-                return TestAvailableAttribute.NonExistantFunction()   # function missing because it's versioned out
+# API code sees definitions that are versioned out of reach of user code, @available restricts user packages alone
+assert:
+    TestAvailableAttribute.NonExistantFunction() = 0
 
 assert:
     C:TestAvailableAttribute.AvailableNativeClass := TestAvailableAttribute.AvailableNativeClass{}
     C.Returns42() = 42
 
-assert_semantic_error<depends_on_library>(3506):
-    using { /Verse.org/Tests/VerseTestScriptCmd }
-    M := module:
-        C := class:
-            Data:TestAvailableAttribute.AvailableNativeClass := TestAvailableAttribute.AvailableNativeClass{}
-            F():int=
-                Data.NonExistantReturns43()
+assert:
+    C:TestAvailableAttribute.AvailableNativeClass := TestAvailableAttribute.AvailableNativeClass{}
+    C.NonExistantReturns43() = 43
 
 # Pure in-source coverage of the same shape: a definition exists by name in scope but is
 # version-gated above the consumer's UploadedAtFNVersion, so it is filtered during resolution
@@ -252,7 +246,9 @@ assert_semantic_error(3506):
             using { /Verse.org/Native }
             @available{MinUploadedAtFNVersion := 3000}
             VersionGatedFunc<public>():int = 42
-
+    vpackage(P1, /BPath, ?Dependencies:=(P0), ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
+        snippet:
+            using { /APath }
             Caller:int = VersionGatedFunc()
 
 # Same shape via a module + using: the using brings the module into scope, but the gated
@@ -261,11 +257,12 @@ assert_semantic_error(3506):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
         snippet:
             using { /Verse.org/Native }
-            VersionGatedModule := module:
+            VersionGatedModule<public> := module:
                 @available{MinUploadedAtFNVersion := 3000}
                 F<public>():int = 42
-
-            using { VersionGatedModule }
+    vpackage(P1, /BPath, ?Dependencies:=(P0), ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
+        snippet:
+            using { /APath/VersionGatedModule }
             Caller:int = F()
 
 # Control: if the consumer's UploadedAtFNVersion meets the gate, the definition resolves
@@ -460,18 +457,44 @@ assert_semantic_error(3593):
             @available{MinUploadedAtFNVersion := 1}
             F<public>(:c):void = false
 
+# An error should also be produced if the less available dependency is a parametric type.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            parametric_type<public>(t:type) := class {}
+            @available{MinUploadedAtFNVersion := 2}
+            F<public>(:parametric_type(int)):void = false
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            parametric_type<public>(t:type) := class {}
+            @available{MinUploadedAtFNVersion := 1}
+            F<public>(:parametric_type(int)):void = false
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            parametric_type<public>(t:type) := class {}
+            F<public>(:parametric_type(int)):void = false
+
 # Only produce the error for InternalAPI/PublicAPI packages.
 assert_semantic_error(3593){vpackage(P0,/Verse.org/A,?Scope:=PublicAPI  ){snippet{using { /Verse.org/Native }; @available{MinUploadedAtFNVersion := 2} c<public> := class {}}}; vpackage(P1,/A,?Scope:=PublicAPI  , ?Dependencies:=(P0)){snippet{using{/Verse.org/A}; X<public>:?c = false}}}
 assert_semantic_error(3593){vpackage(P0,/Verse.org/A,?Scope:=InternalAPI){snippet{using { /Verse.org/Native }; @available{MinUploadedAtFNVersion := 2} c<public> := class {}}}; vpackage(P1,/A,?Scope:=InternalAPI, ?Dependencies:=(P0)){snippet{using{/Verse.org/A}; X<public>:?c = false}}}
 assert_valid               {vpackage(P0,/Verse.org/A,?Scope:=PublicAPI  ){snippet{using { /Verse.org/Native }; @available{MinUploadedAtFNVersion := 2} c<public> := class {}}}; vpackage(P1,/A,?Scope:=PublicUser , ?Dependencies:=(P0)){snippet{using{/Verse.org/A}; X<public>:?c = false}}}
 
-# Class and interface inheritance @available checks.
-# Supertype and super-interfaces are part of the child's digest signature, so the child must be
-# at-least as restricted as each parent. The general signature walk does not visit inheritance
-# edges, so these mismatches used to slip through and required manual fixes.
+# Class and interface inheritance under @available.
+# An ungated child may inherit a gated parent. Older uploads cannot name the parent but reach its
+# members through the open edge, so the child is the opt-in that exposes the parent to them.
+# Gating the edge instead hides the parent's members from older uploads, see
+# Versions/FN43.00/FN43.00-AvailableOnSuperType.versetest.
 
-# Class inheriting from a more-restricted class -- error.
-assert_semantic_error(3593):
+# Class inheriting from a more-restricted class -- valid.
+assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -499,10 +522,8 @@ assert_valid:
             @available{MinUploadedAtFNVersion := 3}
             child<public> := class(base) {}
 
-# Class inheriting from a more-restricted interface -- error. This shape (an unannotated child
-# inheriting from an @available-restricted parent) is the most common compile-time miss before
-# this check.
-assert_semantic_error(3593):
+# Class inheriting from a more-restricted interface -- valid.
+assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -520,8 +541,8 @@ assert_valid:
             @available{MinUploadedAtFNVersion := 2}
             c<public> := class(i) {}
 
-# Class with two parent interfaces of different @available versions -- child must match the highest.
-assert_semantic_error(3593):
+# Class with two parent interfaces of different @available versions -- valid at any child version.
+assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -543,8 +564,8 @@ assert_valid:
             @available{MinUploadedAtFNVersion := 3}
             c<public> := class(i1, i2) {}
 
-# Interface inheriting from a more-restricted interface -- error.
-assert_semantic_error(3593):
+# Interface inheriting from a more-restricted interface -- valid.
+assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -562,11 +583,8 @@ assert_valid:
             @available{MinUploadedAtFNVersion := 2}
             child<public> := interface(parent) {}
 
-# Transitive inheritance: the digest emitter walks past parents that aren't in the consumer's
-# digest scope and references the nearest visible ancestor, so the check must follow the same
-# path. Here b is internal (skipped by the emitter), so c's emitted parent is a, and c must be
-# at-least as restricted as a.
-assert_semantic_error(3593):
+# Transitive inheritance through an internal class -- valid.
+assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -586,6 +604,49 @@ assert_valid:
             @available{MinUploadedAtFNVersion := 2}
             c<public> := class(b) {}
 
+# Same setup with b and c annotated to match a -- valid.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            a<public> := class {}
+            @available{MinUploadedAtFNVersion := 2}
+            b<internal> := class(a) {}
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class(b) {}
+
+# A gated type argument of a parent follows the parent rule -- valid.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            base<public>(t:type) := class {}
+            child<internal> := class(base(c)) {}
+
+# Same setup with child annotated to match the type argument -- valid.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            base<public>(t:type) := class {}
+            @available{MinUploadedAtFNVersion := 2}
+            child<internal> := class(base(c)) {}
+
+# The same for a parent interface -- valid.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            base<public>(t:type) := interface {}
+            child<internal> := class(base(c)) {}
+
 # Cascade: once the child class is annotated, the existing data-member type walk catches a
 # down-stream member whose declared type is the (now-restricted) child class.
 assert_semantic_error(3593):
@@ -599,7 +660,7 @@ assert_semantic_error(3593):
             container<public> := class:
                 Member<public>:?c = false
 
-# Inheritance check is only emitted for InternalAPI/PublicAPI packages.
+# The same shape in a user package -- valid.
 assert_valid:
     vpackage(P,/APath,?Scope:=InternalUser):
         snippet:
@@ -645,8 +706,8 @@ assert_valid:
             container<epic_internal> := struct:
                 Field:?c = false
 
-# Epic_internal class inheriting from a more-restricted interface -- error.
-assert_semantic_error(3593):
+# Epic_internal class inheriting from a more-restricted interface -- valid.
+assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -654,9 +715,8 @@ assert_semantic_error(3593):
             i<public> := interface {}
             c<epic_internal> := class(i) {}
 
-# Scope-restricted definitions (private/scoped) do not ship in any digest, so the @available
-# check should not fire for them.
-assert_valid:
+# Non-public definitions are in the unfiltered digests so we need to check their signatures.
+assert_semantic_error(3593):
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
             using { /Verse.org/Native }
@@ -665,8 +725,16 @@ assert_valid:
             container<public> := class:
                 Field<private>:?c = false
 
-# Internal-scope definitions are not visible in any digest, so their supertype reference can
-# never dangle for a consumer. Covers both interface-base and class-base variants.
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            container<public> := class:
+                Method<private>(X:c):void = {}
+
+# An internal child inherits a gated parent like a public one -- valid.
 assert_valid:
     vpackage(P,/Verse.org/A,?Scope:=InternalAPI):
         snippet:
@@ -682,3 +750,779 @@ assert_valid:
             @available{MinUploadedAtFNVersion := 2}
             base<public> := class {}
             child<internal> := class(base) {}
+
+# Referring to `@available`-gated definitions within function bodies within the same package is still allowed
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            container<public> := class:
+                Method<public>():void =
+                    Local:?c = false
+                    LocalFunction(X:c):void = {}
+
+# Same for function bodies with a single expression, whose definitions are scoped directly to the function.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            container<public> := class:
+                Method<public>():void =
+                    Local:?c = false
+                OtherMethod<public>():void =
+                    LocalFunction(X:c):void = {}
+
+# Members of a parametric class are still checked, even though the class is defined in a function's scope.
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            container<public>(t:type) := class:
+                Method<private>(X:c):void = {}
+
+# Annotating a function type alias is enough; the `_` inside its `type{...}` doesn't need to be gated.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            @available{MinUploadedAtFNVersion := 2}
+            filter<public> := type{_(:c):void}
+
+# Same function type alias without the annotation.
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            filter<public> := type{_(:c):void}
+
+# A `type{...}` written directly in a signature is still checked as part of that signature.
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            c<public> := class {}
+            container<public> := class:
+                Method<private>(Callback:type{_(:c):void}):void = {}
+# An override without its own @available of a member gated later than the overriding type -- error.
+assert_semantic_error(3703):
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            base<public> := class:
+                @available{MinUploadedAtFNVersion := 2}
+                F<public>:?int = false
+            child<public> := class(base):
+                F<override>:?int = false
+
+# Same override annotated to match the member it overrides.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            base<public> := class:
+                @available{MinUploadedAtFNVersion := 2}
+                F<public>:?int = false
+            child<public> := class(base):
+                @available{MinUploadedAtFNVersion := 2}
+                F<override>:?int = false
+
+# Using a gated attribute requires the definition it is written on to be gated as well.
+assert_semantic_error(3593):
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            @attribscope_data
+            my_attr<public> := class<computes>(attribute):
+            s<internal> := struct:
+                @my_attr
+                X<public>:int = 0
+
+# Same attribute use with the field annotated to match the attribute.
+assert_valid:
+    vpackage(P,/Verse.org/A,?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2}
+            @attribscope_data
+            my_attr<public> := class<computes>(attribute):
+            s<internal> := struct:
+                @available{MinUploadedAtFNVersion := 2}
+                @my_attr
+                X<public>:int = 0
+
+################################################################################################
+# Lookup-only availability
+#
+# A gated definition stays in the program at every version. User packages uploaded before its
+# version cannot name it, API packages always see it. A member without its own gate takes the gate
+# of the type that declares it, and an explicit lower gate on the member exposes it through a
+# subtype that older uploads can name.
+################################################################################################
+
+# A gated super-interface behind an open edge: older uploads keep the members through the subtype
+# and keep their own definition of the same name, newer uploads name the interface.
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            base<public> := class {}
+            read_tags<public> := class(base):
+                V<public>:int = 0
+            G<public>(X:base)<decides>:int =
+                R := read_tags[X]
+                R.V
+            K<public>(X:has_tags)<decides>:void = X.ContainsTag[]
+
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            G<public>(X:has_tags)<decides>:void =
+                R:read_tags = X
+                R.ContainsTag[]
+
+# A member with a body added to the gated interface without a gate of its own takes the interface's
+# gate, so an older upload does not reach it through the subtype and a newer upload does.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+                Count<public>():int = external {}
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            G<public>(X:has_tags):int = X.Count()
+
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+                Count<public>():int = external {}
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            G<public>(X:has_tags):int = X.Count()
+
+# A member gated below its type, between versions. Through an ungated subtype it is reached from its
+# own gate onward, a member without a gate of its own waits for the type's gate, and from the type's
+# gate onward both are reached through the type itself.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.Early()
+
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.Early()
+
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.Late()
+
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(B:base):void =
+                B.Early()
+                B.Late()
+            H<public>(S:sub):void = S.Late()
+
+# An override gated below the overridden member, between versions.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                NewThing<public>():void = external {}
+            sub<public> := class<epic_internal>(base):
+                @available{MinUploadedAtFNVersion := 4400}
+                NewThing<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.NewThing()
+
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                NewThing<public>():void = external {}
+            sub<public> := class<epic_internal>(base):
+                @available{MinUploadedAtFNVersion := 4400}
+                NewThing<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.NewThing()
+
+# A gated edge to a gated interface whose bodiless function opts in at the edge's version. An upload
+# at that version implements the function through the child, an upload below it sees a child with no
+# parent and implements nothing.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            parent<public> := interface:
+                @available{MinUploadedAtFNVersion := 4400}
+                Foo<public>():void
+            child<public> := interface(@available{MinUploadedAtFNVersion := 4400} parent) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            c<public> := class(child):
+                Foo<override>():void = {}
+
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            parent<public> := interface:
+                @available{MinUploadedAtFNVersion := 4400}
+                Foo<public>():void
+            child<public> := interface(@available{MinUploadedAtFNVersion := 4400} parent) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using {/Verse.org/A}
+            c<public> := class(child) {}
+
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            parent<public> := interface:
+                @available{MinUploadedAtFNVersion := 4400}
+                Foo<public>():void
+            child<public> := interface(@available{MinUploadedAtFNVersion := 4400} parent) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4399):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(C:child):void = C.Foo()
+
+# An older upload cannot name the gated interface, bare or qualified, and cannot cast to it.
+assert_semantic_error(3506, 3506):
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            H<public>(X:read_tags)<decides>:void = X.ContainsTag[]
+            Q<public>(X:(/Verse.org/Simulation/Tags:)read_tags)<decides>:void = X.ContainsTag[]
+
+# The same project with its own definitions arriving through a second using.
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            Mine<public> := module:
+                read_tags<public> := class:
+                    V<public>:int = 0
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            using {/Creator/Mine}
+            G<public>():int = read_tags{}.V
+
+# A gated edge hides the gated super's members from older uploads.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(@available{MinUploadedAtFNVersion := 4500} read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            K<public>(X:has_tags)<decides>:void = X.ContainsTag[]
+
+# A class retrofitted with a gated interface: the override links in the API package at any version,
+# older uploads keep calling the member and keep their own type of the same name.
+assert_valid:
+    vpackage(P0, /Verse.org/Devices, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            new_enableable<public> := interface<epic_internal>:
+                Enable<public>():void
+            some_device<public> := class<epic_internal>(new_enableable):
+                @available{MinUploadedAtFNVersion := 0}
+                Enable<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Devices}
+            new_enableable<public> := class {}
+            G<public>(D:some_device):void = D.Enable()
+
+assert_valid:
+    vpackage(P0, /Verse.org/Devices, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            new_enableable<public> := interface<epic_internal>:
+                Enable<public>():void
+            some_device<public> := class<epic_internal>(new_enableable):
+                @available{MinUploadedAtFNVersion := 0}
+                Enable<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/Devices}
+            G<public>(D:some_device):void =
+                E:new_enableable = D
+                E.Enable()
+
+# A gated member stays hidden from older uploads through a value and through a using of an instance.
+assert_semantic_error(3506, 3506):
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            holder<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4500}
+                Count<public>:int = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            G<public>(H:holder):int = H.Count
+            K<public>(H:holder):int =
+                using {H}
+                Count
+
+# A gated module: older uploads keep their own module of the same name and reach the API module by path.
+assert_valid:
+    vpackage(P0, /Verse.org/SceneGraph, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            UI<public> := module:
+                widget<public> := class {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/SceneGraph}
+            UI<public> := module:
+                thing<public> := class {}
+            Secret<scoped{UI}>:int = 1
+        snippet:
+            using {/Verse.org/SceneGraph}
+            using {UI}
+            G<public>():thing = thing{}
+
+################################################################################################
+# Bodiless functions under @available
+#
+# An upload can implement a type from the version at which it can name the type, so a bodiless
+# function gated later than that is one the implementer can neither see nor implement. The gate
+# of a function without a body may not exceed the gate of its type, nor the gate of the path by
+# which a public type inherits it.
+################################################################################################
+
+# A bodiless function gated later than its interface.
+assert_semantic_error(3700):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            iface<public> := interface:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void
+
+# A bodiless function gated later than its abstract class.
+assert_semantic_error(3700):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            base<public> := class<abstract>:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void
+
+# A gated parent whose bodiless function matches its own gate, inherited through an open edge by a public child.
+assert_semantic_error(3702):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            parent<public> := interface:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void
+            child<public> := interface(parent) {}
+
+# The same with the function taking its gate from the parent.
+assert_semantic_error(3702):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            parent<public> := interface:
+                Foo<public>():void
+            child<public> := interface(parent) {}
+
+# The same function with a default body, the same gate as its type, an earlier gate, a gated edge,
+# an epic_internal type, a final class, and a gated type with ungated functions behind an open edge.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            with_body<public> := interface:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void = external {}
+            @available{MinUploadedAtFNVersion := 4500}
+            same_gate<public> := interface:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void
+            @available{MinUploadedAtFNVersion := 4500}
+            earlier_gate<public> := interface:
+                @available{MinUploadedAtFNVersion := 4400}
+                Foo<public>():void
+            gated_edge<public> := interface(@available{MinUploadedAtFNVersion := 4500} same_gate) {}
+            hidden<public> := interface<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void
+            sealed<public> := class<final>:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void = external {}
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface(read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/A}
+            c<public> := class(has_tags):
+                ContainsTag<override>()<decides>:void = {}
+            d<public> := class(with_body) {}
+
+# A user package implementing a type at the gate version is unaffected.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            iface<public> := interface:
+                @available{MinUploadedAtFNVersion := 4500}
+                Foo<public>():void
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/A}
+            c<public> := class(iface):
+                Foo<override>():void = {}
+
+################################################################################################
+# Overrides under @available
+#
+# An override is a definition of the subtype, so an upload that can name the subtype reaches it
+# even when the overridden member is gated later. The override says with its own @available whether
+# that is intended.
+################################################################################################
+
+# An ungated class overriding a member of a gated super type, without saying so.
+assert_semantic_error(3703):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                NewThing<public>():void = external {}
+            sub<public> := class<epic_internal>(base):
+                NewThing<override>():void = external {}
+
+# An ungated class retrofitted with a gated interface, without saying so.
+assert_semantic_error(3703):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            new_enableable<public> := interface<epic_internal>:
+                Enable<public>():void
+            some_device<public> := class<epic_internal>(new_enableable):
+                Enable<override>():void = external {}
+
+# A gated member of an ungated super type overridden in an ungated class, without saying so.
+assert_semantic_error(3703):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4500}
+                NewThing<public>():void = external {}
+            sub<public> := class<epic_internal>(base):
+                NewThing<override>():void = external {}
+
+# The override carries the gate of the overridden member, states a lower one, sits in a subtype gated
+# the same, sits in a type user packages cannot name, or lives in a user package.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                NewThing<public>():void = external {}
+            same_gate<public> := class<epic_internal>(base):
+                @available{MinUploadedAtFNVersion := 4500}
+                NewThing<override>():void = external {}
+            retrofit<public> := class<epic_internal>(base):
+                @available{MinUploadedAtFNVersion := 0}
+                NewThing<override>():void = external {}
+            @available{MinUploadedAtFNVersion := 4500}
+            gated_sub<public> := class<epic_internal>(base):
+                NewThing<override>():void = external {}
+            hidden<epic_internal> := class<epic_internal>(base):
+                NewThing<override>():void = external {}
+            open_base<public> := class:
+                @available{MinUploadedAtFNVersion := 4500}
+                Later<public>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/A}
+            user_sub<public> := class(open_base):
+                Later<override>():void = {}
+
+# The retrofit stated once, on the interface member that predates the interface: overrides in
+# ungated implementers need no gate of their own, and older uploads keep calling them.
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            new_enableable<public> := interface<epic_internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                Enable<public>():void
+                Disable<public>():void = external {}
+            some_device<public> := class<epic_internal>(new_enableable):
+                Enable<override>():void = external {}
+            other_device<public> := class<epic_internal>(new_enableable):
+                Enable<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(D:some_device, O:other_device):void =
+                D.Enable()
+                O.Enable()
+
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            new_enableable<public> := interface<epic_internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                Enable<public>():void
+                Disable<public>():void = external {}
+            some_device<public> := class<epic_internal>(new_enableable):
+                Enable<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(D:some_device):void = D.Disable()
+
+# The digest keeps the gate of a member and of an override as written, including the lower gate
+# that exposes them through a subtype.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(read_tags) {}
+            some_device<public> := class<epic_internal>(read_tags):
+                @available{MinUploadedAtFNVersion := 0}
+                ContainsTag<override>()<decides>:void = {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Simulation/Tags
+
+        using {/Verse.org/Native}
+
+        @available {MinUploadedAtFNVersion := 4500}
+
+        read_tags<public> := interface<internal>:
+
+            @available {MinUploadedAtFNVersion := 0}
+
+            ContainsTag<public>()<decides>:void
+
+        has_tags<public> := interface<epic_internal>(read_tags):
+
+        some_device<public> := class<epic_internal>(read_tags):
+
+            @available {MinUploadedAtFNVersion := 0}
+
+            ContainsTag<override>()<decides>:void = external {}
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Verse.org/Simulation/Tags
+
+        using {/Verse.org/Native}
+
+        @available {MinUploadedAtFNVersion := 4500}
+
+        read_tags<public> := interface<internal>:
+
+            @available {MinUploadedAtFNVersion := 0}
+
+            ContainsTag<public>()<decides>:void
+
+        has_tags<public> := interface<epic_internal>(read_tags):
+
+        some_device<public> := class<epic_internal>(read_tags):
+
+            @available {MinUploadedAtFNVersion := 0}
+
+            ContainsTag<override>()<decides>:void = external {}
+}
+
+# An older upload reaches the retrofitted override and not the one that carries the gate.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                NewThing<public>():void = external {}
+            same_gate<public> := class<epic_internal>(base):
+                @available{MinUploadedAtFNVersion := 4500}
+                NewThing<override>():void = external {}
+            retrofit<public> := class<epic_internal>(base):
+                @available{MinUploadedAtFNVersion := 0}
+                NewThing<override>():void = external {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:same_gate):void = S.NewThing()
+            H<public>(R:retrofit):void = R.NewThing()
+
+# Own definitions under @available
+#
+# A package sees its own definitions whatever their gate. The gate is a rule for other uploads, so a
+# gated function reaches its parameters, a gated module reaches its members, and two same-named gated
+# definitions are still duplicates.
+assert_valid:
+    vpackage(P0, /Own, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            Twice(X:int):int = X + X
+            @available{MinUploadedAtFNVersion := 4500}
+            Later := module:
+                One():int = 1
+                Two():int = One() + One()
+
+assert_semantic_error(3532):
+    vpackage(P0, /Own, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            Twice(X:int):int = X + X
+            @available{MinUploadedAtFNVersion := 4500}
+            Twice(X:int):int = X * 2
+
+# Another upload at the same version still sees the gate.
+assert_semantic_error(3506):
+    vpackage(P0, /Own, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            Twice<public>(X:int):int = X + X
+    vpackage(P1, /Other, ?Dependencies:=(P0), ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Own }
+            Four():int = Twice(2)

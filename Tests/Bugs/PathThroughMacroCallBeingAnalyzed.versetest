@@ -1,0 +1,7 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# While the body of the first `f`, the macro call `f(){}`, is reinterpreted as an invocation, the qualifier
+# `(/Verse.org/VerseTests/f:)` in the second `f` is resolved through both overloads. The macro call being reinterpreted
+# isn't a type macro, so `f` doesn't refer to a logical scope.
+assert_semantic_error(3587, 3518, 3532){ f():=f(){}; f():=(/Verse.org/VerseTests/f:)V }

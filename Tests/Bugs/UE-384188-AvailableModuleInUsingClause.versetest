@@ -1,0 +1,55 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `using` clause resolves its module reference in an earlier analysis phase than the one that
+# attaches attributes, so an @available module used to stay visible to packages uploaded before its
+# version gate, colliding with a same-named module of theirs.
+
+assert_valid:
+    vpackage(P0, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4120}
+            UI<public> := module:
+                widget<public> := class {}
+
+    vpackage(P1, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/SceneGraph }
+            UI<public> := module:
+                my_thing<public> := class {}
+            using { UI }
+            F<public>():my_thing =
+                my_thing{}
+
+# With nothing shadowing it, a gated module is not a name the consumer can `using` at all.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4120}
+            UI<public> := module:
+                widget<public> := class {}
+
+    vpackage(P1, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/SceneGraph }
+            using { UI }
+
+# Control: once the consumer meets the gate both modules exist and the name really is ambiguous.
+assert_semantic_error(3588, 3506, 3506):
+    vpackage(P0, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4120}
+            UI<public> := module:
+                widget<public> := class {}
+
+    vpackage(P1, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4120, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/SceneGraph }
+            UI<public> := module:
+                my_thing<public> := class {}
+            using { UI }
+            F<public>():my_thing =
+                my_thing{}

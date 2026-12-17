@@ -1,0 +1,56 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Integer arithmetic on the VVM beyond the int64 range, where the VM represents an
+# int as a heap integer (VHeapInt, 32-bit digits).
+# On the VVM int arithmetic is exact and can exceed signed 64-bit range.
+# `int / int` is an exact rational; Floor and Ceil round it
+# down and up. Every expected value below is the exact mathematical result.
+
+verse_vm_only{
+Pow2_63 : int = 9223372036854775807 + 1
+Pow2_64 : int = Pow2_63 * 2
+
+# Multiplying a heap integer by zero, on either side.
+assert{0 * Pow2_64 = 0}
+assert{Pow2_64 * 0 = 0}
+assert{-Pow2_64 * 0 = 0}
+
+# Division where the divisor's magnitude exceeds the dividend's.
+assert{Floor(5 / Pow2_64) = 0}
+assert{Ceil(5 / Pow2_64) = 1}
+assert{Floor(-5 / Pow2_64) = -1}
+assert{Ceil(-5 / Pow2_64) = 0}
+
+# Dividing a heap integer by a one-digit divisor other than 1.
+assert{Floor(Pow2_64 / 3) = 6148914691236517205}
+assert{Ceil(Pow2_64 / 3) = 6148914691236517206}
+assert{Floor(-Pow2_64 / 3) = -6148914691236517206}
+assert{Ceil(-Pow2_64 / 3) = -6148914691236517205}
+assert{Floor(Pow2_64 / 10) = 1844674407370955161}
+
+# Dividing by one and minus one.
+assert{Floor(Pow2_64 / 1) = Pow2_64}
+assert{Floor(Pow2_64 / -1) = -Pow2_64}
+
+# Multi-digit long division with coprime operands, chosen so that the first trial
+# quotient digit is too large and must be corrected.
+# U = 2^95 + 65534 * 2^32, V = 2^63 + 65535; U / V lies in (2^32 - 1, 2^32).
+U : int = 2147483648 * Pow2_64 + 65534 * 4294967296
+V : int = 9223372036854775807 + 65536
+assert{Floor(U / V) = 4294967295}
+assert{Ceil(U / V) = 4294967296}
+
+# U2 = 2^111 + 65534 * 2^32, V2 = 2^79 + 65535; U2 / V2 lies in (2^32 - 1, 2^32).
+U2 : int = 32768 * Pow2_64 * 4294967296 + 65534 * 4294967296
+V2 : int = 32768 * Pow2_64 + 65535
+assert{Floor(U2 / V2) = 4294967295}
+assert{Ceil(U2 / V2) = 4294967296}
+assert{Floor(-U2 / V2) = -4294967296}
+}
+
+bp_vm_only
+{
+# On the BPVM int is 64-bit and the same values overflow.
+assert_runtime_error("MathIntrinsicCallFailure"){(9223372036854775807 + 1) * 2}
+}

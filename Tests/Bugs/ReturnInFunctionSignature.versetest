@@ -1,0 +1,7 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `return` in a function's own signature, such as its return type, is analyzed before the function has a type.
+assert_semantic_error(3548){ F(X:int):int+(return) = 0 }
+
+assert_valid{ F():int = return 2 }

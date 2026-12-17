@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Concurrency }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -28,6 +29,28 @@ assert_semantic_error(3512):
     Main():void =
         when(F()){}
 
+# `when` requires all of `<transacts>` of its context, not only the `<reads>`
+# its guard is held to.
+assert_valid:
+    Main()<transacts>:void =
+        when(1){}
+
+assert_semantic_error(3512):
+    Main()<reads>:void =
+        when(1){}
+
+assert_semantic_error(3512):
+    Main()<writes><allocates>:void =
+        when(1){}
+
+assert_semantic_error(3512):
+    Main()<reads><allocates>:void =
+        when(1){}
+
+assert_semantic_error(3512):
+    Main()<reads><writes>:void =
+        when(1){}
+
 assert_semantic_error(3683):
     Main():void =
         loop:
@@ -43,17 +66,20 @@ assert_semantic_error(3683):
 int_ref := class:
     var Contents:int = 0
 
+# An initially succeeding guard runs the body once at registration; writes that
+# leave the guard succeeding do not re-run it.
 assert:
     var X:int = 0
     var Y:int = 1
-    when(X):
+    when(X >= 0):
         set Y = X
     Y = 0
     set X = 2
-    Y = 2
+    Y = 0
     set X = 3
-    Y = 3
+    Y = 0
 
+# The body runs once per failure-to-success transition.
 assert:
     var X:int = 0
     var Y:int = 1
@@ -64,15 +90,96 @@ assert:
     Y = 1
     set X = 3
     Y = 2
+    set X = 4
+    Y = 2
     set X = 2
     Y = 2
     set X = 3
     Y = 3
 
+# A value-preserving write does not produce a transition.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    when(X > 0):
+        set Y += 1
+    set X = X
+    Y = 0
+    set X = 1
+    Y = 1
+    set X = 1
+    Y = 1
+
+# A body that toggles its own guard is re-entered for the transition it caused:
+# the failure watcher is armed before the body runs.
+assert:
+    var X:int = 0
+    var Count:int = 0
+    when(X > 0):
+        set Count += 1
+        if (Count < 3):
+            set X = 0
+            set X = 1
+    set X = 1
+    Count = 3
+
+# Two whens whose bodies trigger each other through separate variables; each
+# body clears its own guard before triggering the other, so exactly one
+# watcher is armed on each variable at any time and the outcome does not
+# depend on delivery order. The chain terminates when the bound stops the
+# toggling.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    var Count:int = 0
+    when(X = 1):
+        set Count += 1
+        set X = 0
+        if (Count < 3):
+            set Y = 1
+    when(Y = 1):
+        set Count += 1
+        set Y = 0
+        if (Count < 3):
+            set X = 1
+    set X = 1
+    Count = 3
+
+# Delivery order across watchers of one variable follows the registration
+# order of their pending guards.
+assert:
+    var X:int = 0
+    var Order:[]int = array{}
+    when(X = 1):
+        set Order += array{1}
+    when(X = 1):
+        set Order += array{2}
+    set X = 1
+    Order = array{1, 2}
+
+# A still-failing guard re-evaluated by a write moves to the tail of its
+# variable's delivery list: after `set Y = 1` re-evaluates the first when
+# (whose guard also reads Y), the second when fires first on `set X = 1` even
+# though the first registered earlier. The spec says release should follow
+# registration (spawn) order; this pins the current implementation's known
+# divergence (see the implementation tracker, Q2) so a fix shows up here.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    var Order:[]int = array{}
+    when((X = 1) or (Y = 2)):
+        set Order += array{1}
+    when(X = 1):
+        set Order += array{2}
+    set Y = 1
+    Order = array{}
+    set X = 1
+    Order = array{2, 1}
+
 Cancel := module:
     F<public>(Y:int_ref)<suspends>:int =
         var X:int = 0
-        Task := when(X):
+        Task := when(X > 0):
             set Y.Contents = X
         Task.Cancel()
         set X = 1
@@ -92,125 +199,107 @@ assert_semantic_error(3509):
 assert:
     var X:int = 0
     var Y:int = 0
-    Task:task(void) = when(X):
+    Task:task(void) = when(X > 0):
         set Y = X
     set X = 1
     Y = 1
 
-assert:
-    var X:int = 2
-    var Y:int = 2
-    when(Y):
-        Z := if (Y < 0) then 0 else Y - 1
-        if (Z <> X):
-            set X = Z
-    when(X):
-        Z := if (X < 0) then 0 else X - 1
-        if (Z <> Y):
-            set Y = Z
-    X = -1
-    Y = 0
-
-# batch
+# batch: only the net transition at the end of the batch is observable.
 assert:
     var X:int = 1
     var Y:int = 1
     var Z:int = 0
-    when(X, Y):
-        set Z += X - Y
+    when(X < Y):
+        set Z += Y - X
     batch:
-        set X = 2
+        set X = 1
         set Y = 2
-    Z = 0
+    Z = 1
+    batch:
+        set Y = 5
+    Z = 1
+    batch:
+        set Y = 0
+        set Y = 9
+    Z = 1
+    batch:
+        set Y = 0
+    Z = 1
+    batch:
+        set Y = 7
+    Z = 7
 
 # Nested batches are equivalent to a single outer batch.
 assert:
     var X:int = 1
     var Y:int = 1
     var Z:int = 0
-    when(X, Y):
-        set Z += X - Y
+    when(X < Y):
+        set Z += Y - X
     batch:
-        set X = 2
+        set Y = 0
         batch:
             set Y = 2
-    Z = 0
+    Z = 1
 
-# Adjacent batches
+# A batch rolled back with its transaction produces no transition.
 assert:
     var X:int = 1
     var Y:int = 1
     var Z:int = 0
-    when(X, Y):
-        set Z += X - Y
-    batch:
-        set X = 1
-        set Y = 2
-    Z = -1 # Run the when once
-    batch:
-        set X = 3
-        set Y = 5
-    Z = -3 # Again, run the when once
-
-# Failing batch
-assert:
-    var X:int = 1
-    var Y:int = 1
-    var Z:int = 0
-    when(X, Y):
-        set Z += X - Y
+    when(X < Y):
+        set Z += Y - X
     if:
         batch:
-            set X = 1
             set Y = 2
             false?
+    Z = 0
     batch:
-        set X = 3
-        set Y = 5
-    Z = -2
+        set Y = 3
+    Z = 2
 
-# Resumptions in a batch use whatever batch was active at the resumption site
+# Resumptions use whatever batch is active at the resumption site. Outside a
+# batch, the intermediate state is a visible transition.
 BatchSpawn := module:
-    F<public>(X:int_ref, Y:int_ref, Event:event())<suspends>:void =
+    F<public>(X:int_ref, Event:event())<suspends>:void =
         Event.Await()
-        set X.Contents = 3
-        set Y.Contents = 4
+        set X.Contents = 0
+        set X.Contents = 5
 
 assert:
     Event := event(){}
     X := int_ref. Contents := 1
-    Y := int_ref. Contents := 1
     var Z:int = 0
-    when(X.Contents, Y.Contents). set Z += X.Contents - Y.Contents
-    batch. spawn. BatchSpawn.F(X, Y, Event)
+    when(X.Contents < 1). set Z += 1
+    spawn. BatchSpawn.F(X, Event)
     Z = 0
     Event.Signal()
     Z = 1
 
+# Inside a batch, only the end state counts, so the same intermediate
+# transition is invisible.
 assert:
     Event := event(){}
     X := int_ref. Contents := 1
-    Y := int_ref. Contents := 1
     var Z:int = 0
-    when(X.Contents, Y.Contents). set Z += X.Contents - Y.Contents
-    batch. spawn. BatchSpawn.F(X, Y, Event)
+    when(X.Contents < 1). set Z += 1
+    spawn. BatchSpawn.F(X, Event)
     Z = 0
     batch. Event.Signal()
-    Z = -1
+    Z = 0
 
 # then should use the enclosing scope's `batch`
 assert:
-    var X:int = 1
-    var Y:int = 1
+    var X:int = 2
     var Z:int = 0
-    when(X, Y):
-        set Z += X - Y
+    when(X < 1):
+        set Z += 1
     if:
         true?
         batch:
             if (true?):
-                set X = 2
-                set Y = 2
+                set X = 0
+                set X = 5
     Z = 0
 
 assert_semantic_error(3512):
@@ -225,9 +314,9 @@ assert:
         Z := X
         if (Z >= 3):
             break
-        when(Y):
+        when(Y > 0):
             set Result += Z
         set X += 1
     set Y = 1
-    Result = 0 + 1 + 2 + 0 + 1 + 2
+    Result = 0 + 1 + 2
 }

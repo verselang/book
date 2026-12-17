@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A class declared `@preload` (/Verse.org/Native/preload) still uses the assets of its members like any other class:
+# Incremental/08_used_assets_stable and AssetUsage/IncrementalAssetUsage establish that a MakeAsset in a member of a
+# content class makes its path a used asset of the package, and nothing says the attribute removes them. The stand-in
+# /UnrealEngine.com/Itemization declares an item_definition asset type so that the preload class names one, and a
+# local class inside a function exercises a preload class that is not pathable.
+
+incremental_compilation
+{
+    vpackage(Items, /UnrealEngine.com/Itemization, ?Scope:=PublicAPI, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            item_definition<public> := class<computes>(asset) {}
+
+    vpackage(P0, /Verse.org/VerseTests/Preload, ?Scope:=InternalAPI, ?Dependencies:=("Items", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /UnrealEngine.com/Itemization }
+            @preload
+            preloaded := class:
+                Item:item_definition = MakeAsset(item_definition, "/TestAssetPath/PreloadedItem")
+                Mesh:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/PreloadedMesh")
+            not_preloaded := class:
+                Other:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/NotPreloaded")
+    build_packages{}
+    expected_rebuild_set := array{ "Items", "P0" }
+    expected_used_assets(array{"P0"}) { array{ "/TestAssetPath/PreloadedItem", "/TestAssetPath/PreloadedMesh", "/TestAssetPath/NotPreloaded" } }
+}

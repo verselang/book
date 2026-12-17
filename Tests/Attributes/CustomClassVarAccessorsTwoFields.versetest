@@ -1,0 +1,64 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Archetype construction that initializes two accessor-backed `var` fields at once, for a plain Verse
+# class and for a Verse class derived from a native (UObject) class of the test library. Each value
+# given in the archetype goes through the field's setter and reads back through its getter, as the
+# "archetype construction" and "constructor functions" cases of Attributes/CustomClassVarAccessors.versetest
+# establish for one accessor field (`a{X := 111, Y := 222}` gives `A.X = 111`).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+two_accessors := class:
+    var X<getter(GetX)><setter(SetX)>:int = external{}
+    var Y<getter(GetY)><setter(SetY)>:int = external{}
+    GetX(:accessor)<transacts>:int = XData
+    SetX(:accessor, N:int)<transacts>:void = set XData = N
+    GetY(:accessor)<transacts>:int = YData
+    SetY(:accessor, N:int)<transacts>:void = set YData = N
+    var XData<private>:int = 0
+    var YData<private>:int = 0
+
+two_accessors_native_base := class(callable_class):
+    var X<getter(GetX)><setter(SetX)>:int = external{}
+    var Y<getter(GetY)><setter(SetY)>:int = external{}
+    GetX(:accessor)<transacts>:int = XData
+    SetX(:accessor, N:int)<transacts>:void = set XData = N
+    GetY(:accessor)<transacts>:int = YData
+    SetY(:accessor, N:int)<transacts>:void = set YData = N
+    var XData<private>:int = 0
+    var YData<private>:int = 0
+
+MakeTwoAccessors<constructor>(N:int) := two_accessors:
+    X := N
+    Y := N + 1
+
+MakeTwoAccessorsNativeBase<constructor>(N:int) := two_accessors_native_base:
+    X := N
+    Y := N + 1
+
+assert:
+    A := two_accessors{X := 1, Y := 2}
+    A.X = 1
+    A.Y = 2
+
+assert:
+    A := two_accessors_native_base{X := 3, Y := 4}
+    A.X = 3
+    A.Y = 4
+
+assert:
+    A := MakeTwoAccessors(5)
+    A.X = 5
+    A.Y = 6
+
+assert:
+    A := MakeTwoAccessorsNativeBase(7)
+    A.X = 7
+    A.Y = 8
+
+assert:
+    A := two_accessors_native_base{X := 3, Y := 4}
+    set A.Y = 9
+    A.X = 3
+    A.Y = 9

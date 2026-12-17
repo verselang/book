@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Constructor.versetest establishes that a `<constructor>` invocation inside an archetype
+# instantiation must construct the instantiated class or its immediate superclass (3635). A
+# constructor of a class unrelated to the instantiated class is rejected for the same reason.
+assert_semantic_error(3635):
+    class1<public> := class {}
+    class2<public> := class {}
+    MakeClass1<public><constructor>() := class1 {}
+    Main()<decides>:void =
+        class2:
+            MakeClass1<constructor>()

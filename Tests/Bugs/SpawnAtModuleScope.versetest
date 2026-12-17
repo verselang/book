@@ -1,0 +1,7 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `spawn` in a module-scope expression that is analyzed before the signature of `task` reports an error.
+assert_semantic_error(3601, 3512, 3539, 3502){ A:spawn{} }
+assert_semantic_error(3601, 3512, 3539, 3502){ A:type{spawn{}} }
+assert_semantic_error(3512, 3539, 3502){ using{spawn{}} }

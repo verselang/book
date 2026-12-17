@@ -1,0 +1,22 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# ToDiagnostic of class instances whose fields were not given at construction, so the value
+# printed is the field's default (or a subclass's overriding default). The expected format,
+# `(/Verse.org/VerseTests:)name{Field := Value}`, and the BPVM UObject-name alternative follow
+# the "Classes" section of Tests/Intrinsics/ToDiagnostic.versetest.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+TestDefaultFieldDiagnosticString(Value:any, ExpectedString:string, UObjectNameForClassPrefix:string)<reads><decides>:void=
+    Diagnostic := ToDiagnostic(Value)
+    if (Diagnostic.String <> ExpectedString and Diagnostic.String.Slice[0,UObjectNameForClassPrefix.Length] <> UObjectNameForClassPrefix):
+        DebugPrint("TestDefaultFieldDiagnosticString expected {ExpectedString} or {UObjectNameForClassPrefix}..., but got {Diagnostic.String}")
+        false?
+
+diag_default_class := class{X:int = 5}
+diag_override_class := class(diag_default_class){X<override>:int = 7}
+
+assert{TestDefaultFieldDiagnosticString[diag_default_class{}, "(/Verse.org/VerseTests:)diag_default_class\{X := 5\}", "diag_default_class /Engine/Transient.PlaceholderObjectForContentScope_0:diag_default_class_"]}
+assert{TestDefaultFieldDiagnosticString[diag_override_class{}, "(/Verse.org/VerseTests:)diag_override_class\{X := 7\}", "diag_override_class /Engine/Transient.PlaceholderObjectForContentScope_0:diag_override_class_"]}
+assert{TestDefaultFieldDiagnosticString[diag_default_class{X := 6}, "(/Verse.org/VerseTests:)diag_default_class\{X := 6\}", "diag_default_class /Engine/Transient.PlaceholderObjectForContentScope_0:diag_default_class_"]}

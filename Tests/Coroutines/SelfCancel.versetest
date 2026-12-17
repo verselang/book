@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Concurrency }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -29,20 +30,24 @@ assert:
     spawn{Npc.TryNavigate()}
     CoroUtils.Tick(1)
 
-# Signalling the event here causes this task to be cancelled.
-OnSimulate(Event:event(int))<suspends>:void =
-    CoroUtils.WaitTicks(1)
-    Event.Signal(3)
+test_native_cancel := class(test_native_defers):
+    Event:event(int)
 
-# This task should not be resumed when OnSimulate's cancellation finishes.
-AwaitEvent(Task:task(void), Event:event(int))<suspends>:void =
+    # Signalling the event here causes this task to be cancelled.
+    TaskA<override>()<suspends>:void =
+        CoroUtils.WaitTicks(1)
+        Event.Signal(3)
+
+# This task should not be resumed when TaskA's cancellation finishes.
+AwaitEvent(Obj:test_native_cancel, Event:event(int))<suspends>:void =
     loop:
         X := Event.Await()
         X = 3 or Err()
-        CancelAndForget(Task)
+        Obj.CancelTask()
 
 assert:
     Event := event(int){}
-    Task := spawn{OnSimulate(Event)}
-    spawn{AwaitEvent(Task, Event)}
+    Obj := test_native_cancel{Event := Event}
+    Obj.SpawnTask()
+    spawn{AwaitEvent(Obj, Event)}
     CoroUtils.Tick(1)

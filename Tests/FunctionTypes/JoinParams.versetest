@@ -1,0 +1,61 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Joining function types whose parameters are structured types. Function parameters are
+# contravariant, so the join of two function
+# types accepts only arguments that both functions accept: the parameter types are met. The
+# "Test joining function types" cases in FunctionTypes.versetest establish the join itself and that
+# an argument outside the met parameter type is rejected with 3509. Here the parameter types differ
+# only by class subtyping, inside an option, a tuple, a named parameter, so no conversion is needed.
+
+base_c := class{ Id:int = 0 }
+sub_a := class(base_c){ Id<override>:int = 1 }
+sub_b := class(base_c){ Id<override>:int = 2 }
+
+# Option parameters: ?sub_a meet ?base_c is ?sub_a.
+OptSub(X:?sub_a):int = if (V := X?) then V.Id else 0
+OptBase(X:?base_c):int = if (V := X?) then V.Id + 10 else 10
+PickOpt(B:logic):int =
+    F := if (B?) then OptSub else OptBase
+    F(option{sub_a{}})
+assert:
+    PickOpt(true) = 1
+    PickOpt(false) = 11
+
+assert_semantic_error(3509):
+    c0 := class{}
+    c1 := class(c0){}
+    G0(X:?c1):int = 0
+    G1(X:?c0):int = 1
+    H(B:logic):int =
+        F := if (B?) then G0 else G1
+        F(option{c0{}})
+
+# Tuple parameters: tuple(sub_a, int) meet tuple(base_c, int) is tuple(sub_a, int).
+TupSub(X:tuple(sub_a, int)):int = X(0).Id + X(1)
+TupBase(X:tuple(base_c, int)):int = X(1)
+PickTup(B:logic):int =
+    F := if (B?) then TupSub else TupBase
+    F((sub_a{}, 5))
+assert:
+    PickTup(true) = 6
+    PickTup(false) = 5
+
+assert_semantic_error(3509):
+    c0 := class{}
+    c1 := class(c0){}
+    G0(X:tuple(c1, int)):int = 0
+    G1(X:tuple(c0, int)):int = 1
+    H(B:logic):int =
+        F := if (B?) then G0 else G1
+        F((c0{}, 1))
+
+# Named parameters with defaults.
+NamedSub(?A:sub_a = sub_a{}):int = A.Id
+NamedBase(?A:base_c = sub_b{}):int = A.Id + 20
+PickNamed(B:logic):int =
+    F := if (B?) then NamedSub else NamedBase
+    F(?A := sub_a{})
+assert:
+    PickNamed(true) = 1
+    PickNamed(false) = 21

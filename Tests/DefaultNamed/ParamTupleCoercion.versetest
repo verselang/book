@@ -1,0 +1,36 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A function value with a positional and a named parameter, used through a function type whose named
+# parameter has a subtype of the function's own parameter type.
+# The rules used here: function parameters are contravariant, and `int <: rational`, so
+# `type{_(:int, ?X:rational):rational}` values may be used as `type{_(:int, ?X:int):rational}`.
+# The parameter type is a tuple with a named element, so the IR generator's NeedsCoercion compares the
+# named elements by name and then their value types. Tests/DefaultNamed/ParamCoercion.versetest covers
+# the single named parameter (no tuple). As for the similar coercions in DefaultNamed.versetest, the
+# BPVM does not implement this one (3502).
+
+verse_vm_only
+{
+NamedTupleCoercion := module:
+    F<public>(A:int, ?X:rational)<computes>:rational = X
+    Take<public>(G:type{_(:int, ?X:int)<computes>:rational})<computes>:rational = G(1, ?X := 3)
+
+assert:
+    NamedTupleCoercion.Take(NamedTupleCoercion.F) = 3
+
+assert:
+    K:type{_(:int, ?X:int)<computes>:rational} = NamedTupleCoercion.F
+    K(5, ?X := 4) = 4
+}
+
+bp_vm_only
+{
+assert_ir_error(3502):
+    NamedTupleCoercion := module:
+        F<public>(A:int, ?X:rational)<computes>:rational = X
+        Take<public>(G:type{_(:int, ?X:int)<computes>:rational})<computes>:rational = G(1, ?X := 3)
+
+    Main()<decides>:void =
+        NamedTupleCoercion.Take(NamedTupleCoercion.F) = 3
+}

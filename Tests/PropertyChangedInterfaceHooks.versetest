@@ -1,0 +1,116 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A var of a property_changed_interface class gets its ___PropertyInterface_On_<Var>_Changed hook when one of its attributes names the hook, as @replicated("RepNotify=___PropertyInterface_On_<Var>_Changed") does.
+assert_valid:
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("RepNotify=___PropertyInterface_On_X_Changed")
+                var X:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()
+
+# Any string argument of a multi-argument attribute can name the hook, positional or named.
+assert_valid:
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string, Other:string, ?Named:string = "")<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("Unrelated", "RepNotify=___PropertyInterface_On_X_Changed")
+                var X:int = 0
+
+                @test("Unrelated", "Unrelated", ?Named := "RepNotify=___PropertyInterface_On_Y_Changed")
+                var Y:int = 0
+
+            CallHooks(C:c):void =
+                C.___PropertyInterface_On_X_Changed()
+                C.___PropertyInterface_On_Y_Changed()
+
+# A var whose attributes don't name its hook gets no hook.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                var X:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()
+
+# A var replicated with a GroupedRepNotify gets no hook.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("GroupedRepNotify=OnRep_Grouped")
+                var X:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()
+
+# A var gets no hook from an attribute naming another var's hook.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("RepNotify=___PropertyInterface_On_Y_Changed")
+                var X:int = 0
+
+                @test("RepNotify=___PropertyInterface_On_Y_Changed")
+                var Y:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()
+
+# The hook is epic_internal: creator (PublicUser) code can't call it.
+assert_semantic_error(3593):
+    vpackage(P0, /Fortnite.com/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute<public> := class<computes>(attribute) {}
+            test<public><constructor>(Text:string)<computes> := test_attribute{}
+
+            c<public> := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("RepNotify=___PropertyInterface_On_X_Changed")
+                var X<public>:int = 0
+    vpackage(P1, /mytest.com/PropertyChangedInterfaceHooks, ?Scope:=PublicUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Fortnite.com/VerseTests/PropertyChangedInterfaceHooks }
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()

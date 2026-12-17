@@ -1,0 +1,39 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `tuple(int)` is a one-element tuple type, which is
+# not `int`. Joining two functions meets their parameter types
+# (parameters are contravariant), and FunctionTypes/JoinArity.versetest establishes that when
+# no argument is accepted by both functions the join cannot initialize a variable of either function
+# type: 3509 (ErrSemantic_IncompatibleArgument). Here one function takes a `tuple(int)` and the other
+# an `int`, in both branch orders.
+
+assert_semantic_error(3509):
+    G := module:
+        TakesOne<public>(X:tuple(int)):int = 1
+        TakesInt<public>(X:int):int = 2
+    Main():void =
+        F:type{_(:int):int} = if (true?) { G.TakesOne } else { G.TakesInt }
+
+assert_semantic_error(3509):
+    G := module:
+        TakesOne<public>(X:tuple(int)):int = 1
+        TakesInt<public>(X:int):int = 2
+    Main():void =
+        F:type{_(:int):int} = if (true?) { G.TakesInt } else { G.TakesOne }
+
+assert_semantic_error(3509):
+    G := module:
+        TakesOne<public>(X:tuple(int)):int = 1
+        TakesInt<public>(X:int):int = 2
+    Main():void =
+        F:type{_(:tuple(int)):int} = if (true?) { G.TakesInt } else { G.TakesOne }
+
+# Control: each function initializes a variable of its own function type.
+assert_valid:
+    G := module:
+        TakesOne<public>(X:tuple(int)):int = X(0)
+        TakesInt<public>(X:int):int = X
+    Main():void =
+        F1:type{_(:tuple(int)):int} = G.TakesOne
+        F2:type{_(:int):int} = G.TakesInt

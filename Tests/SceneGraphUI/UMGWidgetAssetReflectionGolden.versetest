@@ -1,0 +1,477 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Widget-blueprint asset reflection output compiles on both sides of the 44.00 gate. Each project
+# snippet is a golden digest from Engine/Restricted/NotForLicensees/Plugins/Verse/VerseUI/Source/
+# VerseUISceneGraphTestSuite/Golden (checked against the generator by SceneGraph.UI.Editor.UMGReflection),
+# copied verbatim; regenerate them together. The other packages are digest stand-ins that declare only
+# what the output names, with production access levels, @replicatable and the 44.00 module gate.
+#
+# Harness note: the project is InternalUser rather than PublicUser. The harness does not grant an
+# asset package the access to <epic_internal> definitions that production asset digests have.
+
+# A: below the gate the entity derives from the deprecated umg_widget, at 41.20 and at 43.00.
+assert_valid<depends_on_library>:
+    vpackage(P_ASSETS, /Verse.org/Assets, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            asset<native><public> := class<computes>{}
+            MakeAsset<native><public>(AssetType:subtype(asset), AssetPath:string)<converges>:AssetType
+
+    vpackage(P_NET, /Verse.org/Temporary/EpicGamesRestricted, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            using { /Verse.org/Native }
+            Network<public> := module:
+                @attribscope_data
+                replicated_attribute<epic_internal> := class<computes>(attribute):
+                    ReplicationArgs<epic_internal>:string = external{}
+                replicated<epic_internal><constructor>(ReplicationArgs:string)<computes>:replicated_attribute = external{}
+                @attribscope_struct
+                replicatable<epic_internal> := class<computes>(attribute){}
+
+    vpackage(P_VUI, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Assets }
+            UI<public> := module:
+                umg_widget_class_asset<native><epic_internal> := class<computes>(asset){}
+                umg_widget<native><epic_internal> := class:
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                ___DefaultEmptyString_Internal<epic_internal><localizes>:message = external{}
+
+    vpackage(P_SG, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /UnrealEngine.com/Temporary/UI }
+            entity<native><public> := class<concrete><castable>{}
+            UICore<public> := module:
+                @replicatable
+                localizable_message_internal<native><epic_internal> := struct<concrete>{}
+                umg_widget_base<native><epic_internal> := class(entity):
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                    CreateLocalizableMessage<native><protected>(Message:message)<transacts>:localizable_message_internal
+                    CreateMessage<native><protected>(LocalizableMessage:localizable_message_internal)<transacts>:message
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_DEP, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_SG)):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            DeprecatedSceneGraphUI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_PROJECT, /umgreflectiontest@fortnite.com/UMGReflectionTest, ?PackageType:=Assets, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4120, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, P_SG, P_DEP, "Verse/Verse")):
+        snippet:
+            WBP_Golden<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class((/UnrealEngine.com/Temporary/UI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            WBP_Golden_entity<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class<final>((/UnrealEngine.com/Temporary/DeprecatedSceneGraphUI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    set ___Caption_Internal_InternalMessage = CreateLocalizableMessage(___Caption_Internal)
+                    OnPropertyChanged("___Caption_Internal")
+                @replicated("RepNotify")
+                var ___Caption_Internal_InternalMessage<internal>:localizable_message_internal = localizable_message_internal{}
+                OnRep____Caption_Internal_InternalMessage<private>()<transacts>:void=
+                    set ___Caption_Internal = CreateMessage(___Caption_Internal_InternalMessage)
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            WBP_Golden_asset<epic_internal>:(/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset = MakeAsset((/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset, "/UMGReflectionTest/WBP_Golden.WBP_Golden_C")
+            using { /UnrealEngine.com/Temporary/DeprecatedSceneGraphUI }
+            using { /UnrealEngine.com/Temporary/UI }
+            using { /Verse.org/Assets }
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph }
+            using { /Verse.org/SceneGraph/UICore }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /Verse.org/Verse }
+            # Redirectors:
+
+assert_valid<depends_on_library>:
+    vpackage(P_ASSETS, /Verse.org/Assets, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            asset<native><public> := class<computes>{}
+            MakeAsset<native><public>(AssetType:subtype(asset), AssetPath:string)<converges>:AssetType
+
+    vpackage(P_NET, /Verse.org/Temporary/EpicGamesRestricted, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            using { /Verse.org/Native }
+            Network<public> := module:
+                @attribscope_data
+                replicated_attribute<epic_internal> := class<computes>(attribute):
+                    ReplicationArgs<epic_internal>:string = external{}
+                replicated<epic_internal><constructor>(ReplicationArgs:string)<computes>:replicated_attribute = external{}
+                @attribscope_struct
+                replicatable<epic_internal> := class<computes>(attribute){}
+
+    vpackage(P_VUI, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Assets }
+            UI<public> := module:
+                umg_widget_class_asset<native><epic_internal> := class<computes>(asset){}
+                umg_widget<native><epic_internal> := class:
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                ___DefaultEmptyString_Internal<epic_internal><localizes>:message = external{}
+
+    vpackage(P_SG, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /UnrealEngine.com/Temporary/UI }
+            entity<native><public> := class<concrete><castable>{}
+            UICore<public> := module:
+                @replicatable
+                localizable_message_internal<native><epic_internal> := struct<concrete>{}
+                umg_widget_base<native><epic_internal> := class(entity):
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                    CreateLocalizableMessage<native><protected>(Message:message)<transacts>:localizable_message_internal
+                    CreateMessage<native><protected>(LocalizableMessage:localizable_message_internal)<transacts>:message
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_DEP, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_SG)):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            DeprecatedSceneGraphUI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_PROJECT, /umgreflectiontest@fortnite.com/UMGReflectionTest, ?PackageType:=Assets, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, P_SG, P_DEP, "Verse/Verse")):
+        snippet:
+            WBP_Golden<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class((/UnrealEngine.com/Temporary/UI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            WBP_Golden_entity<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class<final>((/UnrealEngine.com/Temporary/DeprecatedSceneGraphUI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    set ___Caption_Internal_InternalMessage = CreateLocalizableMessage(___Caption_Internal)
+                    OnPropertyChanged("___Caption_Internal")
+                @replicated("RepNotify")
+                var ___Caption_Internal_InternalMessage<internal>:localizable_message_internal = localizable_message_internal{}
+                OnRep____Caption_Internal_InternalMessage<private>()<transacts>:void=
+                    set ___Caption_Internal = CreateMessage(___Caption_Internal_InternalMessage)
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            WBP_Golden_asset<epic_internal>:(/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset = MakeAsset((/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset, "/UMGReflectionTest/WBP_Golden.WBP_Golden_C")
+            using { /UnrealEngine.com/Temporary/DeprecatedSceneGraphUI }
+            using { /UnrealEngine.com/Temporary/UI }
+            using { /Verse.org/Assets }
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph }
+            using { /Verse.org/SceneGraph/UICore }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /Verse.org/Verse }
+            # Redirectors:
+
+# B: at the gate it derives from the gated umg_widget.
+assert_valid<depends_on_library>:
+    vpackage(P_ASSETS, /Verse.org/Assets, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            asset<native><public> := class<computes>{}
+            MakeAsset<native><public>(AssetType:subtype(asset), AssetPath:string)<converges>:AssetType
+
+    vpackage(P_NET, /Verse.org/Temporary/EpicGamesRestricted, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            using { /Verse.org/Native }
+            Network<public> := module:
+                @attribscope_data
+                replicated_attribute<epic_internal> := class<computes>(attribute):
+                    ReplicationArgs<epic_internal>:string = external{}
+                replicated<epic_internal><constructor>(ReplicationArgs:string)<computes>:replicated_attribute = external{}
+                @attribscope_struct
+                replicatable<epic_internal> := class<computes>(attribute){}
+
+    vpackage(P_VUI, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Assets }
+            UI<public> := module:
+                umg_widget_class_asset<native><epic_internal> := class<computes>(asset){}
+                umg_widget<native><epic_internal> := class:
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                ___DefaultEmptyString_Internal<epic_internal><localizes>:message = external{}
+
+    vpackage(P_SG, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /UnrealEngine.com/Temporary/UI }
+            entity<native><public> := class<concrete><castable>{}
+            UICore<public> := module:
+                @replicatable
+                localizable_message_internal<native><epic_internal> := struct<concrete>{}
+                umg_widget_base<native><epic_internal> := class(entity):
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                    CreateLocalizableMessage<native><protected>(Message:message)<transacts>:localizable_message_internal
+                    CreateMessage<native><protected>(LocalizableMessage:localizable_message_internal)<transacts>:message
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_DEP, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_SG)):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            DeprecatedSceneGraphUI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_PROJECT, /umgreflectiontest@fortnite.com/UMGReflectionTest, ?PackageType:=Assets, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4400, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, P_SG, P_DEP, "Verse/Verse")):
+        snippet:
+            WBP_Golden<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class((/UnrealEngine.com/Temporary/UI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            @available{MinUploadedAtFNVersion := 4400}
+            WBP_Golden_entity<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class<final>((/Verse.org/SceneGraph/UI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    set ___Caption_Internal_InternalMessage = CreateLocalizableMessage(___Caption_Internal)
+                    OnPropertyChanged("___Caption_Internal")
+                @replicated("RepNotify")
+                var ___Caption_Internal_InternalMessage<internal>:localizable_message_internal = localizable_message_internal{}
+                OnRep____Caption_Internal_InternalMessage<private>()<transacts>:void=
+                    set ___Caption_Internal = CreateMessage(___Caption_Internal_InternalMessage)
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            WBP_Golden_asset<epic_internal>:(/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset = MakeAsset((/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset, "/UMGReflectionTest/WBP_Golden.WBP_Golden_C")
+            using { /UnrealEngine.com/Temporary/UI }
+            using { /Verse.org/Assets }
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph }
+            using { /Verse.org/SceneGraph/UI }
+            using { /Verse.org/SceneGraph/UICore }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /Verse.org/Verse }
+            # Redirectors:
+
+# C: CONTROL for B. The 44.00 digest fails in a 43.00 project, so the gate in B is load-bearing: the gated base
+#    (/Verse.org/SceneGraph/UI:)umg_widget does not resolve (3506), and the rest follow from the unresolved base.
+assert_semantic_error<depends_on_library>(3506, 3523, 3506, 3506, 3506, 3506, 3506, 3506, 3506):
+    vpackage(P_ASSETS, /Verse.org/Assets, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            asset<native><public> := class<computes>{}
+            MakeAsset<native><public>(AssetType:subtype(asset), AssetPath:string)<converges>:AssetType
+
+    vpackage(P_NET, /Verse.org/Temporary/EpicGamesRestricted, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true):
+        snippet:
+            using { /Verse.org/Native }
+            Network<public> := module:
+                @attribscope_data
+                replicated_attribute<epic_internal> := class<computes>(attribute):
+                    ReplicationArgs<epic_internal>:string = external{}
+                replicated<epic_internal><constructor>(ReplicationArgs:string)<computes>:replicated_attribute = external{}
+                @attribscope_struct
+                replicatable<epic_internal> := class<computes>(attribute){}
+
+    vpackage(P_VUI, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Assets }
+            UI<public> := module:
+                umg_widget_class_asset<native><epic_internal> := class<computes>(asset){}
+                umg_widget<native><epic_internal> := class:
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                ___DefaultEmptyString_Internal<epic_internal><localizes>:message = external{}
+
+    vpackage(P_SG, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, "Verse/Verse")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /UnrealEngine.com/Temporary/UI }
+            entity<native><public> := class<concrete><castable>{}
+            UICore<public> := module:
+                @replicatable
+                localizable_message_internal<native><epic_internal> := struct<concrete>{}
+                umg_widget_base<native><epic_internal> := class(entity):
+                    Asset<native><epic_internal>:umg_widget_class_asset = external{}
+                    OnPropertyChanged<native><protected>(PropertyName:string)<transacts>:void
+                    CreateLocalizableMessage<native><protected>(Message:message)<transacts>:localizable_message_internal
+                    CreateMessage<native><protected>(LocalizableMessage:localizable_message_internal)<transacts>:message
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_DEP, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Role:=External, ?AllowNative:=true, ?Dependencies:=(P_SG)):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            DeprecatedSceneGraphUI<public> := module:
+                umg_widget<native><epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_PROJECT, /umgreflectiontest@fortnite.com/UMGReflectionTest, ?PackageType:=Assets, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P_ASSETS, P_NET, P_VUI, P_SG, P_DEP, "Verse/Verse")):
+        snippet:
+            WBP_Golden<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class((/UnrealEngine.com/Temporary/UI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            @available{MinUploadedAtFNVersion := 4400}
+            WBP_Golden_entity<scoped{/umgreflectiontest@fortnite.com/UMGReflectionTest}> := class<final>((/Verse.org/SceneGraph/UI:)umg_widget):
+                Asset<override>:umg_widget_class_asset = (/umgreflectiontest@fortnite.com/UMGReflectionTest:)WBP_Golden_asset
+                var Score<public><getter(Get___Score_Internal)><setter(Set___Score_Internal)>:int=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Score_Internal<epic_internal>:int=3
+                Get___Score_Internal<epic_internal>(:accessor)<transacts>:int=___Score_Internal
+                Set___Score_Internal<epic_internal>(:accessor, NewVal____Score_Internal:int)<transacts>:void=
+                    set ___Score_Internal = NewVal____Score_Internal
+                    OnPropertyChanged("___Score_Internal")
+                OnRep____Score_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Score_Internal")
+                var Caption<public><getter(Get___Caption_Internal)><setter(Set___Caption_Internal)>:message=external{}
+                @validator_ignore_access_specifiers
+                @replicated("RepNotify") var ___Caption_Internal<epic_internal>:message=___DefaultEmptyString_Internal
+                Get___Caption_Internal<epic_internal>(:accessor)<transacts>:message=___Caption_Internal
+                Set___Caption_Internal<epic_internal>(:accessor, NewVal____Caption_Internal:message)<transacts>:void=
+                    set ___Caption_Internal = NewVal____Caption_Internal
+                    set ___Caption_Internal_InternalMessage = CreateLocalizableMessage(___Caption_Internal)
+                    OnPropertyChanged("___Caption_Internal")
+                @replicated("RepNotify")
+                var ___Caption_Internal_InternalMessage<internal>:localizable_message_internal = localizable_message_internal{}
+                OnRep____Caption_Internal_InternalMessage<private>()<transacts>:void=
+                    set ___Caption_Internal = CreateMessage(___Caption_Internal_InternalMessage)
+                    OnPropertyChanged("___Caption_Internal")
+                OnRep____Caption_Internal<epic_internal>()<transacts>:void=
+                    OnPropertyChanged("___Caption_Internal")
+            WBP_Golden_asset<epic_internal>:(/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset = MakeAsset((/UnrealEngine.com/Temporary/UI:)umg_widget_class_asset, "/UMGReflectionTest/WBP_Golden.WBP_Golden_C")
+            using { /UnrealEngine.com/Temporary/UI }
+            using { /Verse.org/Assets }
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph }
+            using { /Verse.org/SceneGraph/UI }
+            using { /Verse.org/SceneGraph/UICore }
+            using { /Verse.org/Temporary/EpicGamesRestricted/Network }
+            using { /Verse.org/Verse }
+            # Redirectors:

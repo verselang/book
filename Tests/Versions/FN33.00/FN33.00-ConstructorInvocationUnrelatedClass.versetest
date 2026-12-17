@@ -1,0 +1,30 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `<constructor>` invocation of an unrelated class, on both sides of the 33.00 gate.
+# FN33.00-StrictConstructorFunctionInvocation.versetest establishes that before 33.00 the
+# constructor may be of any superclass of the instantiated class, not only the immediate one.
+# Classes/ConstructorInvocationUnrelatedClass.versetest and Constructor.versetest establish 3635
+# (ErrSemantic_ConstructorInvocationResultType) for a constructor of a class unrelated to the
+# instantiated class. An unrelated class is not a superclass under either rule, so it is 3635
+# below the gate as well as at it.
+
+assert_semantic_error(3635):
+    vpackage(P0, /M, ?UploadedAtFNVersion:=3299):
+        snippet:
+            class1<public> := class {}
+            class2<public> := class {}
+            MakeClass1<public><constructor>() := class1 {}
+            Main()<decides>:void =
+                class2:
+                    MakeClass1<constructor>()
+
+assert_semantic_error(3635):
+    vpackage(P0, /M, ?UploadedAtFNVersion:=3300):
+        snippet:
+            class1<public> := class {}
+            class2<public> := class {}
+            MakeClass1<public><constructor>() := class1 {}
+            Main()<decides>:void =
+                class2:
+                    MakeClass1<constructor>()

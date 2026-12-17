@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+inner := class(duplication_test_inner_base):
+    var X<override>:int = 42
+
+outer := class(duplication_test_outer_base):
+    Inner<override>:duplication_test_inner_base = inner{}
+
+# Native-backed objects from an aborted construction must remain safe for GC.
+# With --jobs, this also exercises construction and rollback on a worker thread.
+assert:
+    if:
+        Aborted := outer{}
+        Aborted.Inner.X = 42
+        false?
+    then:
+        false?
+    Committed := outer{}
+    Committed.Inner.X = 42
+
+# Nested construction must preserve distinct subobjects and their initial values.
+assert:
+    A := outer{}
+    B := outer{}
+    A <> B
+    A.Inner <> B.Inner
+    A.Inner.X = 42
+    B.Inner.X = 42

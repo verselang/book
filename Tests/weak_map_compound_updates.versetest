@@ -1,0 +1,359 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Updates to a persistent `var` `weak_map` entry through compound assignment and nested arrays must
+# be reported to the save service exactly once per write. Kept in its own package because of the
+# limit of three non-`class` persistent `weak_map`s per package.
+
+var IntData<public>:weak_map(persistent_key, int) = map{}
+
+var FloatData<public>:weak_map(persistent_key, float) = map{}
+
+var MatrixData<public>:weak_map(persistent_key, [][]int) = map{}
+
+# Has the `writes` effect, so `+=` with it on the right can't use the fast array append path.
+MakeRows<public>()<transacts>:[][]int = array{array{7, 8}}
+
+#-------------------------------------------------------------------------------------------------
+# Compound assignment to a whole entry
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    Persistence.Joined["IntData", Key, 0]
+    if:
+        set IntData[Key] = 10
+
+# `+=`
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] += 5
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    IntData[Key] = 15
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.IntData"
+    Updates[0](1) = "IntData"
+    Updates[0](2) = Key
+    Updates[0](3) = 15
+
+# `-=`
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] -= 3
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    IntData[Key] = 12
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "IntData"
+    Updates[0](2) = Key
+    Updates[0](3) = 12
+
+# `*=`
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] *= 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    IntData[Key] = 24
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "IntData"
+    Updates[0](2) = Key
+    Updates[0](3) = 24
+
+# Each compound assignment in one transaction is reported. The BPVM without AutoRTFM reports
+# each key once per transaction.
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] += 1
+        set IntData[Key] -= 2
+        set IntData[Key] *= 3
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    IntData[Key] = 69
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    verse_vm_only{Updates.Length = 3}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 3} else {Updates.Length = 1}}
+
+    for (Update : Updates):
+        Update(1) = "IntData"
+        Update(2) = Key
+        Update(3) = 69
+
+# Compound assignment, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] += 100
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(200)
+    IntData[Key] = 69
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Overwrite a whole entry several times in one transaction. Each write is reported with the final
+# value, except by the BPVM without AutoRTFM, which reports each key once per transaction.
+
+assert:
+    Key := Persistence.GetOrCreateKey(203)
+    Persistence.Joined["IntData", Key, 0]
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] = 1
+        set IntData[Key] = 2
+        set IntData[Key] = 3
+
+assert:
+    Key := Persistence.GetOrCreateKey(203)
+    IntData[Key] = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    verse_vm_only{Updates.Length = 3}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 3} else {Updates.Length = 1}}
+
+    for (Update : Updates):
+        Update(0) = "Verse.org/VerseTests.IntData"
+        Update(1) = "IntData"
+        Update(2) = Key
+        Update(3) = 3
+
+# `/=`
+
+assert:
+    Key := Persistence.GetOrCreateKey(201)
+    Persistence.Joined["FloatData", Key, 0.0]
+    if:
+        set FloatData[Key] = 10.0
+
+assert:
+    Key := Persistence.GetOrCreateKey(201)
+    Persistence.RecordUpdates()
+    if:
+        set FloatData[Key] /= 4.0
+
+assert:
+    Key := Persistence.GetOrCreateKey(201)
+    FloatData[Key] = 2.5
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.FloatData"
+    Updates[0](1) = "FloatData"
+    Updates[0](2) = Key
+    Updates[0](3) = 2.5
+
+#-------------------------------------------------------------------------------------------------
+# Nested arrays
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.Joined["MatrixData", Key, array{}]
+    if:
+        set MatrixData[Key] = array{array{1, 2}, array{3, 4}}
+
+# Write an element of a nested array
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.RecordUpdates()
+    if:
+        set MatrixData[Key][1][0] = 9
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    MatrixData[Key] = array{array{1, 2}, array{9, 4}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.MatrixData"
+    Updates[0](1) = "MatrixData"
+    Updates[0](2) = Key
+    Updates[0](3) = array{array{1, 2}, array{9, 4}}
+
+# Compound assignment to an element of a nested array
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.RecordUpdates()
+    if:
+        set MatrixData[Key][0][1] += 10
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    MatrixData[Key] = array{array{1, 12}, array{9, 4}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "MatrixData"
+    Updates[0](2) = Key
+    Updates[0](3) = array{array{1, 12}, array{9, 4}}
+
+# Append to a nested array
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.RecordUpdates()
+    if:
+        set MatrixData[Key][0] += array{5}
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    MatrixData[Key] = array{array{1, 12, 5}, array{9, 4}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "MatrixData"
+    Updates[0](2) = Key
+    Updates[0](3) = array{array{1, 12, 5}, array{9, 4}}
+
+# Append to an entry with a right side that writes, so the fast append path can't be used
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.RecordUpdates()
+    if:
+        set MatrixData[Key] += MakeRows()
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    MatrixData[Key] = array{array{1, 12, 5}, array{9, 4}, array{7, 8}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "MatrixData"
+    Updates[0](2) = Key
+    Updates[0](3) = array{array{1, 12, 5}, array{9, 4}, array{7, 8}}
+
+# Append to an entry whose result is used, so the fast append path can't be used
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.RecordUpdates()
+    if:
+        Result := (set MatrixData[Key] += array{array{6}})
+        Result.Length = 4
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    MatrixData[Key] = array{array{1, 12, 5}, array{9, 4}, array{7, 8}, array{6}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "MatrixData"
+    Updates[0](2) = Key
+    Updates[0](3) = array{array{1, 12, 5}, array{9, 4}, array{7, 8}, array{6}}
+
+# Write an element of a nested array that is out of bounds
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    Persistence.RecordUpdates()
+    if:
+        set MatrixData[Key][3][5] = 1
+
+assert:
+    Key := Persistence.GetOrCreateKey(202)
+    MatrixData[Key] = array{array{1, 12, 5}, array{9, 4}, array{7, 8}, array{6}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Writes to a non-persistent `weak_map` are not reported. It does not count against the limit of
+# persistent `weak_map`s.
+
+var SessionRowsData:weak_map(session_key, []int) = map{}
+
+assert:
+    Key := Session.GetOrCreateKey(204)
+    Persistence.RecordUpdates()
+    if:
+        set SessionRowsData[Key] = array{1, 2}
+        set SessionRowsData[Key][0] = 3
+        set SessionRowsData[Key][1] += 4
+        set SessionRowsData[Key] += array{5}
+
+assert:
+    Key := Session.GetOrCreateKey(204)
+    SessionRowsData[Key] = array{3, 6, 5}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Writes to two different persistent `weak_map`s in one transaction are both reported.
+
+assert:
+    Key := Persistence.GetOrCreateKey(205)
+    Persistence.Joined["IntData", Key, 0]
+    Persistence.Joined["FloatData", Key, 0.0]
+    Persistence.RecordUpdates()
+    if:
+        set IntData[Key] = 5
+        set FloatData[Key] = 2.5
+
+assert:
+    Key := Persistence.GetOrCreateKey(205)
+    IntData[Key] = 5
+    FloatData[Key] = 2.5
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 2
+
+    # The order the updates are reported in is unspecified.
+    IntUpdates := for (Update : Updates, Update(1) = "IntData"). Update
+    IntUpdates.Length = 1
+    IntUpdates[0](0) = "Verse.org/VerseTests.IntData"
+    IntUpdates[0](2) = Key
+    IntUpdates[0](3) = 5
+
+    FloatUpdates := for (Update : Updates, Update(1) = "FloatData"). Update
+    FloatUpdates.Length = 1
+    FloatUpdates[0](0) = "Verse.org/VerseTests.FloatData"
+    FloatUpdates[0](2) = Key
+    FloatUpdates[0](3) = 2.5

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Test various kinds of invalid attributes.
 assert_semantic_error(3553){@int X:int=0}
@@ -10,7 +11,7 @@ assert_semantic_error(3553){F()<computes>:int=1; @F() X:int=0}
 # semicolon.
 assert_syntax_error(3100){"@doc; X:int=4"}
 assert_syntax_error(3100){"@doc foo X:int=4"}
-assert_syntax_error(3101){"@<doc<foo>> X:int=4"}
+assert_syntax_error(3100){"@<doc<foo>> X:int=4"}
 assert_syntax_error(3100){"@doc:foo X:int=4"}
 
 assert_valid_syntax {"@doc X:int=4"}
@@ -21,9 +22,9 @@ assert_valid_syntax {"@doc X:int=4"}
 assert_valid_syntax {"@doc\nX:int=4"}
 
 # specifiers don't go where attributes go
-assert_syntax_error(3101){"<doc> X:int=4"}
-assert_syntax_error(3101){"<doc>\nX:int=4"}
-assert_syntax_error(3101){"<doc> \nX:int=4"}
+assert_syntax_error(3100){"<doc> X:int=4"}
+assert_syntax_error(3100){"<doc>\nX:int=4"}
+assert_syntax_error(3100){"<doc> \nX:int=4"}
 
 assert_valid_syntax {"@doc @moc X:int=4"}
 assert_valid_syntax {"@doc@moc X:int=4"}
@@ -39,8 +40,8 @@ assert_syntax_error(3101){"X:int=4@doc()"}
 
 # specifiers go in some of these places
 assert_valid_syntax      {"X<doc()>:int=4"}
-assert_syntax_error(3101){"X:<doc()>int=4"}
-assert_syntax_error(3101){"X:int=<doc()>4"}
+assert_syntax_error(3100){"X:<doc()>int=4"}
+assert_syntax_error(3100){"X:int=<doc()>4"}
 assert_valid_syntax      {"X:int=4<doc()>"}
 
 # access specifiers are only allowed with postfix specifier syntax, not as prefix attributes
@@ -51,3 +52,40 @@ assert_semantic_error(3593,3596){ C := class { @protected m0:int }}
 # Attribute classes should not be usable as a superclass outside of epic_internal modules.
 assert_valid               { vpackage(P,/Verse.org   ,?Scope:=InternalAPI) { snippet { c := class(public){} } } }
 assert_semantic_error(3552){ vpackage(P,/NotVerse.org,?Scope:=PublicUser ) { snippet { c := class(public){} } } }
+
+# Test combinations of attributes on qualified definitions
+assert_roundtrip{@doc("Some docstring") (/Qualified/path:)Function<override>(X:int):int = X}
+assert_roundtrip{@doc("Some docstring") (/Qualified/path:)X}
+assert_roundtrip{@doc("Some docstring") (/Qualified/path:)X:int = 10}
+assert_roundtrip{@doc("Some docstring") (/Qualified/path:)X<public>:int = 10}
+assert_roundtrip{@doc("Some docstring") @editable (/Qualified/path:)X<public><predicts>:int = 10}
+assert_roundtrip{@doc("Some docstring") @editable (/Qualified/path:)X<public><predicts>:int = 10}
+
+# Same as above but with newlines
+assert_roundtrip{
+@doc("Some docstring")
+(/Qualified/path:)Function<override>(X:int):int = X}
+assert_roundtrip{
+@doc("Some docstring")
+(/Qualified/path:)X}
+assert_roundtrip{
+@doc("Some docstring")
+(/Qualified/path:)X:int = 10}
+assert_roundtrip{
+@doc("Some docstring")
+(/Qualified/path:)X<public>:int = 10}
+assert_roundtrip{
+@doc("Some docstring")
+@editable
+(/Qualified/path:)X<public><predicts>:int = 10}
+
+
+# Versions of the above but with no space between the attribute and the qualifier.
+# Cannot include them due to whitespace preservation deficiencies through the VST + printer
+<#
+assert_roundtrip{@doc("Some docstring")(/Qualified/path:)Function<override>(X:int):int = X}
+assert_roundtrip{@doc("Some docstring")(/Qualified/path:)X}
+assert_roundtrip{@doc("Some docstring")(/Qualified/path:)X:int = 10}
+assert_roundtrip{@doc("Some docstring")(/Qualified/path:)X<public>:int = 10}
+assert_roundtrip{@doc("Some docstring") @editable(/Qualified/path:)X<public><predicts>:int = 10}
+#>

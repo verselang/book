@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 using { /Verse.org/Persona }
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -479,6 +480,63 @@ assert:
     Logger.IntData = 19
     Logger.FloatData = 13.0
 
+# Field names that aren't indices of the list of types are skipped
+assert:
+    X := FromJson["\{\"2\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+assert:
+    X := FromJson["\{\"-1\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+assert:
+    X := FromJson["\{\"4294967295\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+# Field names that a strtoull-style parse would alias to an index of the list are skipped
+assert:
+    X := FromJson["\{\"-18446744073709551615\":\{\"(/Verse.org/VerseTests/float_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+assert:
+    X := FromJson["\{\"+1\":\{\"(/Verse.org/VerseTests/float_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+assert:
+    X := FromJson["\{\"0x1\":\{\"(/Verse.org/VerseTests/float_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+assert:
+    X := FromJson["\{\" 1\":\{\"(/Verse.org/VerseTests/float_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+assert:
+    X := FromJson["\{\"\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+# A skipped field name doesn't stop the fields after it from being parsed
+assert:
+    X := FromJson["\{\"x\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":1\},\"0\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (option{int_wrapper{Data := 42}}, false)
+
+# Field names with leading zeros are decimal, not octal: "0010" is index 10, not 8
+assert:
+    X := FromJson["\{\"0010\":\{\"(/Verse.org/VerseTests/float_wrapper:)Data\":7.0\}\}", (int_wrapper, int_wrapper, int_wrapper, int_wrapper, int_wrapper, int_wrapper, int_wrapper, int_wrapper, float_wrapper, int_wrapper, float_wrapper)]
+    X.Length = 11
+    not X[8]?
+    Y := UnsafeCast(X[10]?, float_wrapper)
+    Y.Data = 7.0
+
+# Non-ASCII digits (here U+0663, Arabic-Indic three) aren't indices
+assert:
+    X := FromJson["\{\"٣\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
+# Two names for one index leave it unset, since either value would depend on map iteration order
+assert:
+    X := FromJson["\{\"0\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":1\},\"00\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":2\}\}", (int_wrapper, float_wrapper)]
+    X = (false, false)
+
 # Recursive types
 int_cons := class<concrete>:
   Head:int = 0
@@ -553,3 +611,54 @@ assert:
 
 assert:
     not FromJson["\{\"(/Verse.org/VerseTests/NonConcrete/class1:)X\":true\}", NonConcrete.class1]
+
+# Types with no possible value are rejected, so a response can never need one
+Uninhabited := module:
+    enum0<public> := enum:
+    emptyint<public> := type{_X:int where _X > 100, _X < 100}
+    emptyfloat<public> := type{_X:float where _X > 1.0, _X < 1.0}
+    with_enum0<public> := struct:
+        E<public>:enum0
+    with_false<public> := struct:
+        F<public>:false
+    with_emptyint<public> := struct:
+        I<public>:emptyint
+    with_emptyfloat<public> := struct:
+        F<public>:emptyfloat
+    in_option<public> := struct:
+        O<public>:?enum0
+    in_array<public> := struct:
+        A<public>:[]emptyint
+    in_map<public> := struct:
+        M<public>:[int]false
+    in_nested<public> := struct:
+        N<public>:with_enum0
+    # A plain ToJson[false] picks the []type overload, so false is passed as a type here
+    SchemaOf<public>(T:type)<transacts><decides>:string = ToJson[T]
+
+assert:
+    not ToJson[Uninhabited.with_enum0]
+    not ToJson[Uninhabited.with_false]
+    not ToJson[Uninhabited.with_emptyint]
+    not ToJson[Uninhabited.with_emptyfloat]
+    not ToJson[Uninhabited.in_option]
+    not ToJson[Uninhabited.in_array]
+    not ToJson[Uninhabited.in_map]
+    not ToJson[Uninhabited.in_nested]
+    not Uninhabited.SchemaOf[false]
+
+# Persona.Cast rejects parametric classes and structs whose runtime type arguments are erased.
+ParametricCast := module:
+    box_class<public>(t:type) := class:
+        Data<public>:t
+    box_struct<public>(t:type) := struct:
+        Data<public>:t
+
+assert:
+    ClassObj := ParametricCast.box_class(int){Data := 42}
+    not Cast[ClassObj, ParametricCast.box_class(float)]
+    not Cast[ClassObj, ParametricCast.box_class(int)]
+    StructVal := ParametricCast.box_struct(int){Data := 42}
+    not Cast[StructVal, ParametricCast.box_struct(float)]
+    not Cast[StructVal, ParametricCast.box_struct(int)]
+    Cast[int_wrapper{Data := 7}, int_wrapper].Data = 7

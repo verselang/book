@@ -1,0 +1,112 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Auto-qualification prints the qualified program back as source (AutoQualification.versetest
+# establishes the qualifiers and the layout). These cover the comparison, logical and compound
+# assignment operators, `not`, `break` and a `var` with a write access specifier.
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(X:int, Y:int)<decides><computes>:void = X > Y
+){
+(/A:)F((local:)X:(/Verse.org/Verse:)int, (local:)Y:(/Verse.org/Verse:)int)<decides><computes>:void = 
+        (local:)X > (local:)Y
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(X:int, Y:int)<decides><computes>:void = X >= Y
+){
+(/A:)F((local:)X:(/Verse.org/Verse:)int, (local:)Y:(/Verse.org/Verse:)int)<decides><computes>:void = 
+        (local:)X >= (local:)Y
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(X:int, Y:int)<decides><computes>:void = X <> Y
+){
+(/A:)F((local:)X:(/Verse.org/Verse:)int, (local:)Y:(/Verse.org/Verse:)int)<decides><computes>:void = 
+        (local:)X <> (local:)Y
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(X:int, Y:int)<decides><computes>:void = not X = Y
+){
+(/A:)F((local:)X:(/Verse.org/Verse:)int, (local:)Y:(/Verse.org/Verse:)int)<decides><computes>:void = 
+        not (local:)X = (local:)Y
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(X:int, Y:int)<decides><computes>:void = X < Y or X > Y
+){
+(/A:)F((local:)X:(/Verse.org/Verse:)int, (local:)Y:(/Verse.org/Verse:)int)<decides><computes>:void = 
+        (local:)X < (local:)Y or (local:)X > (local:)Y
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(X:int, Y:int)<decides><computes>:void = X <= Y and X >= Y
+){
+(/A:)F((local:)X:(/Verse.org/Verse:)int, (local:)Y:(/Verse.org/Verse:)int)<decides><computes>:void = 
+        (local:)X <= (local:)Y and (local:)X >= (local:)Y
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        c := class:
+          var V:float = 1.0
+          Update()<transacts>:void = 
+            block:
+              set V -= 1.0
+              set V *= 2.0
+              set V /= 4.0
+){
+(/A:)c := 
+        class{
+            var (/A/c:)V:(/Verse.org/Verse:)float = 
+                    1.0
+            (/A/c:)Update()<transacts>:void = 
+                    block{
+                        set (/A/c:)V -= 1.0
+                        set (/A/c:)V *= 2.0
+                        set (/A/c:)V /= 4.0
+                    }
+        }
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        Spin():void = 
+            loop:
+                break
+){
+(/A:)Spin():void = 
+        loop{
+            break
+        }
+}
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        c := class:
+          var<private> V<public>:int = 1
+){
+(/A:)c := 
+        class{
+            var<private> (/A/c:)V<public>:(/Verse.org/Verse:)int = 
+                    1
+        }
+}

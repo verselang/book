@@ -1,0 +1,76 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestSubobjectRenaming }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestUFunctionMarshalling }
+
+# Exercises UFunction parameter marshalling: `CallFunctionByNameWithArguments` imports the command arguments into the
+# generated `Argument` parameter, and `InvokeCalleeThunk` converts it back to VValues for the Verse callee.
+
+marshalling_target := class<computes>:
+    M0():void =
+        CoroUtils.LogEvent("M0;")
+    MI(I:int):void =
+        CoroUtils.LogEvent("MI {I};")
+    MF(F:float):void =
+        CoroUtils.LogEvent(if (F = 2.5) then "MF ok;" else "MF bad;")
+    ML(L:logic):void =
+        CoroUtils.LogEvent(if (L?) then "ML true;" else "ML false;")
+    MS(S:string):void =
+        CoroUtils.LogEvent("MS {S};")
+    MA(A:[]int):void =
+        CoroUtils.LogEvent("MA {A.Length};")
+    M2(A:int, B:float):void =
+        CoroUtils.LogEvent(if (B = 2.5) then "M2 {A} ok;" else "M2 {A} bad;")
+    M3(A:int, S:string, L:logic):void =
+        CoroUtils.LogEvent("M3 {A} {S} {if (L?) then "true" else "false"};")
+
+# Instances of classes with a native ancestor are UObjects even when not module-toplevel
+native_parented_target := class<computes>(a_class):
+    M0():void =
+        CoroUtils.LogEvent("NP M0;")
+    MI(I:int):void =
+        CoroUtils.LogEvent("NP MI {I};")
+
+# Module-toplevel objects are UObjects, which `CallFunctionByNameWithArguments` requires
+Target:marshalling_target = marshalling_target{}
+NativeParentedTarget:native_parented_target = native_parented_target{}
+
+Check(Command:string, Expected:string):void =
+    CoroUtils.ResetThenLogEvent("")
+    Error := CallUFunctionByName(Target, Command)
+    if (not Error = ""):
+        Err("`{Command}`: {Error}")
+    Actual := CoroUtils.GetEventLogString()
+    if (not Actual = Expected):
+        Err("`{Command}` expected:\n{Expected}\nactual:\n{Actual}")
+
+CheckMethod(Label:string, Func:any, Arguments:string, Expected:string):void =
+    CoroUtils.ResetThenLogEvent("")
+    Error := CallMethodValue(Func, Arguments)
+    if (not Error = ""):
+        Err("`{Label}`: {Error}")
+    Actual := CoroUtils.GetEventLogString()
+    if (not Actual = Expected):
+        Err("`{Label}` expected:\n{Expected}\nactual:\n{Actual}")
+
+verse_vm_only {
+assert:
+    Check("M0", "M0;")
+    Check("MI 5", "MI 5;")
+    Check("MF 2.5", "MF ok;")
+    Check("ML true", "ML true;")
+    Check("MS \"hello\"", "MS hello;")
+    Check("MA (1,2,3)", "MA 3;")
+    Check("M2 (Elem0=7,Elem1=2.5)", "M2 7 ok;")
+    Check("M3 (Elem0=1,Elem1=\"abc\",Elem2=true)", "M3 1 abc true;")
+
+    CheckMethod("Target.M0", Target.M0, "", "M0;")
+    CheckMethod("Target.MI", Target.MI, "5", "MI 5;")
+    CheckMethod("NativeParentedTarget.M0", NativeParentedTarget.M0, "", "NP M0;")
+    CheckMethod("NativeParentedTarget.MI", NativeParentedTarget.MI, "5", "NP MI 5;")
+    LocalNativeParented := native_parented_target{}
+    CheckMethod("LocalNativeParented.M0", LocalNativeParented.M0, "", "NP M0;")
+    CheckMethod("LocalNativeParented.MI", LocalNativeParented.MI, "5", "NP MI 5;")
+}

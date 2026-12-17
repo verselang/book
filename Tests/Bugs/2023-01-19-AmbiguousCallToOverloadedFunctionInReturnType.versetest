@@ -1,5 +1,6 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
-assert_semantic_error(3502, 3502, 3509, 3502, 3511, 3512, 3532):
+assert_semantic_error(3502, 3502, 3502, 3509, 3511, 3512, 3532):
     a():a[]={}
     a():a[]={}

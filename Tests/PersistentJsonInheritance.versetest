@@ -1,0 +1,156 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Loading `persistable` subclasses: a value saved through a field or argument of a superclass type loads as the
+# class named by `$class_name` (`verse.PersistablePolymorphicLoad`, on by default).
+# Field order in the JSON differs between runtimes and object representations, so these tests compare loaded
+# values, not JSON text. The literal JSON is the format both runtimes write, so it also covers saves moving
+# between BPVM and VerseVM. Saves name the class by its full Verse path. Older saves, which name it relative to its
+# package or not at all, load as the declared class: they predate persistable subclasses.
+
+inh_base := class<abstract><persistable>:
+    A:int = 0
+inh_derived := class<persistable>(inh_base):
+    B:int = 0
+inh_leaf := class<final><persistable>(inh_derived):
+    C:int = 0
+inh_holder := class<final><persistable>:
+    X:inh_base = inh_derived{}
+    Y:[]inh_base = array{}
+    Z:[int]inh_base = map{}
+    W:?inh_base = false
+
+np_base := class:
+    A:int = 0
+
+# A field of the superclass type round-trips a subclass.
+assert:
+    H := Persistence.FromJson[Persistence.ToJson[inh_holder{X := inh_leaf{A := 1, B := 2, C := 3}}], inh_holder]
+    L := inh_leaf[H.X]
+    L.A = 1
+    L.B = 2
+    L.C = 3
+
+# Top-level values load as the named subclass.
+assert:
+    L := inh_leaf[Persistence.FromJson[Persistence.ToJson[inh_leaf{A := 1, B := 2, C := 3}], inh_base]]
+    L.A = 1
+    L.B = 2
+    L.C = 3
+
+assert:
+    L := inh_leaf[Persistence.FromJson["\{\"$class_name\":\"/Verse.org/VerseTests/inh_leaf\",\"x_A\":1,\"x_B\":2,\"x_C\":3\}", inh_base]]
+    L.A = 1
+    L.B = 2
+    L.C = 3
+
+# Arrays, maps and options resolve each element.
+assert:
+    H := Persistence.FromJson[
+        Persistence.ToJson[inh_holder{
+            Y := array{inh_derived{B := 1}, inh_leaf{C := 2}},
+            Z := map{1 => inh_leaf{C := 3}, 2 => inh_derived{B := 4}},
+            W := option{inh_leaf{C := 5}}}],
+        inh_holder]
+    D0 := inh_derived[H.Y[0]]
+    not inh_leaf[D0]
+    D0.B = 1
+    inh_leaf[H.Y[1]].C = 2
+    inh_leaf[H.Z[1]].C = 3
+    D2 := inh_derived[H.Z[2]]
+    not inh_leaf[D2]
+    D2.B = 4
+    inh_leaf[H.W?].C = 5
+
+# Subclass fields missing from the JSON take their defaults.
+assert:
+    L := inh_leaf[Persistence.FromJson["\{\"$class_name\":\"/Verse.org/VerseTests/inh_leaf\",\"x_A\":1\}", inh_base]]
+    L.A = 1
+    L.B = 0
+    L.C = 0
+
+# A full path that doesn't name the declared class or a loaded subclass of it loads as the declared class.
+assert:
+    D := Persistence.FromJson["\{\"$class_name\":\"/Verse.org/VerseTests/no_such_class\",\"x_A\":1,\"x_B\":2\}", inh_derived]
+    not inh_leaf[D]
+    D.A = 1
+    D.B = 2
+
+assert:
+    D := Persistence.FromJson["\{\"$class_name\":\"/Verse.org/VerseTests/np_base\",\"x_A\":1,\"x_B\":2\}", inh_derived]
+    not inh_leaf[D]
+    D.B = 2
+
+# A superclass isn't a match either.
+assert:
+    L := Persistence.FromJson["\{\"$class_name\":\"/Verse.org/VerseTests/inh_derived\",\"x_A\":1,\"x_B\":2,\"x_C\":3\}", inh_leaf]
+    L.C = 3
+
+# Only the exact full path matches, not the same class name under another package's path.
+assert:
+    D := Persistence.FromJson["\{\"$class_name\":\"/Other.org/VerseTests/inh_leaf\",\"x_A\":1,\"x_B\":2\}", inh_derived]
+    not inh_leaf[D]
+    D.B = 2
+
+# The Verse domain matches case-insensitively, as `FVersePath` compares it; the rest of the path is case-sensitive.
+assert:
+    L := inh_leaf[Persistence.FromJson["\{\"$class_name\":\"/VERSE.ORG/VerseTests/inh_leaf\",\"x_A\":1,\"x_B\":2,\"x_C\":3\}", inh_derived]]
+    L.C = 3
+
+assert:
+    D := Persistence.FromJson["\{\"$class_name\":\"/Verse.org/versetests/inh_leaf\",\"x_A\":1,\"x_B\":2\}", inh_derived]
+    not inh_leaf[D]
+    D.B = 2
+
+# An abstract class can't be built.
+assert:
+    not Persistence.FromJson["\{\"$class_name\":\"/Verse.org/VerseTests/inh_base\",\"x_A\":1\}", inh_base]
+
+# Older formats load as the declared class whatever they name, even a subclass, a class elsewhere or a class that
+# doesn't exist: the per-class UPackage format (base name, UPackage named after the mangled path), the shared-package
+# format (mangled path), and no class name at all.
+legacy_mod := module:
+    legacy_base<public> := class<persistable>:
+        A<public>:int = 0
+    legacy_leaf<public> := class<final><persistable>(legacy_base):
+        B<public>:int = 0
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse/legacy_mod_legacy_base\",\"$class_name\":\"legacy_base\",\"x_A\":1\}", legacy_mod.legacy_base]
+    not legacy_mod.legacy_leaf[X]
+    X.A = 1
+
+legacy_holder := class<final><persistable>:
+    X:legacy_mod.legacy_base = legacy_mod.legacy_base{}
+
+assert:
+    H := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse/legacy_holder\",\"$class_name\":\"legacy_holder\",\"x_X\":\{\"$package_name\":\"/SolIdeDataSources/_Verse/legacy_mod_legacy_base\",\"$class_name\":\"legacy_base\",\"x_A\":2\}\}", legacy_holder]
+    not legacy_mod.legacy_leaf[H.X]
+    H.X.A = 2
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"legacy_mod-legacy_base\",\"x_A\":3\}", legacy_mod.legacy_base]
+    not legacy_mod.legacy_leaf[X]
+    X.A = 3
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"legacy_mod-legacy_leaf\",\"x_A\":4,\"x_B\":5\}", legacy_mod.legacy_base]
+    not legacy_mod.legacy_leaf[X]
+    X.A = 4
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"np_base\",\"x_A\":5\}", legacy_mod.legacy_base]
+    not legacy_mod.legacy_leaf[X]
+    X.A = 5
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"no_such_class\",\"x_A\":6\}", legacy_mod.legacy_base]
+    not legacy_mod.legacy_leaf[X]
+    X.A = 6
+
+assert:
+    X := Persistence.FromJson["\{\"x_A\":7\}", legacy_mod.legacy_base]
+    not legacy_mod.legacy_leaf[X]
+    X.A = 7

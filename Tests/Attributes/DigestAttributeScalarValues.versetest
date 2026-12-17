@@ -1,0 +1,55 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Digests of attribute arguments of logic and character kinds. A digest reproduces each attribute
+# argument as a literal of the same value (Attributes/DigestAttributeValues.versetest: `'b'` stays
+# `'b'`). `0oXX` is a char of 1-2 hex digits and `0uX...`
+# a Unicode code point (char32); `false` is the logic literal.
+
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI):
+        snippet:
+            Module<public> := module:
+                @attribscope_data
+                attr<public> := class<computes>(attribute):
+                    L<public>:logic = true
+                    C32<public>:char32 = 0u0061
+                    C8<public>:char = 'a'
+
+                Class<public> := class:
+                    @attr{L := false, C32 := 0u1F600, C8 := 0o7F}
+                    Field<protected>:int = 0
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                L<public>:logic = external {}
+
+                C32<public>:char32 = external {}
+
+                C8<public>:char = external {}
+
+            Class<public> := class:
+                @attr {L := false; C32 := 0u1F600; C8 := 0o7F}
+                Field<protected>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                L<public>:logic = external {}
+
+                C32<public>:char32 = external {}
+
+                C8<public>:char = external {}
+
+            Class<public> := class:
+                @attr {L := false; C32 := 0u1F600; C8 := 0o7F}
+                Field<protected>:int = external {}
+}

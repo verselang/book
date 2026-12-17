@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -74,6 +75,79 @@ assert_semantic_error<depends_on_library>(3671, 3671, 3558, 3558) {
         var X<getter(GetX)><setter(SetX)>:int = external{}
         GetX(:accessor)<transacts>:int = 0
         SetX(:int)<transacts>:int = 4                                           # wrong setter type
+}
+
+# an accessor with a single definition must still take :accessor first, since the VM always passes it
+assert_semantic_error<depends_on_library>(3671, 3671, 3558, 3558) {
+    a := class:
+        var X<getter(GetX)><setter(SetX)>:int = external{}
+        GetX(N:int)<transacts>:int = N                                          # first parameter isn't :accessor
+        SetX(:accessor, :int)<transacts>:void = false
+
+    b := class:
+        var X<getter(GetX)><setter(SetX)><remover(RemoveX)>:[int]int = external{}
+        GetX(:accessor)<transacts>:[int]int = map{}
+        GetX(:accessor, K:int)<transacts><decides>:int = 0
+        SetX(:accessor, :[int]int)<transacts>:void = false
+        SetX(:accessor, K:int, V:int)<transacts><decides>:void = false
+        RemoveX(K:int)<transacts>:void = false                                  # first parameter isn't :accessor
+}
+
+# every accessor overload must match a level of the field, since the VM finds accessors by parameter count
+assert_semantic_error<depends_on_library>(3671, 3671, 3671, 3671, 3558, 3558, 3558, 3558) {
+    a := class:
+        var X<getter(GetX)><setter(SetX)><remover(RemoveX)>:[int]int = external{}
+        GetX(:accessor)<transacts>:[int]int = map{}
+        GetX(:accessor, K:int)<transacts><decides>:int = 0
+        GetX(:accessor, A:int, B:int)<transacts><decides>:int = 0               # no level takes 3 parameters
+        SetX(:accessor, :[int]int)<transacts>:void = false
+        SetX(:accessor, K:int, V:int)<transacts><decides>:void = false
+        RemoveX(:accessor, K:int)<transacts>:void = false
+
+    b := class:
+        var X<getter(GetX)><setter(SetX)><remover(RemoveX)>:[int]int = external{}
+        GetX(:accessor)<transacts>:[int]int = map{}
+        GetX(:accessor, K:int)<transacts><decides>:int = 0
+        SetX(:accessor, :[int]int)<transacts>:void = false
+        SetX(:accessor, K:int, V:int)<transacts><decides>:void = false
+        SetX(:accessor, A:int, B:int, C:int, V:int)<transacts>:void = false     # no level takes 5 parameters
+        RemoveX(:accessor, K:int)<transacts>:void = false
+
+    c := class:
+        var X<getter(GetX)><setter(SetX)>:int = external{}
+        GetX(:accessor)<transacts>:int = 0
+        SetX(:accessor)<transacts>:void = false                                 # a setter always takes the new value
+        SetX(:accessor, :int)<transacts>:void = false
+
+    d := class:
+        var X<getter(GetX)><setter(SetX)><remover(RemoveX)>:[int]int = external{}
+        GetX(:accessor)<transacts>:[int]int = map{}
+        GetX(:accessor, K:int)<transacts><decides>:int = 0
+        SetX(:accessor, :[int]int)<transacts>:void = false
+        SetX(:accessor, K:int, V:int)<transacts><decides>:void = false
+        RemoveX(:accessor, K:int)<transacts>:void = false
+        RemoveX(:accessor, A:int, B:int)<transacts>:void = false                # no level takes 3 parameters
+}
+
+# accessors are found by parameter count, so two overloads with the same count can't both be accessors
+assert_semantic_error<depends_on_library>(3671, 3671, 3558, 3558) {
+    a := class:
+        var X<getter(GetX)><setter(SetX)><remover(RemoveX)>:[int]int = external{}
+        GetX(:accessor)<transacts>:[int]int = map{}
+        GetX(:accessor, K:string)<transacts><decides>:int = 0
+        GetX(:accessor, K:int)<transacts><decides>:int = 0                      # same parameter count as the string overload
+        SetX(:accessor, :[int]int)<transacts>:void = false
+        SetX(:accessor, K:int, V:int)<transacts><decides>:void = false
+        RemoveX(:accessor, K:int)<transacts>:void = false
+
+    b := class:
+        var X<getter(GetX)><setter(SetX)><remover(RemoveX)>:[int]int = external{}
+        GetX(:accessor)<transacts>:[int]int = map{}
+        GetX(:accessor, K:int)<transacts><decides>:int = 0
+        SetX(:accessor, :[int]int)<transacts>:void = false
+        SetX(:accessor, K:int, V:int)<transacts><decides>:void = false
+        RemoveX(:accessor, K:int)<transacts>:void = false
+        RemoveX(:accessor, K:string)<transacts>:void = false                    # same parameter count as the int overload
 }
 
 assert_semantic_error<depends_on_library>(3593, 3593, 3593, 3593) {
@@ -310,6 +384,18 @@ Negative(N:int):int = -N
 assert:
     A := a{X := (8 * Negative(3 + 4 + 5 + 6))}
     A.X = 8 * Negative(3 + 4 + 5 + 6)
+
+### Use a setter argument in a way that expects it to be a frozen value.
+uses_frozen := class:
+    var Data<public><getter(GetData)><setter(SetData)>:mutable_struct = external{}
+    GetData(:accessor):mutable_struct = mutable_struct{X := 3}
+    GetData(:accessor, MemberName:[]char):int = 3
+    SetData(:accessor, NewValue:mutable_struct):void = NewValue.X + 8
+    SetData(:accessor, MemberName:[]char, Value:int):void = {}
+
+assert:
+    A := uses_frozen{}
+    set A.Data = mutable_struct{X := 5}
 
 ### return value of `set`
 assert:
@@ -738,3 +824,18 @@ assert_runtime_error("ErrorRequested"):
 assert_runtime_error("ErrorRequested"):
     Obj:accessors_test_runtime_error = accessors_test_runtime_error{}
     set Obj.X = 10
+
+### an accessor name may have overloads that aren't accessors, including ones with no parameters;
+### those are skipped
+zero_param_overload := class:
+    var X<getter(GetX)><setter(SetX)>:int = external{}
+    var XData:int = 5
+    GetX()<transacts>:int = 0
+    GetX(:accessor)<transacts>:int = XData
+    SetX(:accessor, N:int)<transacts>:void = set XData = N
+
+assert:
+    Obj := zero_param_overload{}
+    Obj.X = 5
+    set Obj.X = 7
+    Obj.X = 7

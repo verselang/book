@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Exercises the VersePathInjection -> VersePathRegistry coupling via incremental_compilation: after a full compile (and
+# an incremental no-op recompile), assert the access specifiers the compiler recorded and that compiled VM objects
+# resolve GetVersePathHandle() back onto their registry entry. Accessibility queries are covered by CanAccess.versetest.
+
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            PublicClass<public> := class<concrete>:
+                Field<public>:int = 0
+                PrivateField<private>:int = 0
+                Method<public>():int = 0
+            InternalClass<internal> := class<concrete>{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+
+    # The access specifiers the compiler recorded on each path.
+    assert_access_specifier{"/A/PublicClass", public}
+    assert_access_specifier{"/A/InternalClass", internal}
+    assert_access_specifier{"/A/PublicClass/PrivateField", private}
+
+    # Every compiled class/function must resolve GetVersePathHandle() onto its registry entry.
+    expected_path_handles := array{ "/A/PublicClass", "/A/InternalClass", "/A/PublicClass/Method" }
+
+    # Incremental no-op rebuild: fingerprint matches, so P0 is skipped.
+    build_packages{}
+    expected_rebuild_set := array{ }
+}

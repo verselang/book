@@ -1,0 +1,52 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Operations on ints beyond int64 that leave the operand unchanged, and printing an int whose
+# decimal blocks of nine digits are exactly 1 and 0, on the VVM.
+# - A shift by 0 returns the value itself: Tests/Math/Bitwise.versetest (BitShiftLeft[1, 0] = 1,
+#   BitShiftLeft[-1, 0] = -1); the same file shows
+#   BitShiftLeft and BitShiftRight act on VVM ints beyond int64 ("Multi-digit (beyond 2^64)").
+# - X - 0 = X and X + 0 = X: VVM int arithmetic is exact
+#   beyond int64.
+# - ToDiagnostic of an int is its decimal digits: Tests/Intrinsics/ToDiagnostic.versetest
+#   ("Integers", including 10000000000*10000000000).
+# VVM only: the BPVM overflows building these operands, as in
+# Tests/Operators/HeapIntCancellation.versetest.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+verse_vm_only{
+P32()<computes>:int = 4294967296
+Big()<computes>:int = P32() * P32() + 5
+E9()<computes>:int = 1000000000
+
+assert:
+    BitShiftLeft[Big(), 0] = Big()
+
+assert:
+    BitShiftLeft[-Big(), 0] = -Big()
+
+assert:
+    BitShiftRight[Big(), 0] = Big()
+
+assert:
+    BitShiftRight[-Big(), 0] = -Big()
+
+assert:
+    Big() - 0 = Big()
+
+assert:
+    -Big() + 0 = -Big()
+
+assert:
+    -Big() - 0 = -Big()
+
+assert:
+    ToDiagnostic(E9() * E9() * E9()).String = "1000000000000000000000000000"
+
+assert:
+    ToDiagnostic(-E9() * E9() * E9()).String = "-1000000000000000000000000000"
+
+assert:
+    ToDiagnostic(E9() * E9() * E9() + 7).String = "1000000000000000000000000007"
+}

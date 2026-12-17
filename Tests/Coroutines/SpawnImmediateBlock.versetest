@@ -1,0 +1,11 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The spawned expression must be a single call of a
+# <suspends> function. SpawnAndTask.versetest establishes that spawning an immediate expression
+# (`spawn{0}`) is 3538 (ErrSemantic_ExpectedAsyncExprs), with an extra 3502 on the BPVM. Here the
+# spawned expression is an immediate code block, which is reported both for the block and for its
+# immediate contents.
+
+assert_semantic_error(bp_vm_only{3538, 3538, 3502}; verse_vm_only{3538, 3538}):
+    F():void = spawn{ block{ 1 } }

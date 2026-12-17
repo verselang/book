@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -80,7 +81,7 @@ counter := class<allocates>:
 # TODO(SOL-8757): This test relies on initializing (class1:)Value1 without the effect token.
 # It's dubious whether we can allow this even with SOL-8757- class2's Value1.Add effects must be
 # performed leniently, but the checker can't know that Value1's initializer is only <allocates>.
-verse_vm_todo{
+strict_only{
 class1 := class:
     Value1:counter = counter{}
     block:
@@ -113,7 +114,7 @@ assert:
     X4 : class2 = MakeClass2()
     110 = X4.Value1.Value
     100 = X4.Value2.Value
-} #verse_vm_todo
+} #strict_only
 
 
 # Test constructor that modifies property, with counter to verify SOL-3300 is solved.

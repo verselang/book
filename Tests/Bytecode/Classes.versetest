@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Bytecode shape of class instantiation, field access and method calls.
 # See Bytecode.versetest for an explanation of `assert_bytecode` and the `# CHECK:` directive syntax.
@@ -32,8 +33,7 @@ assert_bytecode:
     # CHECK: [[CMP:r[0-9]+]] = Gt(LeftSource: [[FIELD]], RightSource: c{{[0-9]+}}=0)
     P.X > 0
 
-# A method call loads the function from the object (LoadField -> GET) and then `Call`s it; the call result
-# is compared.
+# A direct method call loads the unbound function and receiver before passing both to CallWithSelf.
 assert_bytecode:
     # CHECK: [[OBJ:r[0-9]+]] = NewObject(Archetype:{{.*}}
     # CHECK: [[CTOR:r[0-9]+]] = CallWithSelf(Callee: {{.*}}counter_ConstructorProcedure{{.*}}, Self: [[OBJ]],{{.*}}
@@ -41,7 +41,24 @@ assert_bytecode:
     # CHECK: [[O:r[0-9]+]] = Move(Source: [[UNWRAP]])
     O := counter{V := 7}
     
-    # CHECK: [[GET:r[0-9]+]] = LoadField(Object: [[O]], Name: {{.*}}counter:)Get{{.*}})
-    # CHECK: [[RET:r[0-9]+]] = Call(Callee: [[GET]], Arguments: (){{.*}})
+    # CHECK: [[GET:r[0-9]+]] = LoadFieldForCall(Object: [[O]], Name: {{.*}}counter:)Get{{.*}})
+    # CHECK: [[RET:r[0-9]+]] = CallWithSelf(Callee: [[GET]], Self: [[O]], Arguments: (){{.*}})
     # CHECK: [[CMP:r[0-9]+]] = Gt(LeftSource: [[RET]], RightSource: c{{[0-9]+}}=0)
     O.Get() > 0
+
+    # CHECK: [[BOUND:r[0-9]+]] = LoadField(Object: [[O]], Name: {{.*}}counter:)Get{{.*}})
+    # CHECK: [[SAVED:r[0-9]+]] = Move(Source: [[BOUND]])
+    Bound := O.Get
+    # CHECK: [[RESULT:r[0-9]+]] = Call(Callee: [[SAVED]], Arguments: (){{.*}})
+    # CHECK: [[BOUND_CMP:r[0-9]+]] = Gt(LeftSource: [[RESULT]], RightSource: c{{[0-9]+}}=0)
+    Bound() > 0
+
+function_field_holder := class:
+    MyFunc:type{_():int}
+
+assert_bytecode:
+    Receiver := counter{V := 42}
+    Holder := function_field_holder{MyFunc := Receiver.Get}
+    # CHECK: [[MY_FUNC:r[0-9]+]] = LoadField(Object: {{.*}}, Name: {{.*}}function_field_holder:)MyFunc{{.*}})
+    # CHECK: [[RESULT:r[0-9]+]] = Call(Callee: [[MY_FUNC]], Arguments: (){{.*}})
+    Holder.MyFunc() = 42

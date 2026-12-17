@@ -1,0 +1,8 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A local `using` of a variable whose type isn't known yet, such as one in a block in a parameter type, isn't added,
+# so that resolving identifiers after it doesn't read its missing type. Reading the variable is reported instead.
+assert_semantic_error(3502, 3512){ s := struct{ X:int = 0 }; F(Y:block{V := s{}; using{V}; int}):void = {} }
+assert_semantic_error(3502, 3547, 3512){ s := struct{ X:int = 0 }; F(Y:block{V := s{}; using{V}}):void = {} }
+assert_semantic_error(3502, 3506, 3512){ s := struct{ X:int = 0 }; F(Y:block{V := s{}; using{V}; X; int}):void = {} }

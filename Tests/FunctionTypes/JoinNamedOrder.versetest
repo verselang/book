@@ -1,0 +1,23 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Joining two functions meets their parameter types
+# (parameters are contravariant). The "Meet" section of DefaultNamed.versetest
+# establishes that a named parameter without a default that the
+# other function lacks makes the join unusable: 3509 (ErrSemantic_IncompatibleArgument). There the
+# required parameter's name sorts first; here it sorts after the other function's defaulted
+# parameter, in both branch orders.
+
+assert_semantic_error(3509):
+    G := module:
+        NeedZ<public>(X:int, ?Z:int):int = X + Z
+        WithA<public>(X:int, ?A:int = 4):int = X + A
+    Main():void =
+        F:type{_(:int, ?Z:int):int} = if (true?) { G.NeedZ } else { G.WithA }
+
+assert_semantic_error(3509):
+    G := module:
+        NeedZ<public>(X:int, ?Z:int):int = X + Z
+        WithA<public>(X:int, ?A:int = 4):int = X + A
+    Main():void =
+        F:type{_(:int, ?Z:int):int} = if (true?) { G.WithA } else { G.NeedZ }

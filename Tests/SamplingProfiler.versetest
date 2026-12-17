@@ -1,6 +1,10 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 # Run with --test-profiler --test-profiler-filter=Sampling to run just these tests with the sampler
+# TestSamplingProfiler.cpp checks the lines of Sampler functions and of the spawn, when, set live and constructor
+# delegation expressions in them, as its comments list: update it when they move.
 
+using { /Verse.org/Concurrency }
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
 verse_vm_only {
@@ -45,6 +49,197 @@ assert:
     X := int_ref{}
     spawn:
         SamplerNativeSpawnRunner(X)
+    X.Contents > 0
+
+SamplerNativeStall(Out:int_ref)<suspends>:void =
+    for (K := 1..100):
+        ProfUtils.SpinMicroseconds(2000)
+    set Out.Contents = 1
+
+# Native calls: samples taken while SpinMicroseconds runs should be answered when it returns and report it
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerNativeStall(X)
+    X.Contents > 0
+
+SamplerLongNativeCall(Out:int_ref)<suspends>:void =
+    for (K := 1..5):
+        ProfUtils.SpinMicroseconds(20000)
+    set Out.Contents = 1
+
+# Native calls longer than the sampling interval: each sample should account for nearly its whole 20ms call
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerLongNativeCall(X)
+    X.Contents > 0
+
+sampler_same_name_a := class:
+    SamplerSameName(Out:int_ref)<suspends>:void =
+        var Accum:int = 0
+        for (K := 1..100000):
+            set Accum = Accum + K
+        set Out.Contents = Accum
+
+sampler_same_name_b := class:
+    SamplerSameName(Out:int_ref)<suspends>:void =
+        var Accum:int = 0
+        for (K := 1..100000):
+            set Accum = Accum + K
+        set Out.Contents = Accum
+
+# Same-named methods of two classes in one file: their samples have an id per method, declared at the method's line
+assert:
+    X := int_ref{}
+    spawn:
+        sampler_same_name_a{}.SamplerSameName(X)
+    X.Contents > 0
+
+assert:
+    X := int_ref{}
+    spawn:
+        sampler_same_name_b{}.SamplerSameName(X)
+    X.Contents > 0
+
+SamplerSpawnerWork(Out:int_ref)<suspends>:void =
+    var Accum:int = 0
+    for (K := 1..100000):
+        set Accum = Accum + K
+    set Out.Contents = Accum
+
+SamplerResumedWork(Out:int_ref)<suspends>:void =
+    var Accum:int = 0
+    for (K := 1..100000):
+        set Accum = Accum + K
+    set Out.Contents = Accum
+
+SamplerAwaitThenWork(Event:event(), Out:int_ref)<suspends>:void =
+    Event.Await()
+    SamplerResumedWork(Out)
+
+SamplerSuspendingSpawner(Event:event(), Out:int_ref)<suspends>:void =
+    spawn:
+        SamplerAwaitThenWork(Event, Out)
+    SamplerSpawnerWork(Out)
+
+# A spawned task resumed by another task: samples of SamplerResumedWork don't have SamplerSuspendingSpawner's frame,
+# but its spawn closure should still have an id of its own, declared at the spawn's line
+assert:
+    X := int_ref{}
+    E := event(){}
+    spawn:
+        SamplerSuspendingSpawner(E, X)
+    E.Signal()
+    X.Contents > 0
+
+SamplerSelfResumedWork(Out:int_ref)<suspends>:void =
+    var Accum:int = 0
+    for (K := 1..1000000):
+        set Accum = Accum + K
+    set Out.Contents = Accum
+
+SamplerAwaitThenSelfResumedWork(Event:event(), Out:int_ref)<suspends>:void =
+    Event.Await()
+    SamplerSelfResumedWork(Out)
+
+SamplerSelfResumingSpawner(Out:int_ref)<suspends>:void =
+    Event := event(){}
+    spawn:
+        SamplerAwaitThenSelfResumedWork(Event, Out)
+    Event.Signal()
+
+# A function that resumes its own spawned task: samples of SamplerSelfResumedWork have SamplerSelfResumingSpawner further
+# down the stack, under Signal, and its spawn closure should still have an id of its own, declared at the spawn's line
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerSelfResumingSpawner(X)
+    X.Contents > 0
+
+SamplerWhenWork(Out:int_ref)<transacts>:void =
+    var Accum:int = 0
+    for (K := 1..100000):
+        set Accum = Accum + K
+    set Out.Contents = Accum
+
+SamplerWhenRunner(Out:int_ref)<suspends>:void =
+    when(Out.Contents >= 0):
+        SamplerWhenWork(Out)
+
+# A when body, run at once as its guard succeeds: samples of SamplerWhenWork should have the body's own id right under
+# it, named SamplerWhenRunner and declared at the when's line
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerWhenRunner(X)
+    X.Contents > 0
+
+SamplerLiveWork(Input:int)<computes>:int =
+    for (K := 1..25):
+        ProfUtils.SpinMicroseconds(2000)
+    Input
+
+SamplerLiveRunner(Out:int_ref)<suspends>:void =
+    var Input:int = 1
+    var Result:int = 0
+    set live Result = SamplerLiveWork(Input)
+    set Input = 2
+    set Out.Contents = Result
+
+# A set live's right-hand side, run at the set and again when Input changes: samples of SamplerLiveWork should have its
+# own id right under it, named SamplerLiveRunner and declared at the set's line
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerLiveRunner(X)
+    X.Contents > 0
+
+SamplerConstructorWork(Out:int_ref)<transacts>:int =
+    var Accum:int = 0
+    for (K := 1..100000):
+        set Accum = Accum + K
+    set Out.Contents = Accum
+    Accum
+
+sampler_base := class:
+    BaseValue:int
+
+SamplerMakeBase<constructor>(Out:int_ref)<transacts> := sampler_base:
+    BaseValue := SamplerConstructorWork(Out)
+
+sampler_derived := class(sampler_base):
+    DerivedValue:int
+
+SamplerMakeDerived<constructor>(Out:int_ref)<transacts> := sampler_derived:
+    DerivedValue := SamplerConstructorWork(Out)
+    SamplerMakeBase<constructor>(Out)
+
+SamplerConstructorRunner(Out:int_ref)<suspends>:void =
+    Derived := SamplerMakeDerived(Out)
+    set Out.Contents = Derived.BaseValue + Derived.DerivedValue
+
+# A constructor delegating to a superclass constructor: samples shouldn't have SamplerMakeDerived_BodyWrapper, and
+# SamplerMakeBase should run right above the InitSuper that delegates to it
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerConstructorRunner(X)
+    X.Contents > 0
+
+# Most of the loop's time is in ReportedNativeNamed and its parameter wrapper,
+# so samples land in both.
+
+SamplerNamedParamsCaller(Out:int_ref)<suspends>:void =
+    for (K := 1..300000):
+        set Out.Contents = FunctionReportUtils.ReportedNativeNamed(K, ?Y := 1)
+
+# A native with named parameters, called through a parameter wrapper: its samples should have ReportedNativeNamed right
+# above SamplerNamedParamsCaller
+assert:
+    X := int_ref{}
+    spawn:
+        SamplerNamedParamsCaller(X)
     X.Contents > 0
 
 }

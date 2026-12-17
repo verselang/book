@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# MakeDefaultSerializationVersion called from Verse. serialized_data's Version and Serialize's ?Version default to it
+# (TestSerialization.native.verse), so passing it explicitly roundtrips an instance as SerializeAndDeserialize does in
+# Serialization/Scalar.versetest, and it equals the version a serialized_data gets by default.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+explicit_version_int := class(serializable_class):
+    Value:int = 0
+
+assert:
+    Instance := explicit_version_int{Value := 42}
+    Data := Serialize(Instance, ?Version := MakeDefaultSerializationVersion())
+    Deserialize(Data, explicit_version_int).Value = 42
+
+assert:
+    MakeDefaultSerializationVersion().UEVersion = serialized_data{Data := ""}.Version.UEVersion

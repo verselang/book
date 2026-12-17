@@ -1,0 +1,53 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Auto-qualification of a localized message that a parametric subclass overrides.
+#
+# A `<localizes>` member overridden in a subclass is an established form (Localization.versetest,
+# super_class/sub_class and common_code/case_a). Its name is qualified with the path of the class
+# that first defines it, as for any overriding member (AutoQualification/DefinitionKinds.versetest:
+# `(/A/c0:)F<override>` inside c1). Here both classes are parametric (ParametricTypes, `pc(t:type) :=
+# class`), so the name is reached through the scope of the parametric class's function, which the
+# qualifier looks through to the class (QualifierUtils.cpp, GetBaseOverriddenDefinitionQualifierPath
+# with a LogicalScope qualifier).
+#
+# The top-level definitions below go through the same rewrite in the --qualify-identifiers variant and are
+# compiled from the printed text there; the asserts check that each class still localizes its own text
+# (Localization.versetest: Localize of a message member gives its default text).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+pbase(t:type) := class:
+    Label<localizes>:message = "base"
+
+psub(t:type) := class(pbase(t)):
+    Label<localizes><override>:message = "sub"
+
+assert:
+    Localize(pbase(int){}.Label) = "base"
+
+assert:
+    Localize(psub(int){}.Label) = "sub"
+
+assert:
+    Localize(psub(string){}.Label) = "sub"
+
+assert_auto_qualification<depends_on_library>(
+    vpackage(P0, /A, ?Dependencies:=("Verse/Verse")):
+      snippet:
+        pbase(t:type) := class:
+            Label<localizes>:message = "base"
+        psub(t:type) := class(pbase(t)):
+            Label<localizes><override>:message = "sub"
+){
+(/A:)pbase((local:)t:(/Verse.org/Verse:)type) := 
+        class{
+            (/A/pbase:)Label<localizes>:(/Verse.org/Verse:)message = 
+                    "base"
+        }
+(/A:)psub((local:)t:(/Verse.org/Verse:)type) := 
+        class((/A:)pbase((local:)t)){
+            (/A/pbase:)Label<localizes><override>:(/Verse.org/Verse:)message = 
+                    "sub"
+        }
+}

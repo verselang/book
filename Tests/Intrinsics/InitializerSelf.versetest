@@ -1,0 +1,98 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# InitializerSelf(t) is Self for instance data member initializers, for setting back pointers.
+# Each test builds two instances, so every pointer must lead to its own instance.
+
+grandchild := class:
+    Owner:child
+
+child := class<unique>:
+    Owner:parent
+    Child:grandchild = grandchild{Owner := InitializerSelf(child)}
+
+parent := class<unique>:
+    Me:parent = InitializerSelf(parent)
+    Child:child = child{Owner := InitializerSelf(parent)}
+
+assert:
+    A := parent{}
+    B := parent{}
+    A.Me = A
+    A.Child.Owner = A
+    A.Child.Child.Owner = A.Child
+    B.Me = B
+    B.Child.Owner = B
+    B.Child.Child.Owner = B.Child
+
+sub_class := class(parent){}
+
+assert:
+    A := sub_class{}
+    B := sub_class{}
+    A.Me = A
+    A.Child.Owner = A
+    B.Me = B
+    B.Child.Owner = B
+
+# The type argument can be a supertype of Self.
+super_class := class<unique>{}
+derived_class := class<unique>(super_class):
+    Me:super_class = InitializerSelf(super_class)
+
+assert:
+    A := derived_class{}
+    B := derived_class{}
+    A.Me = A
+    B.Me = B
+
+# A subtype(...) argument's result type is its upper bound, which Self is checked against.
+SuperClassType:subtype(super_class) = derived_class
+subtype_holder := class<unique>(super_class):
+    Me:super_class = InitializerSelf(SuperClassType)
+
+assert:
+    A := subtype_holder{}
+    A.Me = A
+    not derived_class[A.Me]
+
+interface_child := class:
+    Owner:interface1
+
+interface1 := interface<unique>:
+    Child:interface_child = interface_child{Owner := InitializerSelf(interface1)}
+
+class1 := class(interface1){}
+
+assert:
+    A := class1{}
+    B := class1{}
+    A.Child.Owner = A
+    B.Child.Owner = B
+
+# Only allowed in class and interface instance data member initializers.
+assert_semantic_error(3552){c := class{}; X:c = InitializerSelf(c)}
+assert_semantic_error(3552){c := class{F():c = InitializerSelf(c)}}
+assert_semantic_error(3552){c := class{F(?P:?c = option{InitializerSelf(c)}):void = {}}}
+assert_semantic_error(3552){s := struct{X:any = InitializerSelf(s)}}
+assert_semantic_error(3552){c := class<final><persistable>{X:?c = option{InitializerSelf(c)}}}
+
+# The type argument must be a class or interface type that Self is a subtype of.
+assert_semantic_error(3509):
+    c := class{}
+    d := class{X:?c = option{InitializerSelf(c)}}
+
+assert_semantic_error(3509):
+    i := interface{}
+    d := class{X:?i = option{InitializerSelf(i)}}
+
+assert_semantic_error(3509):
+    s := struct{}
+    d := class{X:s = InitializerSelf(s)}
+
+# With a subtype(b) argument the result is a b, so it cannot be stored as the narrower c.
+assert_semantic_error(3509):
+    b := class{}
+    c := class(b){}
+    CType:subtype(b) = c
+    d := class(b){X:?c = option{InitializerSelf(CType)}}

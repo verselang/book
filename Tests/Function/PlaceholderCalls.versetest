@@ -1,0 +1,346 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Calls that pass placeholders: through function values, parametric functions, named and default parameters, tuples,
+# nested functions that capture a placeholder, extension methods and recursion. A callee only waits for its caller's
+# placeholder, and binds none but those it makes itself: nothing here binds a placeholder through a call. Every
+# expected value is what the same code gives when each binding directly follows its MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderTwice(X:int)<computes>:int = X * 2
+
+PlaceholderSquared(X:int)<computes>:int = X * X
+
+PlaceholderApply(F(:int)<computes>:int, X:int)<computes>:int = F(X)
+
+PlaceholderCompose(F(:int)<computes>:int, G(:int)<computes>:int, X:int)<computes>:int = F(G(X))
+
+# The callee is known and its argument is not.
+assert:
+    X := MakePlaceholder(int)
+    Applied := PlaceholderApply(PlaceholderTwice, X)
+    Composed := PlaceholderCompose(PlaceholderTwice, PlaceholderSquared, X)
+    F := PlaceholderSquared
+    Direct := F(X)
+    X = 3
+    Applied = 6
+    Composed = 18
+    Direct = 9
+
+PlaceholderApplyNth(Index:int, X:int)<transacts>:int =
+    Functions := array{PlaceholderTwice, PlaceholderSquared}
+    if (F := Functions[Index]) then F(X) else -1
+
+PlaceholderApplyChosen(Flag:logic)<transacts>:int =
+    F := if (Flag?) then PlaceholderTwice else PlaceholderSquared
+    F(5)
+
+# The callee is not known when the call is reached: it comes from a lookup or a condition that waits.
+assert:
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    X := MakePlaceholder(int)
+    Second := PlaceholderApplyNth(I, 5)
+    OutOfRange := PlaceholderApplyNth(J, 5)
+    LateArgument := PlaceholderApplyNth(1, X)
+    I = 1
+    J = 2
+    X = 4
+    Second = 25
+    OutOfRange = -1
+    LateArgument = 16
+
+assert:
+    Flag := MakePlaceholder(logic)
+    Other := MakePlaceholder(logic)
+    FromTrue := PlaceholderApplyChosen(Flag)
+    FromFalse := PlaceholderApplyChosen(Other)
+    Flag = true
+    Other = false
+    FromTrue = 10
+    FromFalse = 25
+
+PlaceholderIdentity(X:t where t:type)<computes>:t = X
+
+PlaceholderFlipped(X:t, Y:u where t:type, u:type)<computes>:tuple(u, t) = (Y, X)
+
+PlaceholderFirstOr(Elements:[]t, Default:t where t:type)<transacts>:t =
+    if (Element := Elements[0]) then Element else Default
+
+PlaceholderMapOver(Elements:[]t, F(:t)<computes>:u where t:type, u:type)<transacts>:[]u =
+    for (Element : Elements) { F(Element) }
+
+# Parametric functions instantiated at several types, with placeholders for the values, the arrays and a default.
+assert:
+    X := MakePlaceholder(int)
+    S := MakePlaceholder(string)
+    Strings := MakePlaceholder([]string)
+    Empty := MakePlaceholder([]int)
+    Ints := MakePlaceholder([]int)
+    IdentityInt := PlaceholderIdentity(X) + 1
+    IdentityLength := PlaceholderIdentity(S).Length
+    Flipped := PlaceholderFlipped(X, S)
+    First := PlaceholderFirstOr(Strings, "none")
+    FirstOfEmpty := PlaceholderFirstOr(Empty, X)
+    Mapped := PlaceholderMapOver(Ints, PlaceholderTwice)
+    Ints = array{1, 2}
+    Empty = array{}
+    Strings = array{"a", "b"}
+    S = "xyz"
+    X = 4
+    IdentityInt = 5
+    IdentityLength = 3
+    Flipped = ("xyz", 4)
+    First = "a"
+    FirstOfEmpty = 4
+    Mapped = array{2, 4}
+
+PlaceholderScale(X:int, ?Factor:int = 2, ?Offset:int = 0)<computes>:int = X * Factor + Offset
+
+# Placeholders as positional and named arguments, beside defaults, with the named ones out of declaration order.
+assert:
+    X := MakePlaceholder(int)
+    F := MakePlaceholder(int)
+    O := MakePlaceholder(int)
+    Defaults := PlaceholderScale(X)
+    WithFactor := PlaceholderScale(X, ?Factor := F)
+    WithBoth := PlaceholderScale(3, ?Offset := O, ?Factor := F)
+    O = 1
+    F = 10
+    X = 5
+    Defaults = 10
+    WithFactor = 50
+    WithBoth = 31
+
+PlaceholderAddPair(A:int, B:int)<computes>:int = A + B
+
+PlaceholderAddNested(A:int, (B:int, C:int))<computes>:int = A + B + C
+
+# A tuple of placeholders passed where separate parameters are expected, and a placeholder tuple passed for a nested
+# tuple parameter. A placeholder tuple passed as the whole argument list is in
+# Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    P := MakePlaceholder(tuple(int, int))
+    FromElements := PlaceholderAddPair(X, Y)
+    Pair := (X, Y)
+    FromTuple := PlaceholderAddPair(Pair)
+    FromNested := PlaceholderAddNested(X, P)
+    P = (10, 20)
+    Y = 2
+    X = 1
+    FromElements = 3
+    FromTuple = 3
+    FromNested = 31
+    Pair = (1, 2)
+
+PlaceholderCaptureLocal(Y:int)<transacts><decides>:int =
+    X := MakePlaceholder(int)
+    AddX(Z:int)<computes>:int = X + Z
+    R := AddX(1) + PlaceholderApply(AddX, Y)
+    X = 10
+    R
+
+# A function body makes a placeholder, hands it to a nested function that captures it, and binds it afterwards. The
+# nested function is called directly and through a function value.
+assert:
+    PlaceholderCaptureLocal[5] = 26
+
+PlaceholderCaptureLocalIfPositive(X:int)<transacts>:int =
+    if (X > 0) then (PlaceholderCaptureLocal[X] or -1) else 0
+
+# The same callee, called from a branch that itself runs late: its placeholder is made and bound in late code.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    RX := PlaceholderCaptureLocalIfPositive(X)
+    RY := PlaceholderCaptureLocalIfPositive(Y)
+    Y = 0
+    X = 5
+    RX = 26
+    RY = 0
+
+PlaceholderCaptureLocalForEach(Elements:[]int)<transacts>:[]int =
+    for (Element : Elements) { PlaceholderCaptureLocal[Element] or -1 }
+
+# The same callee, called in each step of a loop that starts late: every call makes and binds a placeholder of its own.
+assert:
+    A := MakePlaceholder([]int)
+    R := PlaceholderCaptureLocalForEach(A)
+    A = array{1, 2, 3}
+    R = array{22, 23, 24}
+
+PlaceholderCaptureParameter(X:int)<transacts>:int =
+    AddX(Z:int)<computes>:int = X + Z
+    Positive()<computes><decides>:void = X > 0
+    if (Positive[]) then AddX(1) else AddX(-1)
+
+# Nested functions that capture a parameter which is the caller's placeholder.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    RX := PlaceholderCaptureParameter(X)
+    RY := PlaceholderCaptureParameter(Y)
+    X = 5
+    Y = -5
+    RX = 6
+    RY = -6
+
+PlaceholderAliasWithMoreWaiters(P:int)<transacts><decides>:int =
+    L := MakePlaceholder(int)
+    A := L + 1
+    B := L * 2
+    C := P + 100
+    L = P
+    A + B + C
+
+PlaceholderAliasWithFewerWaiters(P:int)<transacts><decides>:int =
+    L := MakePlaceholder(int)
+    A := P + 1
+    B := P * 2
+    C := L + 100
+    L = P
+    A + B + C
+
+# The callee unifies its own placeholder with a parameter that is the caller's placeholder, still unbound. The two
+# become one variable, which the caller's binding then binds: the callee binds nothing of its caller's. More code
+# waits on the callee's placeholder than on the parameter in the first callee, and less in the second.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    RX := PlaceholderAliasWithMoreWaiters[X]
+    RY := PlaceholderAliasWithFewerWaiters[Y]
+    Y = 2
+    X = 1
+    RX = 105
+    RY = 109
+
+PlaceholderLocalBranch(Value:int, Y:int)<transacts><decides>:int =
+    X := MakePlaceholder(int)
+    R := X * 2
+    if (Y > 0) { X = Value } else { X = -Value }
+    R
+
+# The callee binds its own placeholder in a branch of a statement-level `if` whose condition waits on a parameter
+# that is the caller's placeholder.
+assert:
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    RY := PlaceholderLocalBranch[3, Y]
+    RZ := PlaceholderLocalBranch[3, Z]
+    Z = 0
+    Y = 1
+    RY = 6
+    RZ = -6
+
+placeholder_call_cell := class:
+    var Contents:int = 0
+
+PlaceholderLocalTest(Cell:placeholder_call_cell, Value:int)<transacts><decides>:int =
+    X := MakePlaceholder(int)
+    set Cell.Contents += 1
+    X > 0
+    R := X * 2
+    X = Value
+    R
+
+# A test in the callee's own failure context waits on the callee's own placeholder, and the binding later in the same
+# body decides it. When it fails there, the callee fails as it does in a strict run, and the caller's condition rolls
+# back the callee's write.
+assert:
+    Cell := placeholder_call_cell{}
+    R := if (V := PlaceholderLocalTest[Cell, 3]) then V else -1
+    R = 6
+    Cell.Contents = 1
+
+assert:
+    Cell := placeholder_call_cell{}
+    R := if (V := PlaceholderLocalTest[Cell, 0]) then V else -1
+    R = -1
+    Cell.Contents = 0
+
+PlaceholderFactorial(N:int)<computes>:int = if (N <= 1) then 1 else N * PlaceholderFactorial(N - 1)
+
+PlaceholderSumDownFrom(N:int, Accumulator:int)<computes>:int =
+    if (N = 0) then Accumulator else PlaceholderSumDownFrom(N - 1, Accumulator + N)
+
+# Recursion that terminates while its placeholders are unbound, because each step waits for its exit test before it
+# recurses. The accumulator is a placeholder carried through every level.
+assert:
+    N := MakePlaceholder(int)
+    A := MakePlaceholder(int)
+    Factorial := PlaceholderFactorial(N)
+    KnownDepth := PlaceholderSumDownFrom(4, A)
+    LateDepth := PlaceholderSumDownFrom(N, A)
+    A = 100
+    N = 5
+    Factorial = 120
+    KnownDepth = 110
+    LateDepth = 115
+
+PlaceholderHasEvenDepth(N:int)<computes>:logic = if (N = 0) then true else PlaceholderHasOddDepth(N - 1)
+
+PlaceholderHasOddDepth(N:int)<computes>:logic = if (N = 0) then false else PlaceholderHasEvenDepth(N - 1)
+
+# Two functions that call each other, each waiting for its exit test before it calls the other.
+assert:
+    N := MakePlaceholder(int)
+    Even := PlaceholderHasEvenDepth(N)
+    Odd := PlaceholderHasOddDepth(N)
+    N = 3
+    not Even?
+    Odd?
+
+PlaceholderReturnSignName(X:int)<transacts>:string =
+    if (X > 0):
+        return "positive"
+    else:
+        return "not positive"
+
+# An explicit `return` in each branch of a condition that waits: the branch that runs late gives the function's
+# result. No formal model of the language has `return`, so this expectation rests only on agreeing with the same code
+# run with the value known up front. A `return` in a branch with more code after its `if` is in
+# Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    RX := PlaceholderReturnSignName(X)
+    RY := PlaceholderReturnSignName(Y)
+    X = 1
+    Y = 0
+    RX = "positive"
+    RY = "not positive"
+
+(X:int).PlaceholderPlus(Y:int)<computes>:int = X + Y
+
+# An extension method called on a placeholder with a placeholder argument, and then on its own waiting result.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := X.PlaceholderPlus(Y).PlaceholderPlus(1)
+    Y = 2
+    X = 3
+    R = 6
+
+PlaceholderTwiceIfPositive(X:int)<computes><decides>:int =
+    X > 0
+    X * 2
+
+# A callee that can fail, called in the assert's own failure context: its test waits, and so does its result.
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderTwiceIfPositive[X]
+    X = 4
+    R = 8
+
+PlaceholderErrIfPositive(X:int)<transacts>:int = if (X > 0) then Err("positive") else 0
+
+# A runtime error raised by a callee that runs only once its placeholder is bound is reported as a runtime error.
+assert_runtime_error("ErrorRequested"):
+    X := MakePlaceholder(int)
+    R := PlaceholderErrIfPositive(X)
+    X = 1
+}

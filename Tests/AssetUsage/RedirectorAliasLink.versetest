@@ -1,0 +1,39 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# When a package opts into redirector reflection
+# (EnableVerseAssetRedirectorReflection, `?EnableAssetRedirectorReflection:=true` here), the redirectors
+# left by renames are reflected as aliases of the target class. Modules/AssetAccessibility.versetest
+# checks such packages with assert_valid, which stops after IR generation. A valid package must also
+# link, which on the VVM compiles each type alias of such a package (and records a redirect for an
+# alias of a class).
+
+# An alias of a class, as reflected for a redirector, and an alias of a type that is not a class.
+assert_link_valid():
+    vpackage(SomeProject, /SomeProject.com/RedirectorAliasLink, ?PackageType:=Assets, ?Scope:=InternalUser, ?EnableAssetRedirectorReflection:=true):
+        snippet:
+            Assets := module:
+                Prefabs := module:
+                    PF_Something<public> := class:
+
+            # Redirectors:
+            OldModule := module:
+                PF_Something<scoped{/SomeProject.com/RedirectorAliasLink}> := (/SomeProject.com/RedirectorAliasLink:)Assets.Prefabs.PF_Something
+                not_a_class<scoped{/SomeProject.com/RedirectorAliasLink}> := int
+
+# The package that uses the reflected alias links too.
+assert_link_valid():
+    vpackage(SomeProject, /SomeProject.com/RedirectorAliasUser, ?PackageType:=Assets, ?Scope:=InternalUser, ?EnableAssetRedirectorReflection:=true):
+        snippet:
+            Assets := module:
+                Prefabs := module:
+                    PF_Something<public> := class:
+
+            OldModule := module:
+                PF_Something<scoped{/SomeProject.com/RedirectorAliasUser}> := (/SomeProject.com/RedirectorAliasUser:)Assets.Prefabs.PF_Something
+
+    vpackage(SomeProject, /SomeProject.com/RedirectorAliasUser, ?Scope:=PublicUser, ?Dependencies:=("SomeProject/Assets"), ?EnableAssetRedirectorReflection:=true):
+        snippet:
+            using { /SomeProject.com/RedirectorAliasUser/OldModule }
+            something_user := class:
+                Something:PF_Something

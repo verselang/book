@@ -1,0 +1,54 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Creator projects compile against the digest rather than the source, so the version gate on a module
+# only reaches them if digest generation carries the @available attribute across.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200):
+        snippet:
+            using { /Verse.org/Native }
+            entity<public> := class {}
+
+            @available{MinUploadedAtFNVersion := 4120}
+            UI<public> := module:
+                widget<public> := class:
+                    Value<public>:int = 0
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/SceneGraph
+
+        using {/Verse.org/Native}
+
+        entity<public> := class:
+
+        @available {MinUploadedAtFNVersion := 4120}
+
+        # Module import path: /Verse.org/SceneGraph/UI
+
+        UI<public> := module:
+
+            widget<public> := class:
+
+                Value<public>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/SceneGraph
+
+        using {/Verse.org/Native}
+
+        entity<public> := class:
+
+        @available {MinUploadedAtFNVersion := 4120}
+
+        # Module import path: /Verse.org/SceneGraph/UI
+
+        UI<public> := module:
+
+            widget<public> := class:
+
+                Value<public>:int = external {}
+}

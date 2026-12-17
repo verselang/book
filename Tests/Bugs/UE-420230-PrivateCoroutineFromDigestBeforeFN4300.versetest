@@ -1,0 +1,64 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A package uploaded before 43.00 reads `void` as a type argument in an API digest the same way the API's own compile did.
+incremental_compilation
+{
+    vpackage(P0, /Foo, ?Scope:=InternalAPI):
+        snippet:
+            box<public>(t:type) := class:
+                Wait<public>()<suspends>:void = {}
+
+            foo<public> := class:
+                Bar<public>(B:box(void)):void =
+                    spawn{ Baz(B) }
+
+                Baz<private>(B:box(void))<suspends>:void =
+                    B.Wait()
+    vpackage(P1, /Bar, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Foo }
+            F():foo = foo{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ }
+
+    vpackage(P1, /Bar, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Foo }
+            G():foo = foo{}
+    build_packages{UploadedAtFNVersion := 4200}
+    expected_rebuild_set := array{ "P1" }
+    expected_diagnostics := array{ }
+}
+
+# The same holds when the API package itself was compiled before 43.00.
+incremental_compilation
+{
+    vpackage(P0, /Foo, ?Scope:=InternalAPI):
+        snippet:
+            box<public>(t:type) := class:
+                Wait<public>()<suspends>:void = {}
+
+            foo<public> := class:
+                Bar<public>(B:box(void)):void =
+                    spawn{ Baz(B) }
+
+                Baz<private>(B:box(void))<suspends>:void =
+                    B.Wait()
+    vpackage(P1, /Bar, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Foo }
+            F():foo = foo{}
+    build_packages{UploadedAtFNVersion := 4200}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ }
+
+    vpackage(P1, /Bar, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Foo }
+            G():foo = foo{}
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_diagnostics := array{ }
+}

@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# The generated thunk must propagate the runtime error regardless of the native's result.
+assert { not NativeAlwaysOpenResult[false, false] }
+assert { NativeAlwaysOpenResult[false, true] = 42 }
+assert_runtime_error("Internal") { NativeAlwaysOpenResult[true, false] }
+assert_runtime_error("Internal") { NativeAlwaysOpenResult[true, true] }
+
+assert_runtime_error("Internal"):
+    var X:int = 0
+    if (set X = 1, NativeAlwaysOpenResult[true, false] = 42):
+        set X = 2
+
+assert_runtime_error("Internal"):
+    var X:int = 0
+    if (set X = 1, NativeAlwaysOpenResult[true, true] = 42):
+        set X = 2

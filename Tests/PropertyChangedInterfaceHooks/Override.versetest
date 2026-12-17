@@ -1,0 +1,49 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    More cases for the `___PropertyInterface_On_<Var>_Changed` hook of a property_changed_interface
+    class var (PropertyChangedInterfaceHooks.versetest establishes that a var gets the hook when one of
+    its attribute arguments names it, and no hook otherwise, 3506 for the call).
+
+    - A multi-argument attribute none of whose arguments names the hook gives no hook.
+    - A subclass that overrides the var keeps the hook its superclass declared, so it can be called on
+      the subclass; inherited members are visible on subclasses.
+
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string, Other:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("Unrelated", "AlsoUnrelated")
+                var X:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()
+
+assert_valid:
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test("RepNotify=___PropertyInterface_On_X_Changed")
+                var X:int = 0
+
+            d := class(c):
+                @test("RepNotify=___PropertyInterface_On_X_Changed")
+                var X<override>:int = 1
+
+            CallHook(D:d):void = D.___PropertyInterface_On_X_Changed()

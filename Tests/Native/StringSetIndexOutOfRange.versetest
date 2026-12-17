@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Setting an element of a native `var` string field at an index outside the string fails, as setting an
+# element of any array outside its bounds does (Tests/Mutability.versetest, `not (set A0[1] = 1)`;
+# Tests/Mutability/ArraySetIndexOutOfRange.versetest).
+# A string is an array of char, and Tests/NativeDeepMutability.versetest sets
+# in-range elements of the same native string field. The failed set leaves the string unchanged.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert:
+    N := native_deeply_mutable{String := "abc"}
+    not (set N.String[3] = 'x')
+    not (set N.String[-1] = 'x')
+    not (set N.String[-9223372036854775808] = 'x')
+    N.String = "abc"
+    set N.String[2] = 'x'
+    N.String = "abx"

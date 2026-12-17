@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 assert_valid:
     class1 := class<concrete>:
@@ -35,10 +36,18 @@ assert_valid:
     class2 := class(class1):
         integer1:int = 1
 
-assert_semantic_error(3519):
+# The <concrete> check is local to the class marked <concrete>.  A subclass may add uninitialized data
+# members, and simply isn't concrete (so cannot be used where a `concrete_subtype` is required).
+assert_valid:
     class1 := class<concrete>:
-    class2 := class(class1):              # 3519 - integer1 needs a value
+    class2 := class(class1):
         integer1:int
+
+assert_semantic_error(3509):
+    class1 := class<concrete>:
+    class2 := class(class1):
+        integer1:int
+    X:concrete_subtype(class1) = class2   # 3509 - integer1 needs a value
 
 assert_semantic_error(3519):
     class1 := class:
@@ -68,17 +77,25 @@ assert_semantic_error(3519):
     class1 := class:
         integer1:int
         integer2:int
-    class2 := class<concrete>(class1):   # 3519 - value2 needs an initializer because class1 is concrete
+    class2 := class<concrete>(class1):   # 3519 - integer2 needs an initializer because class2 is concrete
         integer1<override>:int = 42
     class3 := class(class2):
         integer1<override>:int          
 
+assert_valid:
+    class1 := class<concrete>:
+        value1:int = 42
+    class2 := class(class1):            # the <concrete> check is local to class1; class2 is simply not concrete
+        value2:int
+    class3 := class(class2):
+        value3:int = 53
+
 assert_semantic_error(3519):
     class1 := class<concrete>:
         value1:int = 42
-    class2 := class(class1):            # 3519 - value2 needs an initializer because class1 is concrete
+    class2 := class(class1):            # not concrete, so not checked
         value2:int
-    class3 := class(class2):            # No diagnostic, but value2 still needs an initializer because class1 is concrete
+    class3 := class<concrete>(class2):  # 3519 - value2 needs an initializer because class3 is concrete
         value3:int = 53
      
 assert_semantic_error(3519):
@@ -86,8 +103,14 @@ assert_semantic_error(3519):
         value1:int
     class2 := class<concrete>(class1):  # 3519 - value1 needs an initializer because class2 is concrete
         value2:int = 42
-    class3 := class(class2):            # No diagnostic, but value2 still needs an initializer because class1 is concrete
+    class3 := class(class2):            # not <concrete>, so not checked
         value3:int = 53
+
+# A <concrete> class must initialize its own data members even when its superclass is <concrete> too.
+assert_semantic_error(3519):
+    class1 := class<concrete>:
+    class2 := class<concrete>(class1):  # 3519 - value2 needs an initializer because class2 is concrete
+        value2:int
 
 assert_semantic_error(3519):
     class1 := class:
@@ -248,14 +271,27 @@ assert_valid:
     F(t:castable_subtype(u) where u:concrete_subtype(class1)):void = {}
     G():void = F(class2)
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class {}
     class2 := class<castable>(class1) {}
     F(t:castable_subtype(u) where u:concrete_subtype(class1)):void = {}
-    G():void = F(class2)
+    G():void = F(class2)   # class2 has no uninitialized data members, so is concrete
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class {}
     class2 := class<concrete>(class1) {}
     F(t:castable_subtype(u) where u:concrete_subtype(class1)):void = {}
-    G():void = F(class2)
+    G():void = F(class2)   # class2 is a non-parametric class, so castable
+
+# A type variable introduced by `where` stands for no single type that could
+# be chosen as its value, so is not concrete, whatever its bound.  Only an
+# explicit type parameter is.
+assert_semantic_error(3509, 3509):
+    class1 := class {}
+    p(u:concrete_subtype(class1)) := class {}
+    F(X:t where t:concrete_subtype(class1)):p(t) = p(t){}
+
+assert_valid:
+    class1 := class {}
+    p(u:concrete_subtype(class1)) := class {}
+    F(t:concrete_subtype(class1)):p(t) = p(t){}

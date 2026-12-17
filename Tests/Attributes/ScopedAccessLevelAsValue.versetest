@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `AB_Scope := scoped{ModuleA, ModuleB}` defines
+# an access level used as a specifier. SOL-1729-MakeAttributesForwardCompatible.versetest establishes
+# that an attribute used as a value is 3670 (ErrSemantic_IncorrectUseOfAttributeType). Using it to
+# initialize an int is also an incompatible initializer, 3509, whose message names the scoped type.
+
+assert_semantic_error(3670, 3509):
+    M := module{}
+    S := scoped{M}
+    F():void =
+        X:int = S
+
+assert_semantic_error(3670, 3509):
+    M := module{}
+    N := module{}
+    S := scoped{M, N}
+    F():void =
+        X:int = S

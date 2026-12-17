@@ -1,0 +1,18 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Interpolation in a localized message uses parameter names, as in {Param}, or Unicode code points and
+# does not evaluate arbitrary expressions; Localization.versetest: "The
+# only things allowed between {} are parameter names and utf8 code points", and an interpolant that
+# is not one of those reports 3652 (ErrSemantic_LocalizesEscape).
+
+# A qualified name is not a parameter name.
+assert_semantic_error<depends_on_library>(3652):
+    QualifiedName<localizes>(Name:string) : message = "To {(M:)Name}"
+
+# Two expressions in one interpolant.
+assert_semantic_error<depends_on_library>(3652):
+    TwoNames<localizes>(Name:string) : message = "To {Name, Name}"
+
+assert_semantic_error<depends_on_library>(3652):
+    TwoStatements<localizes>(Name:string) : message = "To {Name; Name}"

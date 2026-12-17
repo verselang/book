@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using{/Verse.org/Tests/VerseTestScriptCmd/TestTypeAliases}
 
@@ -38,8 +39,17 @@ assert{not f4[false]}
 assert{not f4[option{false}]}
 assert{f4[option{option{2}}] = 2}
 
-assert_semantic_error(3502){O0:=?O1; O1:=?int}
+assert_valid               {O0:=?O1; O1:=?int}
 assert_semantic_error(3502){O0:=?O1; O1:=?O0}
+
+# A type alias may be used before it is defined, but a cycle of type aliases
+# is an error at the use that closes the cycle, however the cycle is formed.
+assert_semantic_error(3502){a := ?a}
+assert_semantic_error(3502){a := ?b; b := ?c; c := ?a}
+assert_semantic_error(3502){a := tuple(b, int); b := []a}
+assert_semantic_error(3557){c := class(a){}; a := c}            # 3557 - c inherits from itself
+assert_semantic_error(3557){c := class(a){}; a := d; d := c}    # 3557 - c inherits from itself
+assert_valid               {c := class{X:a}; a := ?c}           # not a cycle - c is a class
 
 # Test type aliases of array types.
 
@@ -198,31 +208,31 @@ assert{test_struct_alias{X:=1}}
 
 # Test out-of-order type alias definitions.
 assert_valid               {a := int; b := a          }
-assert_semantic_error(3502){          b := a; a := int}
+assert_valid               {          b := a; a := int}
 
 assert_valid               {a := int; b := a -> logic          }
-assert_semantic_error(3502){          b := a -> logic; a := int}
+assert_valid               {          b := a -> logic; a := int}
 
 assert_valid               {a := int; b := ?a          }
-assert_semantic_error(3502){          b := ?a; a := int}
+assert_valid               {          b := ?a; a := int}
 
 assert_valid               {a := int; b := tuple(a,logic)          }
-assert_semantic_error(3502){          b := tuple(a,logic); a := int}
+assert_valid               {          b := tuple(a,logic); a := int}
 
 assert_valid               {a := int; b := []a          }
-assert_semantic_error(3502){          b := []a; a := int}
+assert_valid               {          b := []a; a := int}
 
 assert_valid               {a := int; b := [a]logic          }
-assert_semantic_error(3502){          b := [a]logic; a := int}
+assert_valid               {          b := [a]logic; a := int}
 
 assert_valid               {a := int; b := type{_(:a):logic}          }
-assert_semantic_error(3502){          b := type{_(:a):logic}; a := int}
+assert_valid               {          b := type{_(:a):logic}; a := int}
 
 assert_valid               {a(t:type) := class{}; b := int; c := a(b)}
-assert_semantic_error(3502){a(t:type) := class{}; c := a(b); b := int}
+assert_valid               {a(t:type) := class{}; c := a(b); b := int}
 
 assert_valid               {a := int; c := class{X:a}}
-assert_semantic_error(3502){c := class{X:a}; a := int}
+assert_valid               {c := class{X:a}; a := int}
 
 # Test that type aliases that are more accessible than the nominal type they alias are disallowed.
 assert_semantic_error(3593){c := class{}; a<public> := c}

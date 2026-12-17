@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    A package may only use definitions of packages it declares as dependencies (the harness's
+    vpackage ?Dependencies). Using another package's module and class without the dependency is 3507
+    (ErrSemantic_DefinitionNotFromDependentPackage), once for the module path in `using` and once for
+    the class, as Attributes/scoped.versetest establishes for a `using` of an undeclared package.
+
+assert_semantic_error(3507, 3507):
+    vpackage(P0, /DepA, ?Scope:=InternalUser):
+        snippet:
+            c<public> := class{}
+    vpackage(P1, /DepB, ?Scope:=InternalUser):
+        snippet:
+            using { /DepA }
+            X:?c = false
+
+assert_valid:
+    vpackage(P0, /DepA, ?Scope:=InternalUser):
+        snippet:
+            c<public> := class{}
+    vpackage(P1, /DepB, ?Scope:=InternalUser, ?Dependencies:=("P0")):
+        snippet:
+            using { /DepA }
+            X:?c = false

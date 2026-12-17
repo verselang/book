@@ -1,0 +1,69 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Expressions whose value is discarded: every expression but the last in a block is evaluated for
+# its effects only, and a function body's value is its last expression
+# (returned implicitly). Reading a module constant, a class field, or a type variable
+# as a statement has no effect, so the enclosing block still produces its last value.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+DiscardedModuleConstant:int = 5
+
+discarded_class := class:
+    Field:int = 3
+    var VarField:int = 4
+    Method()<transacts>:int =
+        Field
+        VarField
+        Self.Field
+        7
+
+discarded_struct := struct:
+    A:int = 1
+
+DiscardTypeVariable(X:t where t:type)<computes>:int =
+    t
+    1
+
+assert:
+    DiscardedModuleConstant
+    discarded_class{}.Method() = 7
+
+assert:
+    DiscardTypeVariable(1) = 1
+    DiscardTypeVariable("a") = 1
+
+assert:
+    Arr:[]int = array{1, 2}
+    Tup:tuple(int, string) = (1, "a")
+    Tup(0)
+    Arr[0]
+    Arr.Length
+    S := discarded_struct{}
+    S.A
+    1.0
+    'a'
+    "str"
+    option{1}
+    array{1}
+    map{1 => 2}
+    (1, 2)
+    discarded_struct{}
+    discarded_class{}
+    Arr.Length = 2
+
+# Type expressions as statements: a type, a class and a function type.
+assert:
+    int
+    discarded_class
+    type{_():void}
+    discarded_class{}.Method() = 7
+
+# An empty `defer` does nothing when its scope exits (it is reported with warning 2001).
+assert:
+    var N:int = 0
+    block:
+        defer {}
+        set N = 1
+    N = 1

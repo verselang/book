@@ -1,0 +1,27 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `set A[I] = V` fails when I is not a valid index of A, and leaves A unchanged.
+# Tests/Mutability.versetest ("Don't allow new keys to mutable data structures") establishes
+# this for an index one past the end; indexing with `Arr[i]` fails
+# when the index is out of bounds. Here the index is negative, or too large for any array
+# (beyond int64 on the VVM, where int is unbounded).
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    not (set A[-1] = 9)
+    A = array{1, 2, 3}
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    not (set A[-9223372036854775808] = 9)
+    A = array{1, 2, 3}
+
+verse_vm_only
+{
+assert:
+    var A:[]int = array{1, 2, 3}
+    Big:int = (9223372036854775807 + 1) * 2
+    not (set A[Big] = 9)
+    A = array{1, 2, 3}
+}

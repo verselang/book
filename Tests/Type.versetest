@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Test type with function declarations as subexpressions.
 f0()<transacts>:int=return 0
@@ -78,9 +79,61 @@ assert_semantic_error(3552, 3670){C := class {a:type{attribute}}}
 assert_semantic_error(3502)      {C := class {a:type{array}}}
 assert_semantic_error(3502)      {C := class {a:type{option}}}
 assert_semantic_error(3552)      {C := class {a:type{int}}}
-assert_semantic_error(3502)      {C := class {a:type{F()}}; F():void={}}
+assert_semantic_error(3582)      {C := class {a:type{F()}}; F():void={}}
 
 # Test declaring function effects in a type
 assert_valid:
     f10()<computes>:int=return 0
     f11():void= { X:type{_()<computes>:int} := f10 }
+
+# Divergent expressions and `return` are not allowed in type positions (44.10+)
+assert_semantic_error<depends_on_library>(3512):
+    F():void =
+        var X:Err("x") = array{}
+
+assert_semantic_error<depends_on_library>(3512):
+    F():void =
+        var X:?Err("x") = false
+
+assert_semantic_error<depends_on_library>(3512):
+    F():void =
+        var Y:[]Err("y") = array{}
+
+assert_semantic_error<depends_on_library>(3512):
+    Bottom()<computes>:false = Err("x")
+    F():void =
+        var X:Bottom() = array{}
+
+assert_semantic_error<depends_on_library>(3512):
+    F(X:Err("x")):void = {}
+
+assert_semantic_error<depends_on_library>(3512):
+    s := struct:
+        X:Err("x") = 1
+
+assert_semantic_error<depends_on_library>(3512):
+    t := Err("x")
+    F():void =
+        var X:t = array{}
+
+assert_semantic_error<depends_on_library>(3512):
+    F():void =
+        var X:(Err("x"))(1) = array{}
+
+assert_semantic_error<depends_on_library>(3512, 3512):
+    Id(X:t where t:type)<computes>:t = X
+    F():void =
+        var X:Id(Err("x")) = array{}
+
+assert_semantic_error<depends_on_library>(3512, 3512):
+    Id(X:t where t:type)<computes>:t = X
+    F(X:Id(Err("x")), Y:t where t:type):void = {}
+    G():void = F(array{}, 1)
+
+assert_semantic_error(3534, 2000):
+    F():void =
+        var X:(return) = array{}
+
+assert_valid<depends_on_library>:
+    F():false = Err("x")
+    G(X:[]false):void = {}

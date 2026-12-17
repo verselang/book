@@ -1,0 +1,554 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `castable_subtype(c)` or
+# `concrete_subtype(c)` value is a class selected at runtime that is a castable (concrete) subtype of
+# `c`. The result of `if ... then ... else` is the join of its branches (Subtype/ConcreteSubtypeJoin.versetest,
+# Subtype/CastableSubtypeJoin.versetest). When the other branch is a type that is not a subtype of `c` (a
+# primitive, container, function, enumeration or interface type), the join is not a castable (concrete)
+# subtype of `c`, so it cannot initialize a `castable_subtype(c)` (`concrete_subtype(c)`) variable:
+# 3509 (ErrSemantic_IncompatibleArgument), as MetatypeConcreteSubtype.versetest shows for a class that
+# is not concrete. Both branch orders are checked.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else float
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then float else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else []int
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then []int else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else ?int
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then ?int else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else [int]int
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then [int]int else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else type{_():void}
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then type{_():void} else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else generator(int)
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then generator(int) else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else e
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then e else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else any
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then any else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else comparable
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then comparable else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else logic
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then logic else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else string
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then string else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else tuple(int, int)
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then tuple(int, int) else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else int
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then int else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else ?c
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then ?c else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else []c
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then []c else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then P else i
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<castable>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:castable_subtype(c)):void =
+        T := if (true?) then i else P
+        Y:castable_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else float
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then float else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else []int
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then []int else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else ?int
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then ?int else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else [int]int
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then [int]int else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else type{_():void}
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then type{_():void} else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else generator(int)
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then generator(int) else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else e
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then e else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else any
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then any else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else comparable
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then comparable else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else logic
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then logic else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else string
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then string else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else tuple(int, int)
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then tuple(int, int) else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else int
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then int else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else ?c
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then ?c else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else []c
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then []c else P
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then P else i
+        Y:concrete_subtype(c) = T
+
+assert_semantic_error(3509):
+    c := class<concrete>{}
+    i := interface{}
+    e := enum{ A, B }
+    F(P:concrete_subtype(c)):void =
+        T := if (true?) then i else P
+        Y:concrete_subtype(c) = T
+
+# A class that is not concrete (here, one with an uninitialized data member) joined with a
+# concrete_subtype of its superclass is not a concrete_subtype (MetatypeConcreteSubtype.versetest: a
+# non-concrete class is not one), in either order.
+assert_semantic_error(3509):
+    base := class{}
+    d := class(base){ X:int }
+    F(P:concrete_subtype(base)):void =
+        T := if (true?) then P else d
+        Y:concrete_subtype(base) = T
+
+assert_semantic_error(3509):
+    base := class{}
+    d := class(base){ X:int }
+    F(P:concrete_subtype(base)):void =
+        T := if (true?) then d else P
+        Y:concrete_subtype(base) = T
+
+# Control: a <concrete> subclass joined with a concrete_subtype of its concrete superclass is one.
+assert_valid:
+    base := class<concrete>{}
+    d := class<concrete>(base){}
+    F(P:concrete_subtype(base)):void =
+        T := if (true?) then d else P
+        Y:concrete_subtype(base) = T
+
+# Control: the castable cast through a castable_subtype value.
+assert_valid:
+    c := class<castable>{ Id:int = 1 }
+    F(T:castable_subtype(c), X:c)<decides>:int = T[X].Id

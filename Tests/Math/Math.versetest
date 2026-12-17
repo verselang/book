@@ -1,4 +1,8 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using{/Verse.org/Tests/VerseTestScriptCmd/FloatConstants};
 
 # Some constants.
 
@@ -173,6 +177,161 @@ assert {
     HugePositive = Lerp(HugeNegative, HugePositive, 1.0)
 }
 
+### NextUp and NextDown
+
+assert { NextUp(1.0) = 1.0000000000000002 }
+assert { NextDown(1.0) = 0.9999999999999999 }
+assert { NextUp(-1.0) > -1.0 and NextDown(NextUp(-1.0)) = -1.0 }
+assert { NextUp(0.0) = SmallestSubnormal }
+assert { NextUp(-0.0) = SmallestSubnormal }
+assert { NextDown(0.0) = -SmallestSubnormal }
+assert { NextDown(-0.0) = -SmallestSubnormal }
+assert { NextUp(-SmallestSubnormal) = 0.0 and 1.0 / NextUp(-SmallestSubnormal) = Inf }
+assert { NextDown(SmallestSubnormal) = 0.0 and 1.0 / NextDown(SmallestSubnormal) = Inf }
+assert { NextUp(LargestSubnormal) = SmallestNormal }
+assert { NextDown(SmallestNormal) = LargestSubnormal }
+assert { NextUp(DoubleMax) = Inf }
+assert { NextUp(Inf) = Inf }
+assert { NextUp(-Inf) = -DoubleMax }
+assert { NextDown(-DoubleMax) = -Inf }
+assert { NextDown(-Inf) = -Inf }
+assert { NextDown(Inf) = DoubleMax }
+assert { NextUp(NaN) = NaN }
+assert { NextDown(NaN) = NaN }
+
+### NextAfter
+
+MaxFloat:float = 1.7976931348623157e308
+MinNormal:float = 2.2250738585072014e-308
+
+# Checks that there is no float strictly between A and B, which must be different: the midpoint rounds to one of them.
+AreAdjacent(A:float, B:float)<transacts><decides>:void=
+    A <> B
+    Mid := (A + B) / 2.0
+    Mid = A or Mid = B
+
+assert { NextAfter(1.0, 2.0) > 1.0 and AreAdjacent[1.0, NextAfter(1.0, 2.0)] }
+assert { NextAfter(1.0, 0.0) < 1.0 and AreAdjacent[1.0, NextAfter(1.0, 0.0)] }
+assert { NextAfter(-1.0, 0.0) > -1.0 and AreAdjacent[-1.0, NextAfter(-1.0, 0.0)] }
+assert { NextAfter(-1.0, -2.0) < -1.0 and AreAdjacent[-1.0, NextAfter(-1.0, -2.0)] }
+
+# Only the direction of `To` matters, not how far away it is.
+assert { NextAfter(1.0, Inf) = NextAfter(1.0, 2.0) }
+assert { NextAfter(1.0, 1000.0) = NextAfter(1.0, 2.0) }
+assert { NextAfter(1.0, -Inf) = NextAfter(1.0, 0.0) }
+
+# Stepping forwards then backwards returns to the start.
+assert { NextAfter(NextAfter(1.0, 2.0), 0.0) = 1.0 }
+assert { NextAfter(NextAfter(-3.5, 0.0), -10.0) = -3.5 }
+
+# Returns `To` when equal.
+assert { NextAfter(5.0, 5.0) = 5.0 }
+assert { NextAfter(-5.0, -5.0) = -5.0 }
+assert { NextAfter(Inf, Inf) = Inf }
+assert { NextAfter(-Inf, -Inf) = -Inf }
+assert { NextAfter(0.0, 0.0) = 0.0 and 1.0 / NextAfter(0.0, 0.0) = Inf }
+assert { NextAfter(0.0, -0.0) = 0.0 and 1.0 / NextAfter(0.0, -0.0) = Inf }
+
+# NaN in either argument gives NaN.
+assert { NextAfter(NaN, 1.0) = NaN }
+assert { NextAfter(1.0, NaN) = NaN }
+assert { NextAfter(NaN, NaN) = NaN }
+assert { NextAfter(Inf, NaN) = NaN }
+
+# Infinities and overflow.
+assert { NextAfter(Inf, 0.0) = MaxFloat }
+assert { NextAfter(-Inf, 0.0) = -MaxFloat }
+assert { NextAfter(Inf, -Inf) = MaxFloat }
+assert { NextAfter(-Inf, Inf) = -MaxFloat }
+assert { NextAfter(MaxFloat, Inf) = Inf }
+assert { NextAfter(-MaxFloat, -Inf) = -Inf }
+assert { NextAfter(MaxFloat, 0.0) < MaxFloat and NextAfter(MaxFloat, 0.0).IsFinite[] }
+assert { NextAfter(-MaxFloat, 0.0) > -MaxFloat and NextAfter(-MaxFloat, 0.0).IsFinite[] }
+
+# Crossing zero goes through the subnormals rather than jumping over them.
+assert {
+    Smallest := NextAfter(0.0, 1.0)
+    Smallest > 0.0
+    AreAdjacent[0.0, Smallest]
+    NextAfter(0.0, Inf) = Smallest
+    NextAfter(0.0, MaxFloat) = Smallest
+    # The spacing between subnormals is uniform, so the next one is exactly twice the smallest.
+    NextAfter(Smallest, 1.0) = Smallest * 2.0
+    # Half the smallest subnormal rounds to even, i.e. to zero.
+    Smallest / 2.0 = 0.0
+}
+
+assert {
+    Smallest := NextAfter(0.0, -1.0)
+    Smallest < 0.0
+    AreAdjacent[0.0, Smallest]
+    NextAfter(0.0, -Inf) = Smallest
+    NextAfter(Smallest, -1.0) = Smallest * 2.0
+}
+
+# Subnormals on either side of the boundary with the normal floats are exact, not flushed.
+assert {
+    NextBelowSmallestNormal := NextAfter(MinNormal, 0.0)
+    NextBelowSmallestNormal > 0.0
+    NextBelowSmallestNormal < MinNormal
+    AreAdjacent[NextBelowSmallestNormal, MinNormal]
+    NextAfter(NextBelowSmallestNormal, 1.0) = MinNormal
+    NextAfter(MinNormal, 1.0) > MinNormal
+}
+
+assert {
+    NextBelowSmallestNormal := NextAfter(-MinNormal, 0.0)
+    NextBelowSmallestNormal < 0.0
+    NextBelowSmallestNormal > -MinNormal
+    NextAfter(NextBelowSmallestNormal, -1.0) = -MinNormal
+}
+
+# The boundary between the normal and subnormal floats, against constants that are written out independently
+# of NextAfter, in both directions and for both signs.
+assert { NextAfter(SmallestNormal, 0.0) = LargestSubnormal }
+assert { NextAfter(LargestSubnormal, 1.0) = SmallestNormal }
+assert { NextAfter(-SmallestNormal, 0.0) = -LargestSubnormal }
+assert { NextAfter(-LargestSubnormal, -1.0) = -SmallestNormal }
+assert { NextAfter(SmallestNormal, 0.0) = SmallestNormal - SmallestSubnormal }
+
+# The subnormals are evenly spaced all the way down to zero and are never flushed.
+assert { NextAfter(0.0, 1.0) = SmallestSubnormal }
+assert { NextAfter(0.0, -1.0) = -SmallestSubnormal }
+assert { NextAfter(SmallestSubnormal, 0.0) = 0.0 }
+assert { NextAfter(-SmallestSubnormal, 0.0) = 0.0 }
+assert { NextAfter(SmallestSubnormal, 1.0) = 2.0 * SmallestSubnormal }
+assert { NextAfter(LargestSubnormal, 0.0) = LargestSubnormal - SmallestSubnormal }
+
+# The top of the range.
+assert { NextAfter(DoubleMax, Inf) = Inf }
+assert { NextAfter(-DoubleMax, -Inf) = -Inf }
+assert { NextAfter(Inf, 0.0) = DoubleMax }
+assert { NextAfter(DoubleMax, 0.0) < DoubleMax }
+
+# Exact values, written as the shortest decimal literals that round to them, so they do not depend on how NextAfter itself is used above.
+assert { NextAfter(SmallestNormal, 0.0) = 2.225073858507201e-308 }
+assert { NextAfter(0.0, 1.0) = 5e-324 }
+assert { NextAfter(DoubleMax, 0.0) = 1.7976931348623155e308 }
+assert { NextAfter(1.0, 2.0) = 1.0000000000000002 }
+# The spacing halves just below a power of two.
+assert { NextAfter(1.0, 0.0) = 0.9999999999999999 }
+
+# Walking back down to zero reaches 0.0 itself, not a negative zero, which is not observable.
+assert {
+    NextAfter(NextAfter(0.0, 1.0), 0.0) = 0.0
+    1.0 / NextAfter(NextAfter(0.0, 1.0), 0.0) = Inf
+}
+
+assert {
+    NextAfter(NextAfter(0.0, -1.0), 0.0) = 0.0
+    1.0 / NextAfter(NextAfter(0.0, -1.0), 0.0) = Inf
+}
+
+assert {
+    NextAfter(NextAfter(0.0, -1.0), Inf) = 0.0
+    1.0 / NextAfter(NextAfter(0.0, -1.0), Inf) = Inf
+}
+
 ### Sgn
 
 # ShipVerse hack to avoid ambiguous overload resolution.
@@ -204,3 +363,65 @@ assert { Round[-0.5]=0 }
 assert { Round[1.5]=2 }
 assert { Round[0.5]=0 }
 assert { Int[-1.5]=-1 }
+
+assert { Sgn(-10) = -1 and Sgn(0) = 0 and Sgn(10) = 1 }
+assert { Sgn(-0.0) = 0.0 and 1.0 / Sgn(-0.0) = Inf }
+assert { Clamp(NaN, -1.0, 1.0) = NaN }
+assert { Clamp(0.0, NaN, 1.0) = NaN }
+assert { Clamp(0.0, -1.0, NaN) = NaN }
+assert { Clamp(NaN, NaN, 1.0) = NaN }
+
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    Clamp(5, -2, 2) = 2
+    Clamp(5.0, -2.0, 2.0) = 2.0
+    Min(1, 2) = 1
+    Max(1, 2) = 2
+    Min(1.0, 2.0) = 1.0
+    Max(1.0, 2.0) = 2.0
+    Sqrt(4.0) = 2.0
+    Sin(0.0) = 0.0
+    Cos(0.0) = 1.0
+    ArcTan(0.0) = 0.0
+    ArcTan(0.0, 1.0) = 0.0
+    Pow(2.0, 3.0) = 8.0
+    Exp(0.0) = 1.0
+    Ln(1.0) = 0.0
+    Log(2.0, 4.0) = 2.0
+    Lerp(0.0, 4.0, 0.5) = 2.0
+    Sgn(5) = 1
+    Sgn(5.0) = 1.0
+    FunctionReportUtils.GetReportedCallCountInScope("Clamp(:int,:int,:int)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Sqrt(:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Sin(:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Cos(:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("ArcTan(:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("ArcTan(:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Pow(:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Exp(:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Lerp(:float,:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+bp_vm_only {
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    Clamp(5.0, -2.0, 2.0) = 2.0
+    Min(1, 2) = 1
+    Max(1, 2) = 2
+    Min(1.0, 2.0) = 1.0
+    Max(1.0, 2.0) = 2.0
+    Log(2.0, 4.0) = 2.0
+    Sgn(5) = 1
+    Sgn(5.0) = 1.0
+    FunctionReportUtils.GetReportedCallCountInScope("Clamp(:float,:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Min(:int,:int)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Max(:int,:int)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Min(:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Max(:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Log(:float,:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Ln(:float)", "/Verse.org/Verse") = 0
+    FunctionReportUtils.GetReportedCallCountInScope("Sgn(:int)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("Sgn(:float)", "/Verse.org/Verse") = 1
+    FunctionReportUtils.EndFunctionReport()
+}
+

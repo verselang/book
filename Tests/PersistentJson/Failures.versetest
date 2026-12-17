@@ -1,0 +1,40 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# The failure cases of the Persistence test natives, whose successes PersistentJson.versetest covers.
+# ToJson's argument must be a class instance and FromJson's and FromJsonV1's second argument must be
+# a class (their declarations); both are <decides>, so a call that breaks this, or JSON that does not
+# parse, fails.
+
+int_ref := class:
+    Contents:int
+
+# A value that is not a class instance has no persistent JSON object
+assert:
+    not Persistence.ToJson[5]
+
+assert:
+    not Persistence.ToJson["text"]
+
+# Text that is not JSON
+assert:
+    not Persistence.FromJson["not json", int_ref]
+
+assert:
+    not Persistence.FromJsonV1["\{", int_ref]
+
+# A type that is not a class
+assert:
+    not Persistence.FromJson["\{\}", int]
+
+# Valid input still round-trips (PersistentJson.versetest)
+assert:
+    Expected := "\{\"$class_name\":\"/Verse.org/VerseTests/int_ref\",\"x_Contents\":2\}"
+    X := Persistence.FromJson[Expected, int_ref]
+    Expected = Persistence.ToJson[X]
+
+# Recording that is never taken is discarded when the test script ends (Persistence.h,
+# ResetPersistenceRecordedUpdates); it must not leak into the next script
+assert:
+    Persistence.RecordUpdates()

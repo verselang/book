@@ -1,0 +1,198 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# https://forums.unrealengine.com/t/done-verse-vm-test-friday-october-23rd-8am-12pm-et/2843882/7
+# Cancel Foo while its race is suspended, both with a function-scope defer
+# and with the reported workaround: a defer in a branch that waits forever.
+# Also cancel a task that spawns Foo: the unstructured spawn must survive
+# its parent's cancellation, and run its defer when Foo itself is cancelled.
+# BPVM drops Foo's function-scope defer on cancellation; the branch workaround
+# works there. VVM must run both forms of cleanup exactly once.
+
+using { /Verse.org/Concurrency }
+using { /Verse.org/Restricted }
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+cleanup_probe := class:
+    var DeferCount:int = 0
+    var RaceArmCount:int = 0
+    var CompletionCount:int = 0
+    var ParentDeferCount:int = 0
+    var FooTask:?task(void) = false
+    Never:event() = event(){}
+
+    Foo()<suspends>:void =
+        defer:
+            set DeferCount += 1
+        race:
+            block:
+                set RaceArmCount += 1
+                CoroUtils.WaitTicks(2)
+            block:
+                set RaceArmCount += 1
+                CoroUtils.WaitTicks(3)
+
+        set CompletionCount += 1
+
+    FooWithBranch()<suspends>:void =
+        branch:
+            defer:
+                set DeferCount += 1
+            Never.Await() # Equivalent to Sleep(Inf), without Simulation library dependencies.
+        race:
+            block:
+                set RaceArmCount += 1
+                CoroUtils.WaitTicks(2)
+            block:
+                set RaceArmCount += 1
+                CoroUtils.WaitTicks(3)
+        set CompletionCount += 1
+
+    SpawnFoo(UseBranch:logic)<suspends>:void =
+        defer:
+            set ParentDeferCount += 1
+        if (UseBranch?):
+            Child := spawn{FooWithBranch()}
+            set FooTask = option{Child}
+        else:
+            Child := spawn{Foo()}
+            set FooTask = option{Child}
+        if (Child := FooTask?):
+            Child.Await()
+
+    RaceFoo(UseBranch:logic)<suspends>:void =
+        race:
+            CoroUtils.WaitTicks(1)
+            block:
+                if (UseBranch?):
+                    FooWithBranch()
+                else:
+                    Foo()
+
+# Controls: both defers run exactly once on normal completion.
+assert:
+    Probe := cleanup_probe{}
+    Task := spawn{Probe.Foo()}
+    Probe.RaceArmCount = 2
+    Probe.DeferCount = 0
+    CoroUtils.Tick(4)
+    Task.Completed[]
+    Probe.CompletionCount = 1
+    Probe.DeferCount = 1
+
+assert:
+    Probe := cleanup_probe{}
+    Task := spawn{Probe.FooWithBranch()}
+    Probe.RaceArmCount = 2
+    Probe.DeferCount = 0
+    CoroUtils.Tick(4)
+    Task.Completed[]
+    Probe.CompletionCount = 1
+    Probe.DeferCount = 1
+
+# Cancel after both race arms suspend, before either can win.
+assert:
+    Probe := cleanup_probe{}
+    Task := spawn{Probe.Foo()}
+    Probe.RaceArmCount = 2
+    CoroUtils.Tick(1)
+    Probe.DeferCount = 0
+    spawn{Task.Cancel()}
+    Task.Canceled[]
+    Probe.CompletionCount = 0
+    verse_vm_only{ Probe.DeferCount = 1 }
+    bp_vm_only{ Probe.DeferCount = 0 }
+    CoroUtils.Tick(4)
+    Probe.CompletionCount = 0
+    verse_vm_only{ Probe.DeferCount = 1 }
+    bp_vm_only{ Probe.DeferCount = 0 }
+
+assert:
+    Probe := cleanup_probe{}
+    Task := spawn{Probe.FooWithBranch()}
+    Probe.RaceArmCount = 2
+    CoroUtils.Tick(1)
+    Probe.DeferCount = 0
+    spawn{Task.Cancel()}
+    Task.Canceled[]
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 1
+    CoroUtils.Tick(4)
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 1
+
+# Structured cancellation: an enclosing race cancels the call to Foo
+# while Foo's own race is still suspended.
+assert:
+    Probe := cleanup_probe{}
+    Task := spawn{Probe.RaceFoo(false)}
+    Probe.RaceArmCount = 2
+    Probe.DeferCount = 0
+    CoroUtils.Tick(1)
+    Task.Completed[]
+    Probe.CompletionCount = 0
+    verse_vm_only{ Probe.DeferCount = 1 }
+    bp_vm_only{ Probe.DeferCount = 0 }
+    CoroUtils.Tick(4)
+    Probe.CompletionCount = 0
+    verse_vm_only{ Probe.DeferCount = 1 }
+    bp_vm_only{ Probe.DeferCount = 0 }
+
+assert:
+    Probe := cleanup_probe{}
+    Task := spawn{Probe.RaceFoo(true)}
+    Probe.RaceArmCount = 2
+    Probe.DeferCount = 0
+    CoroUtils.Tick(1)
+    Task.Completed[]
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 1
+    CoroUtils.Tick(4)
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 1
+
+# Explicitly cancel a task that spawns Foo. This only cancels the parent:
+# Foo remains suspended in its race until its own task is cancelled.
+assert:
+    Probe := cleanup_probe{}
+    Parent := spawn{Probe.SpawnFoo(false)}
+    Child := Probe.FooTask?
+    Probe.RaceArmCount = 2
+    CoroUtils.Tick(1)
+    spawn{Parent.Cancel()}
+    Parent.Canceled[]
+    Probe.ParentDeferCount = 1
+    Child.Active[]
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 0
+    spawn{Child.Cancel()}
+    Child.Canceled[]
+    Probe.CompletionCount = 0
+    verse_vm_only{ Probe.DeferCount = 1 }
+    bp_vm_only{ Probe.DeferCount = 0 }
+    CoroUtils.Tick(4)
+    Probe.ParentDeferCount = 1
+    Probe.CompletionCount = 0
+    verse_vm_only{ Probe.DeferCount = 1 }
+    bp_vm_only{ Probe.DeferCount = 0 }
+
+assert:
+    Probe := cleanup_probe{}
+    Parent := spawn{Probe.SpawnFoo(true)}
+    Child := Probe.FooTask?
+    Probe.RaceArmCount = 2
+    CoroUtils.Tick(1)
+    spawn{Parent.Cancel()}
+    Parent.Canceled[]
+    Probe.ParentDeferCount = 1
+    Child.Active[]
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 0
+    spawn{Child.Cancel()}
+    Child.Canceled[]
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 1
+    CoroUtils.Tick(4)
+    Probe.ParentDeferCount = 1
+    Probe.CompletionCount = 0
+    Probe.DeferCount = 1

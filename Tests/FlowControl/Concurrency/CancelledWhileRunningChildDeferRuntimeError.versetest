@@ -1,0 +1,104 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A task that is cancelled while it is still running cancels its `branch` children when it
+# reaches its next suspension point, and a `defer` of such a child that raises makes that
+# cancellation raise.
+# Arms are children of the enclosing block's task and cancellation propagates
+# from parent to child; cancellation is cooperative (the task continues until its next
+# suspension point); defers run during cancellation and execute completely. `Err`
+# aborts execution with an unhandleable runtime error. Tests/Coroutines/SelfCancel.versetest:
+# signalling an event that another `race` arm awaits finishes that arm and cancels the running arm.
+# Tests/FlowControl/Concurrency/CancelledDeferRuntimeError.versetest covers the same error when the
+# cancelled task is suspended at the time; here it is running.
+# VVM only: the BPVM may skip defers in cancelled arms.
+
+using { /Verse.org/Concurrency }
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# The arm signals the event itself, so the race cancels it while it runs. It then suspends, and the
+# cancellation of its `branch` child runs the child's defer.
+arm_cancels_itself := class:
+    Ev:event() = event(){}
+    RaiseInDefer:logic
+    var DeferRan:logic = false
+    var RaceDone:logic = false
+    var Resumed:logic = false
+
+    Arm()<suspends>:void =
+        branch:
+            defer:
+                if (RaiseInDefer?):
+                    Err("defer of a branch whose parent was cancelled while running")
+                set DeferRan = true
+            CoroUtils.WaitTicks(100)
+        CoroUtils.WaitTicks(1)
+        Ev.Signal()
+        CoroUtils.WaitTicks(1)
+        set Resumed = true
+
+    Run()<suspends>:void =
+        race:
+            Arm()
+            Ev.Await()
+        set RaceDone = true
+
+# A younger `branch` child signals the event, so the race cancels the arm while that child is
+# running. The arm must wait for the running child to reach its suspension point before it can
+# cancel its older child, whose defer raises.
+child_cancels_parent := class:
+    Ev:event() = event(){}
+    RaiseInDefer:logic
+    var DeferRan:logic = false
+    var RaceDone:logic = false
+    var Resumed:logic = false
+
+    Arm()<suspends>:void =
+        branch:
+            defer:
+                if (RaiseInDefer?):
+                    Err("defer of the older branch")
+                set DeferRan = true
+            CoroUtils.WaitTicks(100)
+        branch:
+            CoroUtils.WaitTicks(1)
+            Ev.Signal()
+            CoroUtils.WaitTicks(1)
+            set Resumed = true
+        CoroUtils.WaitTicks(100)
+
+    Run()<suspends>:void =
+        race:
+            Arm()
+            Ev.Await()
+        set RaceDone = true
+
+verse_vm_only {
+assert_runtime_error:
+    H := arm_cancels_itself{RaiseInDefer := true}
+    spawn{H.Run()}
+    CoroUtils.Tick(3)
+
+assert_runtime_error:
+    H := child_cancels_parent{RaiseInDefer := true}
+    spawn{H.Run()}
+    CoroUtils.Tick(3)
+
+# Controls: the same programs whose defers do not raise complete the race, run the defer, and do
+# not resume the cancelled code.
+assert:
+    H := arm_cancels_itself{RaiseInDefer := false}
+    spawn{H.Run()}
+    CoroUtils.Tick(3)
+    H.DeferRan?
+    H.RaceDone?
+    not H.Resumed?
+
+assert:
+    H := child_cancels_parent{RaiseInDefer := false}
+    spawn{H.Run()}
+    CoroUtils.Tick(3)
+    H.DeferRan?
+    H.RaceDone?
+    not H.Resumed?
+}

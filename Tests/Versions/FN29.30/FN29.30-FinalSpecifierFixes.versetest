@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Overriding a final field in an archetype should be allowed before 29.30, and an error in 29.30+.
 assert_valid               {vpackage(P0, /A, ?UploadedAtFNVersion:=2920){snippet{c:=class{X<final>:int=0}; F():void=c{X:=1}}}}

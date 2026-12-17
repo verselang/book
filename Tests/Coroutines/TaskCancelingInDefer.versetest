@@ -1,0 +1,38 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `task.Canceling[]` succeeds while the task runs its `defer` code during a cancel. The phase rules on
+# `task` (Engine/Source/Runtime/Solaris/VerseNative/Verse/Concurrency/Task.native.verse) say that a
+# canceled task with `defer` code is in the "Canceling" phase while it executes that code, and
+# Coroutines/TaskCanceling.versetest covers the case without a `defer`, where the phase is skipped.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Restricted }
+using { /Verse.org/Concurrency }
+
+task_holder := class:
+    var Task:?task(void) = false
+
+WaitWithDefer(Holder:task_holder)<suspends>:void =
+    defer:
+        if (Task := Holder.Task?, Task.Canceling[]):
+            CoroUtils.LogEvent("canceling-in-defer")
+        if (Task := Holder.Task?, Task.Active[]):
+            CoroUtils.LogEvent("active-in-defer")
+    loop:
+        CoroUtils.WaitTicks(1)
+
+CancelWithDefer():void =
+    Holder := task_holder{}
+    Task:task(void) = spawn{WaitWithDefer(Holder)}
+    set Holder.Task = option{Task}
+    CoroUtils.Tick(1)
+    spawn{Task.Cancel()}
+    CoroUtils.Tick(1)
+    if (Task.Canceled[]):
+        CoroUtils.LogEvent("canceled")
+
+assert:
+    CancelWithDefer()
+    # Events within a tick are concatenated and each tick adds a ",".
+    CoroUtils.GetEventLogString() = ",canceling-in-defer,canceled"

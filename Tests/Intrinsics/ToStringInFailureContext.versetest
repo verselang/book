@@ -1,0 +1,47 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# ToString results are correct inside failure contexts, and failure rolls back writes that use them.
+Describe(I:int, Ok:int)<computes><decides>:string =
+    S := ToString(I) + ToString('x') + ToString(0u00100)
+    Ok > 0
+    S
+
+AppendMany(Start:string, N:int, Ok:int)<transacts><decides>:string =
+    var Acc:string = Start
+    for (I := 1..N):
+        set Acc += ToString(I)
+    Ok > 0
+    Acc
+
+assert:
+    var S:string = "unset"
+    if (set S = ToString(42), 0 = 1) {}
+    S = "unset"
+    set S = ToString(-7)
+    S = "-7"
+
+assert:
+    Describe[12, 1] = "12x{0u100}"
+    not Describe[12, 0]
+
+assert:
+    var Parts:[]string = array{}
+    for (I := -3..3):
+        if (set Parts += array{ToString(I)}, I < 0) {}
+    Parts = array{"-3", "-2", "-1"}
+
+assert:
+    var Total:int = 0
+    for (I := 1..200):
+        if (Str := Describe[I * 1000, I - 100]):
+            set Total += Str.Length
+    # Only I = 101..200 succeed. Each result has 6 digits, 'x', and a 2-byte UTF-8 character.
+    Total = 100 * (6 + 3)
+
+assert:
+    var Big:string = ""
+    if (S := AppendMany["", 50, 1], set Big = S, Big.Length < 0) {}
+    Big = ""
+    not AppendMany["a", 50, 0]
+    AppendMany["a", 3, 1] = "a123"

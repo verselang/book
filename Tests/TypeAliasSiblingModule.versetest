@@ -1,0 +1,115 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A type owned by one module of a package, aliased from a sibling module of the same package, with the functions
+# duplicated: gated in the owning module, ungated in the aliasing module.
+
+# Importing only the aliasing module resolves the type and its functions at any version.
+assert_valid:
+    vpackage(P0, /Verse.org/Root, ?Scope:=PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            Owner<public> := module:
+                t<public> := struct<concrete>:
+                    X<public>:float = 0.0
+                @available{MinUploadedAtFNVersion := 4400}
+                Twice<public>(V:t):float = V.X * 2.0
+            Legacy<public> := module:
+                t<public> := Owner.t
+                Twice<public>(V:t):float = V.X * 2.0
+    vpackage(P1, /C, ?Scope:=PublicUser, ?Dependencies:=(P0), ?UploadedAtFNVersion:=4300):
+        snippet:
+            using {/Verse.org/Root/Legacy}
+            F(V:t):float = Twice(t{X := V.X})
+
+assert_valid:
+    vpackage(P0, /Verse.org/Root, ?Scope:=PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            Owner<public> := module:
+                t<public> := struct<concrete>:
+                    X<public>:float = 0.0
+                @available{MinUploadedAtFNVersion := 4400}
+                Twice<public>(V:t):float = V.X * 2.0
+            Legacy<public> := module:
+                t<public> := Owner.t
+                Twice<public>(V:t):float = V.X * 2.0
+    vpackage(P1, /C, ?Scope:=PublicUser, ?Dependencies:=(P0), ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/Root/Legacy}
+            F(V:t):float = Twice(t{X := V.X})
+
+# Importing both modules below the gate sees one type and one function.
+assert_valid:
+    vpackage(P0, /Verse.org/Root, ?Scope:=PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            Owner<public> := module:
+                t<public> := struct<concrete>:
+                    X<public>:float = 0.0
+                @available{MinUploadedAtFNVersion := 4400}
+                Twice<public>(V:t):float = V.X * 2.0
+            Legacy<public> := module:
+                t<public> := Owner.t
+                Twice<public>(V:t):float = V.X * 2.0
+    vpackage(P1, /C, ?Scope:=PublicUser, ?Dependencies:=(P0), ?UploadedAtFNVersion:=4300):
+        snippet:
+            using {/Verse.org/Root/Owner}
+            using {/Verse.org/Root/Legacy}
+            F(V:t):float = Twice(t{X := V.X})
+
+# Importing both modules at the gate still sees one type, and the duplicated function is an ordinary overload ambiguity.
+assert_valid:
+    vpackage(P0, /Verse.org/Root, ?Scope:=PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            Owner<public> := module:
+                t<public> := struct<concrete>:
+                    X<public>:float = 0.0
+                @available{MinUploadedAtFNVersion := 4400}
+                Twice<public>(V:t):float = V.X * 2.0
+            Legacy<public> := module:
+                t<public> := Owner.t
+                Twice<public>(V:t):float = V.X * 2.0
+    vpackage(P1, /C, ?Scope:=PublicUser, ?Dependencies:=(P0), ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/Root/Owner}
+            using {/Verse.org/Root/Legacy}
+            F(V:t):t = t{X := V.X}
+
+assert_semantic_error(3518):
+    vpackage(P0, /Verse.org/Root, ?Scope:=PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            Owner<public> := module:
+                t<public> := struct<concrete>:
+                    X<public>:float = 0.0
+                @available{MinUploadedAtFNVersion := 4400}
+                Twice<public>(V:t):float = V.X * 2.0
+            Legacy<public> := module:
+                t<public> := Owner.t
+                Twice<public>(V:t):float = V.X * 2.0
+    vpackage(P1, /C, ?Scope:=PublicUser, ?Dependencies:=(P0), ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/Root/Owner}
+            using {/Verse.org/Root/Legacy}
+            F(V:t):float = Twice(V)
+
+# Qualifying the function resolves the ambiguity.
+assert_valid:
+    vpackage(P0, /Verse.org/Root, ?Scope:=PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            Owner<public> := module:
+                t<public> := struct<concrete>:
+                    X<public>:float = 0.0
+                @available{MinUploadedAtFNVersion := 4400}
+                Twice<public>(V:t):float = V.X * 2.0
+            Legacy<public> := module:
+                t<public> := Owner.t
+                Twice<public>(V:t):float = V.X * 2.0
+    vpackage(P1, /C, ?Scope:=PublicUser, ?Dependencies:=(P0), ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/Root/Owner}
+            using {/Verse.org/Root/Legacy}
+            F(V:t):float = (/Verse.org/Root/Owner:)Twice(V)

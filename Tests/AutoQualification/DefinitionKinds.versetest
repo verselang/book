@@ -1,0 +1,83 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Auto-qualification of identifiers that name enumerations, type aliases and
+# superclass members, and of a block written on one line.
+# The qualifier of an identifier is the path of the scope that defines it, and
+# a local is qualified with (local:); see AutoQualification.versetest.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# An enumeration used as a type and as the left side of a member access.
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        e := enum:
+          First
+          Second
+        F(X:e):e = X
+        G():e = e.First
+){
+(/A:)e := 
+        enum{
+            First
+            Second
+        }
+(/A:)F((local:)X:(/A:)e):(/A:)e = 
+        (local:)X
+(/A:)G():(/A:)e = 
+        (/A:)e.First
+}
+
+# A type alias: its definition and its uses are qualified with the module.
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        T := int
+        F(X:T):T = X
+){
+(/A:)T := 
+        (/Verse.org/Verse:)int
+(/A:)F((local:)X:(/A:)T):(/A:)T = 
+        (local:)X
+}
+
+# An identifier that is already qualified with (super:) is left as written.
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        c0 := class:
+            F():int = 1
+        c1 := class(c0):
+            F<override>():int = (super:)F() + 1
+){
+(/A:)c0 := 
+        class{
+            (/A/c0:)F():(/Verse.org/Verse:)int = 
+                    1
+        }
+(/A:)c1 := 
+        class((/A:)c0){
+            (/A/c0:)F<override>():(/Verse.org/Verse:)int = 
+                    (super:)F()+1
+        }
+}
+
+# A block with two expressions where no line break may be printed: the
+# expressions are separated by `;`, the separator of a one-line block.
+assert_auto_qualification(
+vpackage(P0, /Path):
+  snippet:
+    F(X:int):void = 
+        if (X < if (X = 10) {Y:int = 1; Y} else {6}):
+            X
+){
+(/Path:)F((local:)X:(/Verse.org/Verse:)int):void = 
+        
+        if{
+            (local:)X < if{(local:)X = 10 } then {(local:)Y:(/Verse.org/Verse:)int = 1; (local:)Y } else {6 }
+        }
+        then {
+            (local:)X
+        }
+}

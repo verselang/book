@@ -1,0 +1,18 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A definition as the value of a type alias is analyzed too late to set up the type it defines, so it is reported.
+assert_semantic_error(3552){ M := p := enum{} }
+assert_semantic_error(3552){ X := m<public> := module{} }
+assert_semantic_error(3552){ s := r := struct<s>{} }
+assert_semantic_error(3552){ a := b := class<a>{} }
+assert_semantic_error(3552){ c := s(a) := c }
+assert_semantic_error(3552, 3506, 3506){ s := r := struct{X:int = 1}; F():int = r{}.X + s{}.X }
+
+# Uploads from before 45.00 keep compiling a struct, class or interface defined as the value of a type alias.
+vpackage(OldUpload, /OldUpload, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=4400):
+    vmodule(OldModule):
+        snippet:
+            s := r := struct{X:int = 1}
+            c1 := c2 := class{X:int = 1}
+            F():int = r{}.X + s{}.X + c1{}.X + c2{}.X

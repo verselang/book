@@ -1,0 +1,27 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# IdentifierSuper.versetest establishes that `super` inside a method of a class names that class's
+# superclass. These are the contexts in which there is no superclass for `super` to name.
+
+# A class with no superclass: 3574 (ErrSemantic_NoSuperclass, "Class does not have a superclass").
+assert_semantic_error(3574):
+    c0 := class:
+        F():type = super
+
+# Outside of any class, a module function has no superclass to refer to: 3548 (unexpected identifier).
+assert_semantic_error(3548):
+    F():type = super
+
+# A data member's default value is not a routine, so `super` is not available there either.
+assert_semantic_error(3548):
+    c1 := class:
+        G():void = {}
+    c2 := class(c1):
+        X:type = super
+
+# Control: the same method in a subclass is accepted.
+assert_valid:
+    c3 := class{}
+    c4 := class(c3):
+        F():type = super

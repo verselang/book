@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Test that `@doc` comments are roundtripped as expected.
 assert_digest_generated
@@ -13,12 +14,26 @@ assert_digest_generated
             Bar<public> := module:
                 Shadow<public>:int = 42
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
 
         FooEnum<public> := enum<open>:
             # Lorem ipsum sit dolor amet
             (/Verse.org/Test/FooEnum:)Shadow
+
+        # Module import path: /Verse.org/Test/Bar
+        Bar<public> := module:
+            Shadow<public>:int = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+
+        FooEnum<public> := enum<open>:
+            (/Verse.org/Test/FooEnum:)Shadow<doc("Lorem ipsum sit dolor amet")>
 
         # Module import path: /Verse.org/Test/Bar
         Bar<public> := module:

@@ -1,0 +1,8 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A definition without a name, such as `:()`, as an argument to an archetype instantiation is reported as expecting an
+# identifier.
+assert_semantic_error(3601, 3547, 3546){ @deprecated{:()}F:() }
+assert_semantic_error(3601, 3547, 3546){ @deprecated{:int}F:() }
+assert_semantic_error(3546){ c := class{X:int = 0}; F():c = c{:()} }

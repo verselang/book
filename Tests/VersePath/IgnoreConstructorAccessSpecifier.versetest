@@ -1,0 +1,89 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# @ignore_constructor_access_specifier is baked onto every subclass path by the VersePathInjection class walk, so the
+# registry never follows ClassSuper at query time. The walk reads the semantic program, so a subclass in another package only
+# inherits the waiver if its super class carries the attribute there: compiled from source in the same build, or compiled from
+# a digest that kept the attribute. Digest generation keeps it in the public-only variant on purpose
+# (DigestGenerator::IsEpicInternalSpecialException), which is what UEFN and the incremental build substitute for a dependency.
+# Construct queries come from a PublicUser context, so an epic_internal constructor is denied unless the waiver applies.
+
+# The public-only digest keeps the attribute although its class is epic_internal.
+assert_digest_generated
+{
+    vpackage(Base, /Verse.org/VerseTests/IgnoreCtor/Base, ?Scope:=InternalUser):
+        snippet:
+            using { /Verse.org/Native }
+
+            @ignore_constructor_access_specifier
+            waived_base<public> := class<epic_internal> {}
+
+            plain_base<public> := class<epic_internal> {}
+
+    expected_digest(Package := Base):
+        # Verse path: /Verse.org/VerseTests/IgnoreCtor/Base
+        using {/Verse.org/Native}
+        @ignore_constructor_access_specifier
+        waived_base<public> := class<epic_internal>:
+
+        plain_base<public> := class<epic_internal>:
+
+    expected_filtered_digest(Package := Base, Scope := ""):
+        # Verse path: /Verse.org/VerseTests/IgnoreCtor/Base
+        waived_base<public> := class<epic_internal>:
+
+        plain_base<public> := class<epic_internal>:
+}
+
+incremental_compilation
+{
+    # Build 1: super and sub classes compiled from source together.
+    vpackage(Base, /Verse.org/VerseTests/IgnoreCtor/Base, ?Scope:=InternalUser):
+        snippet:
+            using { /Verse.org/Native }
+
+            @ignore_constructor_access_specifier
+            waived_base<public> := class<epic_internal> {}
+
+            plain_base<public> := class<epic_internal> {}
+
+    vpackage(Derived, /Verse.org/VerseTests/IgnoreCtor/Derived, ?Scope:=InternalUser, ?Dependencies:=("Base")):
+        snippet:
+            using { /Verse.org/VerseTests/IgnoreCtor/Base }
+
+            waived_derived<public> := class<epic_internal>(waived_base) {}
+            plain_derived<public> := class<epic_internal>(plain_base) {}
+
+    vpackage(Outsider, /outsider.example.com/Outsider, ?Scope:=PublicUser):
+        snippet:
+            outsider<public> := class {}
+
+    test_package(Checks, ?Dependencies:=("Base", "Derived", "Outsider", "VerseTestScript/VerseTestScriptCore")):
+        using {/Verse.org/Tests/VerseTestScriptCmd}
+        # The attribute waives the declared epic_internal constructor on the class itself...
+        assert:
+            can_access[construct, "/outsider.example.com/Outsider/outsider", "/Verse.org/VerseTests/IgnoreCtor/Base/waived_base"]
+        assert:
+            not can_access[construct, "/outsider.example.com/Outsider/outsider", "/Verse.org/VerseTests/IgnoreCtor/Base/plain_base"]
+        # ...and on a subclass declared in another package, which otherwise keeps its own epic_internal constructor.
+        assert:
+            can_access[construct, "/outsider.example.com/Outsider/outsider", "/Verse.org/VerseTests/IgnoreCtor/Derived/waived_derived"]
+        assert:
+            not can_access[construct, "/outsider.example.com/Outsider/outsider", "/Verse.org/VerseTests/IgnoreCtor/Derived/plain_derived"]
+
+    build_packages{}
+    expected_rebuild_set := array{ "Base", "Derived", "Outsider", "Checks" }
+
+    # Build 2: Base is unchanged, so the incremental build skips it and compiles Derived against Base's generated digest, which
+    # must still carry the attribute. Package fingerprints fold in their dependencies, so Checks recompiles too.
+    vpackage(Derived, /Verse.org/VerseTests/IgnoreCtor/Derived, ?Scope:=InternalUser, ?Dependencies:=("Base")):
+        snippet:
+            using { /Verse.org/VerseTests/IgnoreCtor/Base }
+
+            waived_derived<public> := class<epic_internal>(waived_base) {}
+            plain_derived<public> := class<epic_internal>(plain_base) {}
+            touched_once<public> := class {}
+
+    build_packages{}
+    expected_rebuild_set := array{ "Derived", "Checks" }
+}

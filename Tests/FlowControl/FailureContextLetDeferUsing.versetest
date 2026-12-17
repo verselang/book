@@ -1,0 +1,84 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Expressions that the VVM code generator must classify when they are the first thing it meets
+# inside a failure context (an `if` condition): an archetype instantiation with a `let` clause,
+# a `defer`, and a local `using`. Each is checked when the condition succeeds and when it fails.
+#
+# - `let` in an archetype instantiation binds names for the later initializers
+#   (Tests/Classes/Constructor.versetest, the `let_block` asserts).
+# - A deferred block runs on scope exit and does not run on
+#   failure. Tests/FlowControl/defer.versetest (TestIf) shows that a defer in an `if` condition
+#   runs after the `then` clause, and (TestMethodFailOp) that the log of CoroUtils keeps what was
+#   logged before the failure while the deferred blocks do not run.
+# - `using{E}` with a local variable makes E's members
+#   available without qualification for the rest of the block.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+failure_context_let := module:
+    c<public> := class:
+        P<public>:int
+
+    holder<public> := class:
+        V<public>:int = 9
+
+Log(Msg:string)<transacts>:void = CoroUtils.LogEvent(Msg)
+
+# `let` in an archetype instantiation inside an `if` condition.
+assert:
+    X := 2
+    R := if (Y := failure_context_let.c{let{Z := X + 1}, P := Z}, Y.P = 3) {true} else {false}
+    R?
+
+assert:
+    X := 2
+    R := if (Y := failure_context_let.c{let{Z := X + 1}, P := Z}, Y.P = 4) {false} else {true}
+    R?
+
+# A `defer` that is the first expression of an `if` condition.
+TestConditionDefer(Num:int):void =
+    Log("A")
+    if:
+        defer:
+            Log("d")
+        Num >= 0
+    then:
+        Log("t")
+    else:
+        Log("e")
+    Log("B")
+
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    TestConditionDefer(1)
+    CoroUtils.GetEventLogString() = "AtdB"
+
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    TestConditionDefer(-1)
+    CoroUtils.GetEventLogString() = "AeB"
+
+# A `defer` inside a block whose value is bound in an `if` condition. The block is the defer's
+# scope, so the deferred block runs when the block exits, before the `then` clause
+# (defer.versetest, TestDo: the defers of a nested block run at the end of the block).
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    R := if (Y := block{defer{Log("d")}; 1}, Y = 1) {Log("t"); true} else {false}
+    R?
+    # When autortfm-retry is enabled, the intentionally non-transactional CoroUtils log changes: with
+    # `--autortfm-retry=nestedtoo` the `if` condition, a nested transaction, runs twice and logs "d" twice
+    # (Coroutines/SpawnAndTask.versetest and Coroutines/Concurrency.versetest skip their log checks the same way).
+    if (not IsAutoRTFMRetryEnabled[]):
+        CoroUtils.GetEventLogString() = "dt"
+
+# A local `using` that is the first expression of an `if` condition.
+assert:
+    H := failure_context_let.holder{}
+    R := if (block{using{H}; V = 9}) {true} else {false}
+    R?
+
+assert:
+    H := failure_context_let.holder{V := 4}
+    R := if (block{using{H}; V = 9}) {false} else {true}
+    R?

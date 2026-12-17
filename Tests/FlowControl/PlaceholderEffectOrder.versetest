@@ -1,0 +1,318 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Effects that wait on placeholders happen in source order, however the order in which the placeholders are bound
+# differs from the order in which they were used: an effect whose operand arrives early still waits for every effect
+# before it. Every expected log and value is what the same code gives when each binding directly follows its
+# MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderLogInt(Name:string, X:int)<transacts>:void = CoroUtils.LogEvent("{Name}{X}")
+
+# An effect with nothing to wait for but the effect before it.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    PlaceholderLogInt("a", X)
+    CoroUtils.LogEvent("b")
+    X = 1
+    CoroUtils.GetEventLogString() = "a1b"
+
+# The second effect's operand arrives first.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    PlaceholderLogInt("a", X)
+    PlaceholderLogInt("b", Y)
+    CoroUtils.LogEvent("c")
+    Y = 2
+    X = 1
+    CoroUtils.GetEventLogString() = "a1b2c"
+
+# Three placeholders bound last, first, second, one of them used by two effects with others in between.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    CoroUtils.LogEvent("start")
+    PlaceholderLogInt("a", X)
+    PlaceholderLogInt("b", Y)
+    PlaceholderLogInt("c", Z)
+    PlaceholderLogInt("d", X)
+    Z = 3
+    X = 1
+    Y = 2
+    CoroUtils.LogEvent("end")
+    CoroUtils.GetEventLogString() = "starta1b2c3d1end"
+
+# The operand of a native effect is the placeholder itself.
+assert:
+    CoroUtils.Reset()
+    S := MakePlaceholder(string)
+    T := MakePlaceholder(string)
+    CoroUtils.LogEvent(S)
+    CoroUtils.LogEvent(T)
+    CoroUtils.LogEvent("!")
+    T = "t"
+    S = "s"
+    CoroUtils.GetEventLogString() = "st!"
+
+PlaceholderLogSign(Name:string, X:int)<transacts>:void =
+    if (X > 0):
+        CoroUtils.LogEvent("{Name}+")
+    else:
+        CoroUtils.LogEvent("{Name}-")
+
+# Which effect happens is decided late, and the effects after it wait for the decision.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    PlaceholderLogSign("a", X)
+    PlaceholderLogSign("b", Y)
+    CoroUtils.LogEvent("c")
+    Y = 1
+    X = 0
+    CoroUtils.GetEventLogString() = "a-b+c"
+
+placeholder_order_color := enum:
+    Red
+    Green
+
+PlaceholderLogColor(Color:placeholder_order_color)<transacts>:void =
+    case (Color):
+        placeholder_order_color.Red => CoroUtils.LogEvent("r")
+        placeholder_order_color.Green => CoroUtils.LogEvent("g")
+
+# The same where a `case` decides which effect happens.
+assert:
+    CoroUtils.Reset()
+    C := MakePlaceholder(placeholder_order_color)
+    D := MakePlaceholder(placeholder_order_color)
+    PlaceholderLogColor(C)
+    PlaceholderLogColor(D)
+    CoroUtils.LogEvent("!")
+    D = placeholder_order_color.Red
+    C = placeholder_order_color.Green
+    CoroUtils.GetEventLogString() = "gr!"
+
+PlaceholderLogThenDefer(X:int)<transacts>:void =
+    defer:
+        CoroUtils.LogEvent("d")
+    PlaceholderLogInt("a", X)
+    CoroUtils.LogEvent("b")
+
+# A deferred block runs when its scope ends: after the effects of the scope, which still wait, and before the caller's
+# next effect.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    PlaceholderLogThenDefer(X)
+    CoroUtils.LogEvent("c")
+    X = 1
+    CoroUtils.GetEventLogString() = "a1bdc"
+
+# The binding is in a branch of a statement-level `if` whose condition waits on another placeholder, while effects wait
+# on the placeholder that the branch binds. Neither the condition nor the binding is an effect, so no effect has to
+# run out of order.
+assert:
+    CoroUtils.Reset()
+    Y := MakePlaceholder(int)
+    X := MakePlaceholder(int)
+    PlaceholderLogInt("a", X)
+    CoroUtils.LogEvent("b")
+    if (Y > 0) { X = 1 } else { X = 2 }
+    Y = 1
+    CoroUtils.GetEventLogString() = "a1b"
+
+placeholder_order_cell := class:
+    var Contents:int = 0
+
+PlaceholderRouteWrite(Positive:placeholder_order_cell, Negative:placeholder_order_cell, Amount:int)<transacts>:void =
+    if (Amount > 0):
+        set Positive.Contents += 1
+    else:
+        set Negative.Contents += 1
+
+# Which object a write goes to is decided late, for two calls decided in the opposite order.
+assert:
+    Positive := placeholder_order_cell{}
+    Negative := placeholder_order_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    PlaceholderRouteWrite(Positive, Negative, X)
+    PlaceholderRouteWrite(Positive, Negative, Y)
+    PlaceholderRouteWrite(Positive, Negative, 7)
+    Y = -3
+    X = 4
+    Positive.Contents = 2
+    Negative.Contents = 1
+
+PlaceholderAddOneIfPositive(Cell:placeholder_order_cell, X:int)<transacts>:void =
+    if (X > 0):
+        set Cell.Contents += 1
+
+PlaceholderAddDownFrom(Cell:placeholder_order_cell, N:int)<transacts>:void =
+    if (N > 0):
+        set Cell.Contents += N
+        PlaceholderAddDownFrom(Cell, N - 1)
+
+# Calls that write, started while an earlier write still waits: a recursion over known values, then one whose depth is a
+# placeholder, then a read that must see all of them.
+assert:
+    Cell := placeholder_order_cell{}
+    X := MakePlaceholder(int)
+    N := MakePlaceholder(int)
+    PlaceholderAddOneIfPositive(Cell, X)
+    PlaceholderAddDownFrom(Cell, 3)
+    PlaceholderAddDownFrom(Cell, N)
+    Seen := Cell.Contents
+    N = 2
+    X = 1
+    Seen = 10
+    Cell.Contents = 10
+
+# The writes below store a value computed from a placeholder. Whether such a write waits for its value or stores it
+# unbound is not settled for the language, so the expectations from here to the end of the file rest only on agreeing
+# with the same code run with each value known up front.
+
+PlaceholderOrderedWrites(X:int, Y:int)<transacts>:int =
+    var V:int = 1
+    set V = V * 10 + X
+    set V = V * 10 + Y
+    V
+
+# Two writes to a `var` local, each reading what the write before it stored.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderOrderedWrites(X, Y)
+    Y = 3
+    X = 2
+    R = 123
+
+PlaceholderAppendDigit(Cell:placeholder_order_cell, X:int)<transacts>:void =
+    set Cell.Contents = Cell.Contents * 10 + X
+
+# The same to a class field, from three calls of which the last has a known value.
+assert:
+    Cell := placeholder_order_cell{}
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    PlaceholderAppendDigit(Cell, X)
+    PlaceholderAppendDigit(Cell, Y)
+    PlaceholderAppendDigit(Cell, 9)
+    Y = 2
+    X = 1
+    Cell.Contents = 129
+
+PlaceholderAppendAll(A:[]int, B:[]int, S:string)<transacts>:tuple([]int, string) =
+    var Elements:[]int = array{0}
+    var Text:string = "<"
+    set Elements += A
+    set Text += S
+    set Elements += B
+    set Text += ">"
+    (Elements, Text)
+
+# Appends of placeholder arrays and a placeholder string to `var` locals.
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    S := MakePlaceholder(string)
+    R := PlaceholderAppendAll(A, B, S)
+    S = "s"
+    B = array{3}
+    A = array{1, 2}
+    R = (array{0, 1, 2, 3}, "<s>")
+
+PlaceholderLocalEffects(Cell:placeholder_order_cell, Value:int)<transacts><decides>:int =
+    X := MakePlaceholder(int)
+    set Cell.Contents += X
+    Before := Cell.Contents
+    set Cell.Contents *= 2
+    X = Value
+    Before + Cell.Contents
+
+# The placeholder is made and bound by the callee, around its own writes and reads.
+assert:
+    Cell := placeholder_order_cell{}
+    set Cell.Contents = 1
+    R := PlaceholderLocalEffects[Cell, 4]
+    R = 15
+    Cell.Contents = 10
+
+PlaceholderBreakInLenientIf(X:int)<transacts>:void =
+    loop:
+        if (X > 0):
+            CoroUtils.LogEvent("then")
+            break
+        break
+    CoroUtils.LogEvent("after")
+
+# Breaking out of a loop from a lenient `if` branch must not re-run post-loop effects.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    PlaceholderBreakInLenientIf(X)
+    X = 1
+    CoroUtils.GetEventLogString() = "thenafter"
+
+PlaceholderBreakWithDeferInLenientIf(X:int)<transacts>:void =
+    loop:
+        defer:
+            CoroUtils.LogEvent("outer")
+        if (X > 0):
+            defer:
+                CoroUtils.LogEvent("inner")
+            CoroUtils.LogEvent("then")
+            break
+        break
+    CoroUtils.LogEvent("after")
+
+# Breaking out of a loop through nested `defer` scopes from a lenient `if` branch must run each defer and post-loop effect once.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    PlaceholderBreakWithDeferInLenientIf(X)
+    X = 1
+    CoroUtils.GetEventLogString() = "theninnerouterafter"
+
+PlaceholderReturnWithDeferInLenientIf(X:int)<transacts>:void =
+    defer:
+        CoroUtils.LogEvent("outer")
+    if (X > 0):
+        defer:
+            CoroUtils.LogEvent("inner")
+        CoroUtils.LogEvent("then")
+        return
+    return
+
+# Returning through nested `defer` scopes from a lenient `if` branch must run each defer once.
+assert:
+    CoroUtils.Reset()
+    X := MakePlaceholder(int)
+    PlaceholderReturnWithDeferInLenientIf(X)
+    X = 1
+    CoroUtils.GetEventLogString() = "theninnerouter"
+
+PlaceholderNestedForWithAfterEffect(Rows:[][]int)<transacts>:[]int =
+    Result := for (Row : Rows, Element : Row) { Element }
+    CoroUtils.LogEvent("after")
+    Result
+
+# A nested `for` that re-suspends during lenient replay must not re-run post-loop effects.
+assert:
+    CoroUtils.Reset()
+    Row := MakePlaceholder([]int)
+    Rows := MakePlaceholder([][]int)
+    Result := PlaceholderNestedForWithAfterEffect(Rows)
+    Rows = array{array{1}, Row}
+    Row = array{2, 3}
+    Result = array{1, 2, 3}
+    CoroUtils.GetEventLogString() = "after"
+}

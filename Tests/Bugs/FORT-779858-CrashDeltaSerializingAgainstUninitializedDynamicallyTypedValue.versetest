@@ -1,7 +1,6 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
-verse_vm_todo
-{
 using {/Verse.org/Tests/VerseTestScriptCmd}
 
 parametric_field(t:subtype(comparable)) := class(serializable_class):
@@ -20,4 +19,3 @@ TestSerializeAndDeserialize(t:subtype(comparable), Value:t, ?Imports:[]any=array
 
 assert{TestSerializeAndDeserialize[logic, false]}
 assert{TestSerializeAndDeserialize[logic, true]}
-}

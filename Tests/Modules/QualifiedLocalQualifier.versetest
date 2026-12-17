@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `(local:)X` names a variable of the local
+# scope. `local` is a built-in qualifier, not a definition of any class or module.
+# Bugs/SOL-3793-StackingSuperQualifiers.versetest establishes that a qualifier applied to the built-in
+# qualifier `super` is 3654 (ErrSemantic_InvalidQualifierCombination). Qualifying `local` the same way
+# is reported with 3654 and with 3612 (ErrSemantic_InvalidQualifier, "Invalid qualifier") for the
+# class qualifier that has nothing to qualify.
+assert_semantic_error(3654, 3612):
+    c := class{}
+    F():void =
+        X:int = 1
+        Y := ((c:)local:)X

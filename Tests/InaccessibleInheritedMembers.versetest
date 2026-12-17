@@ -1,0 +1,201 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Trying to override a non-overridable field should be blocked.
+assert_semantic_error(3593):
+    foo<public> := class:
+        Baz<private>():int = 1
+
+    bar := class(foo):
+        Baz<override>():int = 2
+
+# Makes sure this works across package boundaries, compiled from source or digest forms.
+assert_valid:
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                Baz<private>():int = 1
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Baz<private>():int = 2
+
+assert_valid:
+    vpackage(PFoo, /Foo, ?Role := External):
+        snippet:
+            foo<public> := class:
+                Baz<private>():int = external{}
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Baz<private>():int = 2
+
+# Make sure that `<private>` functions are only visible in their declared scope and are different methods altogether
+# rather than overriding the one from the base class.
+incremental_compilation
+{
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                Baz<private>():int = 1
+                CallFooBaz<public>():int = Baz()
+
+    build_packages{}
+    expected_rebuild_set := array{ "PFoo" }
+
+    vpackage(PBar, /Bar, ?Dependencies:=("PFoo")):
+        snippet:
+            using { /Foo }
+            bar<public> := class(foo):
+                Baz<private>():int = 2
+                CallBarBaz<public>():int = Baz()
+
+    test_package(Checks, ?Dependencies:=("PFoo", "PBar")):
+        using { /Foo }
+        using { /Bar }
+        assert:
+            bar{}.CallFooBaz() = 1
+        assert:
+            bar{}.CallBarBaz() = 2
+
+    build_packages{}
+    expected_rebuild_set := array{ "PBar", "Checks" }
+    expected_diagnostics := array{ }
+}
+
+# A method of a derived class called through dot-lookup is not ambiguous with an inaccessible base class method of the same signature.
+assert_valid:
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                Baz<private>(X:int):int = X
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Baz(X:int):int = X + 1
+            F(B:bar):int = B.Baz(1)
+
+assert_valid:
+    vpackage(PFoo, /Foo, ?Role := External):
+        snippet:
+            foo<public> := class:
+                Baz<private>(X:int):int = external{}
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Baz(X:int):int = X + 1
+            F(B:bar):int = B.Baz(1)
+
+# Before 44.10, a data member may reuse the name of an inaccessible base class data member: it is a new field, not an override.
+assert_valid:
+    vpackage(PFoo, /Foo, ?UploadedAtFNVersion := 4400):
+        snippet:
+            foo<public> := class:
+                var Value<private>:int = 1
+
+    vpackage(PBar, /Bar, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                var Value:int = 2
+
+incremental_compilation
+{
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                var Value<private>:int = 1
+                GetFooValue<public>():int = Value
+
+    build_packages{}
+    expected_rebuild_set := array{ "PFoo" }
+
+    vpackage(PBar, /Bar, ?Dependencies:=("PFoo")):
+        snippet:
+            using { /Foo }
+            bar<public> := class(foo):
+                var Value:int = 2
+                GetBarValue<public>():int = Value
+
+    test_package(Checks, ?Dependencies:=("PFoo", "PBar")):
+        using { /Foo }
+        using { /Bar }
+        assert:
+            bar{}.GetFooValue() = 1
+        assert:
+            bar{}.GetBarValue() = 2
+
+    build_packages{UploadedAtFNVersion := 4400}
+    expected_rebuild_set := array{ "PBar", "Checks" }
+    expected_diagnostics := array{ }
+}
+
+# An instantiation of a parametric class does not link its data member to an inaccessible base class data member of the same name.
+assert_valid:
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                var Value<private>:int = 1
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar<public>(t:type) := class(foo):
+                var Value<public>:int = 2
+
+    vpackage(PBaz, /Baz, ?Dependencies := (PFoo, PBar)):
+        snippet:
+            using { /Bar }
+            F(X:bar(int)):int = X.Value
+
+assert_valid:
+    vpackage(PFoo, /Foo, ?Role := External):
+        snippet:
+            foo<public> := class:
+                var Value<private>:int = external{}
+
+    vpackage(PBar, /Bar, ?Role := External, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar<public>(t:type) := class(foo):
+                var Value<public>:int = external{}
+
+    vpackage(PBaz, /Baz, ?Dependencies := (PFoo, PBar)):
+        snippet:
+            using { /Bar }
+            F(X:bar(int)):int = X.Value
+
+# A data member that reuses the name of an inaccessible base class data member is not an override, so it may be `@experimental`.
+assert_valid:
+    vpackage(PFoo, /Verse.org/Foo, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4400):
+        snippet:
+            foo<public> := class:
+                var Value<private>:int = 1
+
+    vpackage(PBar, /Verse.org/Bar, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Verse.org/Foo }
+            bar := class(foo):
+                @experimental
+                var Value:int = 2
+
+assert_valid:
+    vpackage(PFoo, /Verse.org/Foo, ?Scope := PublicAPI, ?Role := External, ?UploadedAtFNVersion := 4400):
+        snippet:
+            foo<public> := class:
+                var Value<private>:int = external{}
+
+    vpackage(PBar, /Verse.org/Bar, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Verse.org/Foo }
+            bar := class(foo):
+                @experimental
+                var Value:int = 2

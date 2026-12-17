@@ -1,0 +1,767 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# @available on an entry in an inheritance list makes it visible only to package versions
+#    >= the listed version.
+
+# Case 1: Test the digest generation propagates the attributes
+# The attribute should be propagated to the generated digest as a leading @attribute not a <specifier>
+assert_digest_generated
+{
+    vpackage(P0, /A, ?Scope := InternalUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            Module<public> := module:
+                # Non-parametric: the super-type entry is a plain identifier.
+                test_base<public> := interface:
+                    Ping<public>():void
+
+                test_subscribable<public>(t:type) := interface:
+                    Subscribe<public>():void
+
+                # Parametric: the super-type entry is a call.
+                test_listenable<public>(t:type) := interface(test_subscribable(t)) {}
+
+                test_event<public>(t:type) := class(@available{MinUploadedAtFNVersion:=4300} test_base, @available{MinUploadedAtFNVersion:=4300} test_listenable(t)):
+                    @available{MinUploadedAtFNVersion:=4300}
+                    Ping<override>():void = {}
+
+                    @available{MinUploadedAtFNVersion:=4300}
+                    Subscribe<override>():void = {}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+
+            test_base<public> := interface:
+
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+
+                Subscribe<public>():void
+
+            test_listenable<public>(t:type) := interface(test_subscribable(t)):
+
+            test_event<public>(t:type) := class(@available {MinUploadedAtFNVersion := 4300} test_base, @available {MinUploadedAtFNVersion := 4300} test_listenable(t)):
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Ping<override>():void = external {}
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Subscribe<override>():void = external {}
+
+    expected_filtered_digest(Package := P0, Scope := /A):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+
+            test_base<public> := interface:
+
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+
+                Subscribe<public>():void
+
+            test_listenable<public>(t:type) := interface(test_subscribable(t)):
+
+            test_event<public>(t:type) := class(@available {MinUploadedAtFNVersion := 4300} test_base, @available {MinUploadedAtFNVersion := 4300} test_listenable(t)):
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Ping<override>():void = external {}
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Subscribe<override>():void = external {}
+}
+
+# Case 2: Test that a digest generated for a package that includes future @available versions keeps them with their attributes
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := InternalAPI, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Native}
+            Module<public> := module:
+                # Non-parametric: the super-type entry is a plain identifier.
+                test_base<public> := interface:
+                    Ping<public>():void
+
+                test_subscribable<public>(t:type) := interface:
+                    Subscribe<public>():void
+
+                # Parametric: the super-type entry is a call.
+                test_listenable<public>(t:type) := interface(@available{MinUploadedAtFNVersion:=4300}test_subscribable(t)) {}
+
+                test_event<public>(t:type) := class(@available{MinUploadedAtFNVersion:=4300} test_base, @available{MinUploadedAtFNVersion:=4300} test_listenable(t)):
+                    @available{MinUploadedAtFNVersion:=4300}
+                    Ping<override>():void = {}
+
+                    @available{MinUploadedAtFNVersion:=4300}
+                    Subscribe<override>():void = {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+
+            test_base<public> := interface:
+
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+
+                Subscribe<public>():void
+
+            test_listenable<public>(t:type) := interface(@available {MinUploadedAtFNVersion := 4300} test_subscribable(t)):
+
+            test_event<public>(t:type) := class(@available {MinUploadedAtFNVersion := 4300} test_base, @available {MinUploadedAtFNVersion := 4300} test_listenable(t)):
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Ping<override>():void = external {}
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Subscribe<override>():void = external {}
+
+    expected_filtered_digest(Package := P0, Scope := /Verse.org/A):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+
+            test_base<public> := interface:
+
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+
+                Subscribe<public>():void
+
+            test_listenable<public>(t:type) := interface(@available {MinUploadedAtFNVersion := 4300} test_subscribable(t)):
+
+            test_event<public>(t:type) := class(@available {MinUploadedAtFNVersion := 4300} test_base, @available {MinUploadedAtFNVersion := 4300} test_listenable(t)):
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Ping<override>():void = external {}
+
+                @available {MinUploadedAtFNVersion := 4300}
+                Subscribe<override>():void = external {}
+}
+
+# Case 3: Test that compiling against a package with @available on a super type works correctly for different versions.
+assert_valid
+{
+    # Source syntax - current publish version
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+                Subscribe<public>():void
+
+            # interface definition
+            test_listenable<public>(t:type) := interface(@available{MinUploadedAtFNVersion:=4300} test_subscribable(t)) {}
+
+            # class definition
+            test_event<public>(t:type) := class(@available{MinUploadedAtFNVersion:=4300} test_base, @available{MinUploadedAtFNVersion:=4300} test_listenable(t)):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void={}
+
+                @available{MinUploadedAtFNVersion:=4300}
+                Subscribe<override>():void={}
+
+    # Source syntax - identical to the above but built against a legacy publish version
+    vpackage(EngineLegacy, /Verse.org/EngineLegacy, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+                Subscribe<public>():void
+
+            # interface definition
+            test_listenable<public>(t:type) := interface(@available{MinUploadedAtFNVersion:=4300} test_subscribable(t)) {}
+
+            # class definition
+            test_event<public>(t:type) := class(@available{MinUploadedAtFNVersion:=4300} test_base, @available{MinUploadedAtFNVersion:=4300} test_listenable(t)):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void={}
+
+                @available{MinUploadedAtFNVersion:=4300}
+                Subscribe<override>():void={}
+
+    # New version importing new package
+    vpackage(CurrentUserBuiltAgainstCurrent, /CurrentUserBuiltAgainstCurrent, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            TestFunction(X:test_listenable(int)):void = {}
+
+            F(X:test_event(int)):void =
+                X.Subscribe()
+                TestFunction(X)
+
+    # New version importing a package built at the legacy version: availability follows the user's version, so the 4300 members are visible and must be overridden
+    vpackage(UserBuiltAgainstLegacy, /UserBuiltAgainstLegacy, ?Dependencies := (EngineLegacy), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/EngineLegacy}
+
+            my_event := class(test_event(int)):
+                Ping<override>():void = {}
+                Subscribe<override>():void =  {}
+
+    # old version importing pruned
+    vpackage(LegacyUserBuiltAgainstLegacy, /LegacyUserBuiltAgainstLegacy, ?Dependencies := (EngineLegacy), ?Scope := PublicUser, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/EngineLegacy}
+
+            # We can define Ping and Subscribe because they should be pruned from test_event
+            my_event := class(test_event(int)):
+                Ping():void = {}
+                Subscribe():void =  {}
+}
+
+
+
+# Case 4: Identical to case 3 but with digest syntax
+assert_valid
+{
+    # Digest syntax - current publish version
+    vpackage(Engine, /Verse.org/Engine, ?Role := External, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+                Subscribe<public>():void
+
+            # interface definition
+            test_listenable<public>(t:type) := interface(@available{MinUploadedAtFNVersion:=4300} test_subscribable(t)) {}
+
+            # class definition
+            test_event<public>(t:type) := class(@available{MinUploadedAtFNVersion:=4300} test_base, @available{MinUploadedAtFNVersion:=4300} test_listenable(t)):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void = external{}
+
+                @available{MinUploadedAtFNVersion:=4300}
+                Subscribe<override>():void = external{}
+
+    # Source syntax - identical to the above but built against a legacy publish version
+    vpackage(EngineLegacy, /Verse.org/EngineLegacy, ?Role := External, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_subscribable<public>(t:type) := interface:
+                Subscribe<public>():void
+
+            # interface definition
+            test_listenable<public>(t:type) := interface(@available{MinUploadedAtFNVersion:=4300} test_subscribable(t)) {}
+
+            # class definition
+            test_event<public>(t:type) := class(@available{MinUploadedAtFNVersion:=4300} test_base, @available{MinUploadedAtFNVersion:=4300} test_listenable(t)):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void = external{}
+
+                @available{MinUploadedAtFNVersion:=4300}
+                Subscribe<override>():void = external{}
+
+    # New version importing new package
+    vpackage(CurrentUserBuiltAgainstCurrent, /CurrentUserBuiltAgainstCurrent, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            TestFunction(X:test_listenable(int)):void = {}
+
+            F(X:test_event(int)):void =
+                X.Subscribe()
+                TestFunction(X)
+
+    # New version importing a package built at the legacy version: availability follows the user's version, so the 4300 members are visible and must be overridden
+    vpackage(UserBuiltAgainstLegacy, /UserBuiltAgainstLegacy, ?Dependencies := (EngineLegacy), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/EngineLegacy}
+
+            my_event := class(test_event(int)):
+                Ping<override>():void = {}
+                Subscribe<override>():void =  {}
+
+    # old version importing pruned
+    vpackage(LegacyUserBuiltAgainstLegacy, /LegacyUserBuiltAgainstLegacy, ?Dependencies := (EngineLegacy), ?Scope := PublicUser, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/EngineLegacy}
+
+            # We can define Ping and Subscribe because they should be pruned from test_event
+            my_event := class(test_event(int)):
+                Ping():void = {}
+                Subscribe():void =  {}
+}
+
+# Case 6: Nothing but `@available` is honored on a super-type entry, so anything else is rejected.
+assert_semantic_error(3596)
+{
+    vpackage(P0, /A, ?Scope := InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            test_subscribable<public>(t:type) := interface {}
+            test_event<public>(t:type) := class(@experimental test_subscribable(t)) {}
+}
+
+# and the same for a non-parametric type. 
+assert_semantic_error(3596)
+{
+    vpackage(P0, /A, ?Scope := InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface {}
+            test_event<public> := class(@experimental test_base) {}
+}
+
+# Case 7: A super-type with an @available version satisfies the digest @available
+# dependency check: packages below that version never see the parent through this reference to
+# the super-type, so an otherwise unversioned class may inherit a parent that is itself only
+# available from that version onward.
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            @available{MinUploadedAtFNVersion:=4300}
+            new_base<public> := interface:
+                Ping<public>():void
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} new_base):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void = {}
+}
+
+# Case 8: A super-type entry may carry a version below the parent's own availability. The edge is the
+# opt-in that exposes the parent to older uploads, and each member they are to reach opts in with a
+# gate of its own, so it is not an @available mismatch.
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            @available{MinUploadedAtFNVersion:=4300}
+            new_base<public> := interface:
+                @available{MinUploadedAtFNVersion:=4299}
+                Ping<public>():void
+
+            test_event<public> := class<abstract>(@available{MinUploadedAtFNVersion:=4299} new_base):
+}
+
+# Case 9: Test that type conversions do not consider super-types if they are hidden behind an avilable version
+assert_semantic_error(3509)
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_event<public> := class<abstract>(@available{MinUploadedAtFNVersion:=4300} test_base):
+
+    vpackage(OldUser, /OldUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            TakesBase(X:test_base):void = {}
+            F(X:test_event):void = TakesBase(X)
+}
+
+# Test that type conversions do consider super-types if they are behind an avilable version that is ealier than the compiling package
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_event<public> := class<abstract>(@available{MinUploadedAtFNVersion:=4300} test_base):
+
+    vpackage(NewUser, /NewUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            TakesBase(X:test_base):void = {}
+            F(X:test_event):void = TakesBase(X)
+}
+
+# Case 10: Test that members are not accessible through a versioned super-type for ealier packages
+assert_semantic_error(3506)
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_event<public> := class<abstract>(@available{MinUploadedAtFNVersion:=4300} test_base):
+
+
+    vpackage(OldUser, /OldUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            F(X:test_event):void = X.Ping()
+}
+
+# Same as above but with a newer package version, so the members are in scope
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                Ping<public>():void
+
+            test_event<public> := class<abstract>(@available{MinUploadedAtFNVersion:=4300} test_base):
+
+    vpackage(NewUser, /NewUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            F(X:test_event):void = X.Ping()
+}
+
+# Case 11: Names introduced by a versioned super-type should not shadow or create ambiguity for earlier packages
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                A<public> : int
+                B<public> : int
+                Ping<public>():void
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} test_base):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void = {}
+
+    vpackage(OldUser, /OldUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_event := class(test_event):
+                A : int = 0
+                Ping():void = {
+                    B := 0
+                }
+}
+
+# but should be visible (and require <override>) in later package versions
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                A<public> : int
+                B<public> : int
+                Ping<public>():void
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} test_base):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void = {}
+
+    vpackage(NewUser, /NewUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_event := class(test_event):
+                Ping<override>():void = {
+                    X := A
+                    Y := B
+                }
+}
+
+# Case 12: Test the same as above but with a super class, rather than an interface
+assert_semantic_error(3506, 3509)
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            new_base<public> := class:
+                Ping<public>():void = {}
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} new_base) {}
+
+    vpackage(OldUser, /OldUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            F(X:test_event):void = X.Ping()
+            TakesBase(X:new_base):void = {}
+            G(X:test_event):void = TakesBase(X)
+}
+
+# ...and at that version the reference to the superclass exists as usual.
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Native}
+            new_base<public> := class:
+                Ping<public>():void = {}
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} new_base) {}
+
+    vpackage(NewUser, /NewUser, ?Dependencies := (Engine), ?Scope := PublicUser, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            F(X:test_event):void = X.Ping()
+            TakesBase(X:new_base):void = {}
+            G(X:test_event):void = TakesBase(X)
+}
+
+# Case 13: Test a versioned super interface against the GeneralCompatConstraint package role
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := interface:
+                A<public> : int
+                B<public> : int
+                Ping<public>():void
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} test_base):
+                @available{MinUploadedAtFNVersion:=4300}
+                Ping<override>():void = {}
+
+    vpackage(P0, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_event := class(test_event):
+                A : int = 0
+                Ping():void = {
+                    B := 0
+                }
+
+    vpackage(P1, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := Source, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_event := class(test_event):
+                A<override> : int = 0
+
+                Ping<override>():void = {
+                    X := A
+                    Y := B
+                }
+}
+
+# Case 14: Overloads of disparate types should be possible if the inheritance chain reaches them
+# only through a super-type with an attached @available version
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+            test_base<public> := class:
+                MemberField : int = 0
+                MemberFunction():void = {}
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} test_base):
+
+    vpackage(P0, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            Overload(:test_event):void={}
+            Overload(:test_base):void={}
+}
+
+# Case 15: Name resolution should not be ambiguous if symbols are only reachable through a
+# super-type with an attached @available version of a future release
+assert_valid
+{
+    vpackage(Engine1, /Verse.org/Engine1, ?Scope := PublicAPI):
+        snippet:
+            overloaded_name<public> := class:
+
+    vpackage(Engine2, /Verse.org/Engine2, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+
+            test_base<public> := class:
+                overloaded_name<protected> : int = 0
+
+            test_event<public> := class(@available{MinUploadedAtFNVersion:=4300} test_base):
+
+    vpackage(P0, /UserProj, ?Dependencies := (Engine1, Engine2), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine1}
+            using {/Verse.org/Engine2}
+
+            my_test := class(test_event):
+
+                Function():void=
+                    X:=overloaded_name{}
+
+    # But we should be able to access both from a current version
+    vpackage(P0, /UserProj2, ?Dependencies := (Engine1, Engine2), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine1}
+            using {/Verse.org/Engine2}
+
+            my_test := class(test_event):
+
+                Function():int=
+                    X:=(/Verse.org/Engine1:)overloaded_name{}
+                    (test_base:)overloaded_name
+}
+
+
+# Case 16: It should always be a semantic error to define a concrete class without an implementation of an abstract base
+assert_semantic_error(3591)
+{
+    vpackage(P0, /Verse.org/P0, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+
+            abstract_base<public> := class<abstract>:
+                SomeFunc():void
+
+            # It is an error to inherit an abstract base class and not provide an implementation,
+            #     regardless of available versioning
+            class_a<public> := class(@available{MinUploadedAtFNVersion:=4300} abstract_base):
+}
+
+# Case 17: Check combinations of inheriting abstract bases
+assert_valid
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+
+            abstract_base<public> := class<abstract>:
+                SomeFunc<public>():void
+            concrete_base<public> := class:
+
+            class_a<public> := class(@available{MinUploadedAtFNVersion:=4300} abstract_base):
+                @available{MinUploadedAtFNVersion:=4300}
+                SomeFunc<override>():void={}
+
+            class_b<public> := class(@available{MinUploadedAtFNVersion:=4300} concrete_base):
+
+    vpackage(Existing, /Existing, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_class_a := class(class_a):
+                SomeFunc():void={}
+            my_class_b := class(class_b):
+
+    vpackage(New, /New, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_class_a := class(class_a):
+                SomeFunc<override>():void={}
+            my_class_b := class(class_b):
+}
+
+
+# Case 18: Parametric types should respond to @available in the same way as non-parametric
+assert_semantic_error(3509, 3509, 3509)
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+
+            parametric_a<public>(t:type) := interface:
+                A<public>():t
+
+            parametric_b<public>(t:type) := interface:
+                B<public>():t
+
+            parametric_c<public>(t:type) := interface:
+                C<public>():t
+
+            test_class<public> := class<abstract>(@available{ MinUploadedAtFNVersion:=4300 } parametric_a(float), @available{ MinUploadedAtFNVersion:=4200 } parametric_b(int), parametric_c(int)):
+
+            CallFuncA<public>(In:parametric_a(t) where t:type):t = In.A()
+            CallFuncB<public>(In:parametric_b(t) where t:type):t = In.B()
+            CallFuncC<public>(In:parametric_c(t) where t:type):t = In.C()
+
+    vpackage(P0, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4199):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_class := class<abstract>(test_class):
+
+                F():void=
+                    CallFuncA(Self)   # sem error - parametric_a is only available in 4300+
+                    CallFuncB(Self)   # sem error - parametric_b is only available in 4200+
+                    CallFuncC(Self)   # ok - parametric_c is always available
+
+    vpackage(P1, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_class := class<abstract>(test_class):
+
+                F():void=
+                    CallFuncA(Self)   # sem error - parametric_a is only available in 4300+
+                    CallFuncB(Self)   # ok - parametric_b is available in 4200+
+                    CallFuncC(Self)   # ok - parametric_c is always available
+
+    vpackage(P2, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            my_class := class<abstract>(test_class):
+
+                F():void=
+                    CallFuncA(Self)   # ok - parametric_a is available in 4300+
+                    CallFuncB(Self)   # ok - parametric_b is available in 4200+
+                    CallFuncC(Self)   # ok - parametric_c is always available
+
+}
+# Case 19: Type inference must not reach a super-type through a reference with an attached @available
+# version the consumer is below. The join of two classes is their most-derived common super-class;
+# below the version, A's reference to base is invisible, so A and C have no common super-class and
+# the join falls back to a less specific type. Otherwise the joined value would be typed as `base`
+# and expose it, even though A itself does not convert to base at that version.
+assert_semantic_error(3509)
+{
+    vpackage(Engine, /Verse.org/Engine, ?Scope := PublicAPI):
+        snippet:
+            using {/Verse.org/Native}
+
+            base<public> := class:
+            derived_a<public> := class(@available{MinUploadedAtFNVersion:=4300} base):
+            derived_c<public> := class(base):
+
+            TakesBase<public>(:base):void = {}
+
+    vpackage(P0, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := GeneralCompatConstraint, ?UploadedAtFNVersion := 4299):
+        snippet:
+            using {/Verse.org/Engine}
+
+            F(Cond:logic):void=
+                X := if (Cond?) then derived_a{} else derived_c{}
+                TakesBase(X)   # 3509 - the join of derived_a and derived_c is not base below 4300
+
+    vpackage(P1, /UserProj, ?Dependencies := (Engine), ?Scope := PublicUser, ?Role := Source, ?UploadedAtFNVersion := 4300):
+        snippet:
+            using {/Verse.org/Engine}
+
+            F(Cond:logic):void=
+                X := if (Cond?) then derived_a{} else derived_c{}
+                TakesBase(X)   # ok - both reach base at 4300
+}

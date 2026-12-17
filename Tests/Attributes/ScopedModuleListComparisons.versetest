@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `<scoped{M1,M2}>` makes a definition visible to the listed
+# modules, so each entry of the clause must be a module reference. Attributes/ScopedModuleList.versetest
+# and ScopedModuleListEntryKinds.versetest establish 3614 (ErrSemantic_ExpectedModule) for an entry that
+# is not one, including the `=` comparison. These cases check the same rule for the other comparison
+# operators.
+
+assert_semantic_error(3614):
+    q1<scoped{1 > 2}> := class{}
+
+assert_semantic_error(3614):
+    q2<scoped{1 >= 2}> := class{}
+
+assert_semantic_error(3614):
+    q3<scoped{1 < 2}> := class{}
+
+assert_semantic_error(3614):
+    q4<scoped{1 <= 2}> := class{}
+
+assert_semantic_error(3614):
+    q5<scoped{1 <> 2}> := class{}
+
+# Control.
+assert_valid:
+    M := module{}
+    q<scoped{M}> := class{}

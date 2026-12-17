@@ -1,0 +1,39 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A reference to an intrinsic function that is neither called nor used, in top-level code.
+#
+# The semantic analyzer accepts such a reference when its result is ignored and replaces it with an
+# empty code block (SemanticAnalyzer.cpp, "References to overloaded, super qualified, and intrinsic
+# functions are not yet implemented" is reported only when the result is used); the same rule makes an
+# unused `(super:)X` valid in ParametricFunctions.versetest. BitAnd is an intrinsic function on int
+# (bitwise and): BitAnd(6, 3) is 2.
+#
+# The point of the file is the --qualify-identifiers variant: there the top-level code below is
+# auto-qualified and printed back to source before it is compiled. The identifier `BitAnd` on its own
+# line then maps to the code block, which the qualifier cannot qualify, so it is printed as written and
+# the toolchain reports warning 2013 "Found 1 not qualified identifiers" for the file. The program must
+# still mean the same after that round trip, so the asserts check what it computes, in every variant.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+IgnoredIntrinsicReference():int =
+    BitAnd
+    BitAnd(6, 3)
+
+IgnoredIntrinsicReferenceInBlock(X:int):int =
+    block:
+        BitNot
+    if (X > 0):
+        BitAnd
+        BitAnd(X, 1)
+    else:
+        0
+
+assert:
+    IgnoredIntrinsicReference() = 2
+
+assert:
+    IgnoredIntrinsicReferenceInBlock(5) = 1
+    IgnoredIntrinsicReferenceInBlock(4) = 0
+    IgnoredIntrinsicReferenceInBlock(-1) = 0

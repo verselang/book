@@ -1,0 +1,156 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# /Verse.org/SceneGraph/UI is gated to 44.00, but widget-blueprint asset reflection has named a
+# umg_widget base since 41.20 and that generated code compiles at the uploading project's version.
+# Projects in the 41.20-43.99 band therefore need a base that still resolves, which they get from
+# /UnrealEngine.com/Temporary/DeprecatedSceneGraphUI. Each side carries its own copy of widget and
+# umg_widget; what they share is an ungated UICore module in the same package as UI, holding a
+# widget_base with no API plus the components, which gives the two widgets a common ancestor -
+# Cast<> and GetComponentByType<> match on the UClass hierarchy, and VNI builds that from the Verse
+# hierarchy. Case A keeps the shared members on a UICore base for brevity; the resolution it checks
+# is the same.
+#
+# Harness note: the (path:)name qualifier does not navigate across packages here, so consumers use
+# `using {}` plus bare names. Production manifests emit the qualified form; the resolution being
+# modelled is the same.
+
+# A: the shipped shape. A below-gate manifest resolves the deprecated umg_widget and every member
+#    reflection emits unqualified against it.
+assert_valid:
+    vpackage(P_LIVE, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            UICore<epic_internal> := module:
+                localizable_message_internal<epic_internal> := struct<concrete>{}
+                widget_base<epic_internal> := class:
+                    var Size<internal>:int = 0
+                    GetPreferredMinSize<protected>()<reads>:int = 0
+                umg_widget_base<epic_internal> := class(widget_base):
+                    Asset<epic_internal>:int = 0
+                    OnPropertyChanged<protected>(PropertyName:string)<transacts>:void = {}
+                    CreateLocalizableMessage<protected>(M:string)<transacts>:localizable_message_internal = localizable_message_internal{}
+                    CreateMessage<protected>(L:localizable_message_internal)<transacts>:string = ""
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                widget<epic_internal> := class(widget_base){}
+                umg_widget<epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_DEP, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Dependencies:=(P_LIVE)):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            DeprecatedSceneGraphUI<epic_internal> := module:
+                widget<epic_internal> := class(widget_base){}
+                umg_widget<epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_ASSET, /invaliddomain/MyProject, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P_LIVE, P_DEP)):
+        snippet:
+            using { /Verse.org/SceneGraph/UICore }
+            using { /UnrealEngine.com/Temporary/DeprecatedSceneGraphUI }
+            my_widget_entity<public> := class<final>(umg_widget):
+                Asset<override>:int = 7
+                var Msg<internal>:localizable_message_internal = localizable_message_internal{}
+                SetFoo<public>()<transacts>:void =
+                    OnPropertyChanged("Foo")
+
+# B: CONTROL for A. The same below-gate manifest naming the LIVE umg_widget must fail. If this
+#    stops firing, the 4400 gate is not load-bearing and the deprecated leaves are unnecessary.
+assert_semantic_error(3506):
+    vpackage(P_LIVE, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            UICore<epic_internal> := module:
+                widget_base<epic_internal> := class{}
+                umg_widget_base<epic_internal> := class(widget_base){}
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                umg_widget<epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_ASSET, /invaliddomain/MyProject, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P_LIVE)):
+        snippet:
+            using { /Verse.org/SceneGraph/UI }
+            my_widget_entity<public> := class<final>(umg_widget){}
+
+# C: an at-gate manifest reaches the live module, so B's failure is the version and not a broken
+#    dependency edge.
+assert_valid:
+    vpackage(P_LIVE, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            UICore<epic_internal> := module:
+                widget_base<epic_internal> := class{}
+                umg_widget_base<epic_internal> := class(widget_base){}
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                umg_widget<epic_internal> := class(umg_widget_base){}
+
+    vpackage(P_ASSET, /invaliddomain/MyProject, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4400, ?Dependencies:=(P_LIVE)):
+        snippet:
+            using { /Verse.org/SceneGraph/UI }
+            my_widget_entity<public> := class<final>(umg_widget){}
+
+# D: the base may sit inside the gated module and the deprecated leaf's open inheritance edge
+#    reaches it, but the module's gate covers the members, so a below-gate manifest cannot call
+#    them. That is why production keeps widget_base in the ungated UICore module.
+assert_semantic_error(3506):
+    vpackage(P_LIVE, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                widget_base<epic_internal> := class:
+                    GetPreferredMinSize<protected>()<reads>:int = 0
+
+    vpackage(P_DEP, /UnrealEngine.com/Temporary, ?Scope:=PublicAPI, ?Dependencies:=(P_LIVE)):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UI }
+            DeprecatedSceneGraphUI<epic_internal> := module:
+                widget<epic_internal> := class(widget_base){}
+
+    vpackage(P_ASSET, /invaliddomain/MyProject, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P_LIVE, P_DEP)):
+        snippet:
+            using { /UnrealEngine.com/Temporary/DeprecatedSceneGraphUI }
+            my_widget_entity<public> := class<final>(widget):
+                MinSize<public>()<reads>:int = GetPreferredMinSize()
+
+assert_semantic_error(3506):
+    vpackage(P_LIVE, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                widget_base<epic_internal> := class{}
+
+    vpackage(P_ASSET, /invaliddomain/MyProject, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P_LIVE)):
+        snippet:
+            using { /Verse.org/SceneGraph/UI }
+            my_widget_entity<public> := class<final>(widget_base){}
+
+# E: <internal> is scoped to the enclosing MODULE, not the package, so a member the gated leaves
+#    override has to be at least <protected> once it lives in UICore. This is the 45-error wall the
+#    first build of this change hit.
+assert_semantic_error(3593):
+    vpackage(P_LIVE, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            UICore<epic_internal> := module:
+                widget_base<epic_internal> := class:
+                    GetPreferredMinSize<internal>()<reads>:int = 0
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/SceneGraph/UICore }
+            @available{MinUploadedAtFNVersion := 4400}
+            UI<public> := module:
+                text_widget<epic_internal> := class(widget_base):
+                    GetPreferredMinSize<override>()<reads>:int = 1

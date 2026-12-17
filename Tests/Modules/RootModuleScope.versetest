@@ -1,0 +1,278 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `?RootModuleScopes` scopes a package's root module to the given modules, so nothing inside the root module is 
+# accessible from outside those modules. Each path must name a module.
+# Without them, the root module is public.
+#
+# The test harness does not compute a transitive dependency closure, so each package lists every package it uses in its
+# `?Dependencies`.
+
+# With C scoped to its domain, a package of the same domain can use C.
+assert_valid:
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            GetValueFromB<public>()<computes>:int = GetValue()
+
+# With C scoped to its domain, a package of another domain cannot access C's root module.
+assert_semantic_error(3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+
+# With C scoped to its domain, a package of another domain that depends on B cannot use C: both the `using` of C's
+# root module and the use of its public function are inaccessible.
+assert_semantic_error(3593, 3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            GetValueFromB<public>()<computes>:int = GetValue()
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(B, C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            GetValueFromA<public>()<computes>:int = GetValue()
+
+# With C scoped to its domain, a package of the same domain can use C's public module, public class and a module scoped
+# to the project.
+assert_valid:
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            M<public> := module:
+                GetValue<public>()<computes>:int = 1
+            c<public> := class:
+                Value<public>:int = 2
+            S<scoped{/TeamX.com/ProjX}> := module:
+                GetScopedValue<public>()<computes>:int = 3
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            UseModule<public>()<computes>:int = M.GetValue()
+            UseClass(X:c)<computes>:int = X.Value
+            UseScoped<public>()<computes>:int = S.GetScopedValue()
+
+# With C scoped to its domain, a public definition of the same domain cannot expose a type of C.
+assert_semantic_error(3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            c<public> := class:
+                Value<public>:int = 2
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            UseClass<public>(X:c)<computes>:int = X.Value
+
+# With C scoped to its domain, an internal definition of C stays internal to C.
+assert_semantic_error(3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetInternalValue<internal>()<computes>:int = 4
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            UseInternal<public>()<computes>:int = GetInternalValue()
+
+# With C scoped to its domain, a package of another domain cannot use C's public module: the `using` of C's root
+# module, the module and its function are inaccessible.
+assert_semantic_error(3593, 3593, 3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            M<public> := module:
+                GetValue<public>()<computes>:int = 1
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            UseModule<public>()<computes>:int = M.GetValue()
+
+# With C scoped to its domain, a package of another domain cannot use C's public class: the `using` of C's root
+# module, the class and its field are inaccessible.
+assert_semantic_error(3593, 3593, 3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            c<public> := class:
+                Value<public>:int = 2
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            UseClass(X:c)<computes>:int = X.Value
+
+# With C scoped to its domain, a module of C scoped to another domain is still inaccessible from that domain: the
+# `using` of C's root module, the module and its function are inaccessible.
+assert_semantic_error(3593, 3593, 3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            T<scoped{/TeamY.com}> := module:
+                GetValue<public>()<computes>:int = 5
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            UseScopedToA<public>()<computes>:int = T.GetValue()
+
+# With P scoped to its project, a package of the same project can use P.
+assert_valid:
+    vpackage(P, /TeamX.com/ProjX/P, ?RootModuleScopes:=("/TeamX.com/ProjX")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(P)):
+        snippet:
+            using { /TeamX.com/ProjX/P }
+            GetValueFromB<public>()<computes>:int = GetValue()
+
+# With P scoped to its project, a package of another domain cannot access P's root module.
+assert_semantic_error(3593):
+    vpackage(P, /TeamX.com/ProjX/P, ?RootModuleScopes:=("/TeamX.com/ProjX")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(P)):
+        snippet:
+            using { /TeamX.com/ProjX/P }
+
+# With P scoped to its project, a package of another domain that depends on B cannot use P.
+assert_semantic_error(3593, 3593):
+    vpackage(P, /TeamX.com/ProjX/P, ?RootModuleScopes:=("/TeamX.com/ProjX")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(P)):
+        snippet:
+            using { /TeamX.com/ProjX/P }
+            GetValueFromB<public>()<computes>:int = GetValue()
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(B, P)):
+        snippet:
+            using { /TeamX.com/ProjX/P }
+            GetValueFromA<public>()<computes>:int = GetValue()
+
+# A root module scoped to the package's own Verse path is still usable by packages nested under it.
+assert_valid:
+    vpackage(Root, /TeamX.com/ProjX, ?RootModuleScopes:=("/TeamX.com/ProjX")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(Sub, /TeamX.com/ProjX/Sub, ?Dependencies:=(Root)):
+        snippet:
+            using { /TeamX.com/ProjX }
+            GetValueFromSub<public>()<computes>:int = GetValue()
+
+# A root module scoped to the package's own Verse path is not usable by a package of another domain.
+assert_semantic_error(3593):
+    vpackage(Root, /TeamX.com/ProjX, ?RootModuleScopes:=("/TeamX.com/ProjX")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(Root)):
+        snippet:
+            using { /TeamX.com/ProjX }
+
+# The scope applies even when another package created the root module first: D, declared first and depending on
+# nothing, implicitly creates C's root module through its own Verse path. Packages are also declared in reverse order.
+assert_semantic_error(3593):
+    vpackage(D, /TeamX.com/ProjX/C/D):
+        snippet:
+            GetOtherValue<public>()<computes>:int = 7
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(B, C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            GetValueFromB<public>()<computes>:int = GetValue()
+
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+# A root module scope path can name a module outside the package's Verse path, here another domain declared by a later
+# package, which then has access to C.
+assert_valid:
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com", "/TeamY.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            GetValueFromA<public>()<computes>:int = GetValue()
+
+# A domain that none of the root module scope paths names still cannot use C.
+assert_semantic_error(3593, 3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com", "/TeamY.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+
+    vpackage(A, /TeamY.com/A) { snippet {} }
+
+    vpackage(Z, /TeamZ.com/Z, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            GetValueFromZ<public>()<computes>:int = GetValue()
+
+# A root module scope path must name a module.
+assert_semantic_error(3704):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamZ.com")) { snippet {} }
+assert_semantic_error(3704):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com/ProjX/C/Deeper")) { snippet {} }
+assert_semantic_error(3704):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com/Proj")) { snippet {} }
+assert_valid:
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com/ProjX/C")) { snippet {} }
+assert_semantic_error(3704):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com", "/TeamZ.com")) { snippet {} }
+assert_valid:
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com", "/TeamX.com/ProjX")) { snippet {} }
+
+# A path segment that names nothing in its parent module does not resolve, even if that name is defined elsewhere and
+# the path without that segment names a module.
+assert_semantic_error(3704):
+    vpackage(Other, /TeamY.com/Other):
+        snippet:
+            Missing<public>()<computes>:int = 1
+
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com/Missing/ProjX")) { snippet {} }
+
+# Packages sharing a root module must agree on its scope.
+assert_semantic_error(3705):
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com/ProjX")) { snippet {} }
+assert_valid:
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+assert_semantic_error(3705):
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com", "/TeamX.com/ProjX")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+assert_valid:
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com", "/TeamX.com/ProjX")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com/ProjX", "/TeamX.com")) { snippet {} }
+
+# A package without root module scopes keeps a shared root module public, which disagrees with a package scoping it.
+assert_semantic_error(3705):
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C) { snippet {} }
+
+# A package uploaded before root module scopes were enabled is not checked against the others.
+assert_valid:
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?UploadedAtFNVersion:=4400) { snippet {} }

@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A package that names a dependency no package provides is rejected with 3504
+# (ErrSemantic_UnknownPackageDependency). Dependencies name other packages of the build
+# (vpackage ?Dependencies).
+
+assert_semantic_error(3504):
+    vpackage(P0, /A, ?Dependencies:=("NoSuchPackage")):
+        snippet:
+            X:int = 1
+
+# The same package with a dependency that exists is valid.
+assert_valid:
+    vpackage(P1, /B):
+        snippet:
+            Y<public>:int = 2
+    vpackage(P0, /A, ?Dependencies:=("P1")):
+        snippet:
+            X:int = 1

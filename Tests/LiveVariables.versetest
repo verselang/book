@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -15,15 +16,17 @@ assert_semantic_error(3512):
         var live Y:int = block:
             set X = 1
 
+# The unchanged-value comparison that gates live propagation is not observable
+# from Verse (unchanged outcomes are invisible); these exercise the compare
+# paths for function and class values and assert the propagated results.
 assert:
     Identity(Arg:t where t:type):t = Arg
     var X:type{_(:int):int} = Identity
     var Y:type{_(:int):int} = Identity
     set live X = Y
-    var Z:int = 0
-    upon(X). set Z = 1
     set Y = Identity
-    Z = 0
+    F := X
+    F(3) = 3
 
 assert:
     Identity(Arg:t where t:type):t = Arg
@@ -31,50 +34,42 @@ assert:
     var X:type{_(:int):int} = Identity
     var Y:type{_(:int):int} = Identity
     set live X = Y
-    var Z:int = 0
-    upon(X). set Z = 1
     set Y = Wrapper
-    Z = 1
+    F := X
+    F(4) = 4
 
 assert:
     Identity(Arg:t where t:type):t = Arg
     Wrapper(Arg:t where t:type):t = Identity(Arg)
     var X:type{_(:int):int} = Identity
     var live Y:type{_(:int):int} = X
-    var Z:int = 0
-    upon(Y). set Z = 1
     set X = Wrapper
-    Z = 1
+    F := Y
+    F(5) = 5
 
 Unify := module:
-    class1<public> := class {}
+    class1<public> := class:
+        Data<public>:int = 0
 
 assert:
     var X:Unify.class1 = Unify.class1{}
     var Y:Unify.class1 = Unify.class1{}
     set live X = Y
-    var Z:int = 0
-    upon(X). set Z = 1
     set Y = Y
-    Z = 0
+    X.Data = 0
+    set Y = Unify.class1{Data := 7}
+    X.Data = 7
 
-assert:
-    var X:Unify.class1 = Unify.class1{}
-    var Y:Unify.class1 = Unify.class1{}
-    set live X = Y
-    var Z:int = 0
-    upon(X). set Z = 1
-    set Y = Unify.class1{}
-    Z = 1
-
+# `any`-typed live variables: the first update compares a class instance
+# against an int, the second compares equal ints. The propagated value is not
+# observable through `any`, so this asserts termination of the update loop.
 assert:
     var X:any = Unify.class1{}
     var Y:any = Unify.class1{}
     set live X = Y
-    var Z:int = 0
-    upon(X). set Z = 1
     set Y = 2
-    Z = 1
+    set Y = 2
+    1 = 1
 
 assert_semantic_error(3552):
     Main():void =
@@ -143,26 +138,24 @@ assert:
     X = 2
     Z = 0
 
-# No `VarSet` if the value is unchanged
+# A live update that recomputes an unchanged value performs no assignment. The
+# distinction is no longer observable from Verse (unchanged outcomes are
+# invisible); the cyclic tests below cover stabilization, so assert the values.
 assert:
     var X:int = 0
     var Y:int = 1
-    var Z:int = 2
     set live X = Y
     X = 1
-    upon (X):
-        set Z = 3
     set Y = 1
     X = 1
-    Z = 2
+    set Y = 2
+    X = 2
 
-# excepting the initial evaluation of `set live`
+# The initial evaluation of `set live` always performs the assignment.
 assert:
-    var X:int = 0
-    upon (X):
-        set X = 1
+    var X:int = 5
     set live X = 0
-    X = 1
+    X = 0
 
 # Cancellation
 assert:
@@ -174,13 +167,41 @@ assert:
     set Y = 3
     X = 2
 
-# Self-cancellation
+# batch defers live updates like any other notification: within the batch the
+# live variable reads its pre-batch value, and it recomputes once against the
+# final state when the batch ends.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    set live X = Y
+    batch:
+        set Y = 5
+        X = 0
+        set Y = 7
+    X = 7
+
+# Dissolution is part of the write, not a notification: a plain set inside a
+# batch cancels the live binding immediately, and the dependency's deferred
+# notification finds it gone at batch end.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    set live X = Y
+    batch:
+        set Y = 5
+        set X = 9
+    X = 9
+    set Y = 6
+    X = 9
+
+# Self-cancellation: the body of a watcher fired by a live update writes the
+# live variable, cancelling the live task mid-signal.
 assert:
     var X:int = 0
     var Y:int = 1
     var Z:int = 0
     set live X = Y
-    upon (X):
+    upon (X > 1):
         set Z = X
         set X = 2
     set Y = 3
@@ -255,7 +276,7 @@ assert:
 
 Transactional := module:
     F<public>(X:int_ref, Y:int_ref, Z:int_ref)<suspends>:void =
-        await{X.Contents}
+        await{X.Contents > 2}
         set live Z.Contents = Y.Contents
 
 int_ref := class:
@@ -302,11 +323,13 @@ assert:
     set Y.Contents = 5
     Z.Contents = 5
 
-# Set live task before running awaiters
+# Set live task before running awaiters: the initial live assignment is a
+# transition for this watcher, and the watcher's write must find the live task
+# already recorded so it can cancel it.
 assert:
     var X:int = 0
     var Y:int = 1
-    upon (X):
+    upon (X = 1):
         set X = 2 # cancel `set live X = Y`
     set live X = Y
     X = 2
@@ -453,7 +476,7 @@ assert:
     if:
         set X[1] = 3
         spawn:
-            await. X[0]
+            await. X[0] > 3
             set Y = 1
         false?
     X = (1, 2)
@@ -468,7 +491,7 @@ assert:
     if:
         set X[1] = 3
         spawn:
-            await. X[1]
+            await. X[1] > 3
             set Y = 1
         false?
     X = (1, 2)
@@ -483,7 +506,7 @@ assert:
     if:
         set X[1] = 3
         spawn:
-            await. X[0]
+            await. X[0] > 3
             set Y = 1
         false?
     X = map{0 => 1, 1 => 2}
@@ -498,7 +521,7 @@ assert:
     if:
         set X[1] = 3
         spawn:
-            await. X[1]
+            await. X[1] > 3
             set Y = 1
         false?
     X = map{0 => 1, 1 => 2}
@@ -518,7 +541,7 @@ assert:
     if:
         set X.Data = 3
         spawn:
-            await. X.Data
+            await. X.Data > 3
             set Y = 1
         false?
     X = VValueArray.elem{Data := 1}
@@ -533,7 +556,7 @@ assert:
     if:
         set X[1] = VValueArray.elem{Data := 3}
         spawn:
-            await. X[0]
+            await. X[0].Data > 3
             set Y = 1
         false?
     X = (VValueArray.elem{Data := 1}, VValueArray.elem{Data := 2})
@@ -548,11 +571,57 @@ assert:
     if:
         set X[1] = VValueArray.elem{Data := 3}
         spawn:
-            await. X[1]
+            await. X[1].Data > 3
             set Y = 1
         false?
     X = (VValueArray.elem{Data := 1}, VValueArray.elem{Data := 2})
     Y = 0
     set X[1] = VValueArray.elem{Data := 4}
     Y = 0
+
+# Live map `.Length` updates when a key is added
+assert:
+    var X:[int]int = map{0 => 1, 1 => 2, 2 => 3}
+    var live L:int = X.Length
+    L = 3
+    set X[3] = 4
+    L = 4
+
+# Live map `.Length` updates when a key is removed
+assert:
+    var X:[int]int = map{0 => 0, 1 => 1}
+    var live L:int = X.Length
+    L = 2
+    set X[0] : false
+    L = 1
+
+# Live map `.Length` updates when a key is removed from a var of a <reads> map type
+assert:
+    Keep(M:[int]int)<closed><reads>:[int]int = M
+    var X:Keep = map{0 => 0, 1 => 1}
+    var live L:int = X.Length
+    L = 2
+    set X[0] : false
+    L = 1
+
+# Overwriting an existing key leaves a live map `.Length` unchanged
+assert:
+    var X:[int]int = map{0 => 0, 1 => 1}
+    var live L:int = X.Length
+    set X[0] = 5
+    L = 2
+
+# Live map `.Length` updates when the whole map is replaced
+assert:
+    var X:[int]int = map{0 => 0, 1 => 1}
+    var live L:int = X.Length
+    set X = map{7 => 7}
+    L = 1
+
+# A non-live map `.Length` is a snapshot
+assert:
+    var X:[int]int = map{0 => 0, 1 => 1}
+    N := X.Length
+    set X[2] = 2
+    N = 2
 }

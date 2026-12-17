@@ -1,0 +1,110 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+Fallback := module:
+    enum1<public> := enum:
+        A
+        B
+    int1<public> := type{Y:int where 3 <= Y, Y <= 9}
+    float1<public> := type{Y:float where -9.0 <= Y, Y <= -3.0}
+    struct1<public> := struct:
+        X<public>:logic
+        Y<public>:int = 4
+        Z<public>:int
+    struct2<public> := struct:
+        D<public>:int = 7
+        I<public>:int
+        R<public>:int1
+        F<public>:float1
+        E<public>:enum1
+        O<public>:?int
+        A<public>:[]int
+        M<public>:[int]int
+        N<public>:struct1
+        N2<public>:struct1 = struct1{X := true, Y := 9, Z := 5}
+        L<public>:[]struct1
+        P<public>:?struct1
+        Q<public>:[int]struct1
+        T<public>:tuple(int, int)
+        G<public>:?int = option{2}
+        MK<public>:[struct1]int
+        K<public>:int
+    enum0<public> := enum:
+    struct4<public> := struct:
+        E<public>:enum0
+        K<public>:int
+    class1<public> := class<concrete>:
+        S<public>:struct1 = struct1{X := true, Z := 0}
+
+# Missing and invalid fields
+assert:
+    X := PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/struct2:)D\":[],\"(/Verse.org/VerseTests/Fallback/struct2:)I\":[],\"(/Verse.org/VerseTests/Fallback/struct2:)K\":5\}\}", Fallback.struct2]
+    X.D = 7
+    X.I = 0
+    X.R = 3
+    X.F = -3.0
+    X.E = Fallback.enum1.A
+    not X.O?
+    X.A.Length = 0
+    X.M.Length = 0
+    X.N.X = false
+    X.N.Y = 4
+    X.N.Z = 0
+    X.N2.X = true
+    X.N2.Y = 9
+    X.N2.Z = 5
+    X.L.Length = 0
+    not X.P?
+    X.Q.Length = 0
+    X.T(0) = 0
+    X.T(1) = 0
+    X.K = 5
+
+# Null values
+assert:
+    X := PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/struct2:)D\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)I\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)E\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)N\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)N2\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)G\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)P\":null,\"(/Verse.org/VerseTests/Fallback/struct2:)K\":5\}\}", Fallback.struct2]
+    X.D = 7
+    X.I = 0
+    X.E = Fallback.enum1.A
+    X.N.X = false
+    X.N.Y = 4
+    X.N.Z = 0
+    X.N2.Y = 9
+    not X.G?
+    not X.P?
+    X.K = 5
+
+# Nested struct
+assert:
+    X := PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/struct2:)N\":\{\"(/Verse.org/VerseTests/Fallback/struct1:)X\":[],\"(/Verse.org/VerseTests/Fallback/struct1:)Z\":6\},\"(/Verse.org/VerseTests/Fallback/struct2:)K\":5\}\}", Fallback.struct2]
+    X.N.X = false
+    X.N.Y = 4
+    X.N.Z = 6
+
+# Containers
+assert:
+    X := PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/struct2:)L\":[\{\"(/Verse.org/VerseTests/Fallback/struct1:)X\":true,\"(/Verse.org/VerseTests/Fallback/struct1:)Z\":1\},\{\}],\"(/Verse.org/VerseTests/Fallback/struct2:)P\":\{\},\"(/Verse.org/VerseTests/Fallback/struct2:)Q\":[\{\"key\":1,\"value\":\{\}\}],\"(/Verse.org/VerseTests/Fallback/struct2:)T\":\{\"0\":5\},\"(/Verse.org/VerseTests/Fallback/struct2:)G\":[],\"(/Verse.org/VerseTests/Fallback/struct2:)O\":[],\"(/Verse.org/VerseTests/Fallback/struct2:)MK\":[\{\"key\":\{\},\"value\":1\}],\"(/Verse.org/VerseTests/Fallback/struct2:)K\":5\}\}", Fallback.struct2]
+    X.L.Length = 2
+    X.L[0].X = true
+    X.L[0].Z = 1
+    X.L[1].Y = 4
+    X.P?.Y = 4
+    X.Q[1].Y = 4
+    X.T(0) = 0
+    X.G? = 2
+    not X.O?
+    X.MK.Length = 0
+    X.K = 5
+
+# Class
+assert:
+    X := PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/class1:)S\":\{\"(/Verse.org/VerseTests/Fallback/struct1:)X\":true,\"(/Verse.org/VerseTests/Fallback/struct1:)Y\":4,\"(/Verse.org/VerseTests/Fallback/struct1:)Z\":2\}\}\}", Fallback.class1]
+    X.S.Z = 2
+
+assert:
+    not PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/class1:)S\":\{\}\}\}", Fallback.class1]
+
+# Empty enum, which has no value to fall back to
+assert:
+    not PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/Fallback/struct4:)K\":5\}\}", Fallback.struct4]

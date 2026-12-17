@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Recursive parametric types through the element kinds that ParametricTypes.versetest does not use.
+# ParametricTypes.versetest ("Don't allow recursive parametric types") establishes 3502 for a
+# parametric type whose definition contains itself through an array (`[]t(u)`), a map value
+# (`[int]t(u)`), an option (`?t(u)`) or a function type (`u->t(u)`, `t(u)->u`). The rule is
+# about the definition containing itself, so it holds the same way when the recursion goes
+# through a tuple element, the element of a generator, or the bound of `subtype`.
+
+assert_semantic_error(3502){t(u:type) := tuple(t(u), int)}
+assert_semantic_error(3502){t(u:type) := tuple(int, t(u))}
+assert_semantic_error(3502){t(u:type) := generator(t(u))}
+assert_semantic_error(3502){t(u:type) := subtype(t(u))}

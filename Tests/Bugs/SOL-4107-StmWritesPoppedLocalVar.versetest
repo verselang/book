@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 # using{ /Verse.org/Tests/VerseTestScriptCmd }
 
 class_with_var := class:
@@ -23,21 +24,21 @@ assert:
     not (O3.Fun(2) = 2)
     O3.X = 0
 
-LocalArray(Input:[]int, ValueToRemove:int)<transacts><decides>:[]int=
+LocalArray(InputValue:[]int, ValueToRemove:int)<transacts><decides>:[]int=
     var Result:[]int = array{}
-    for(Value : Input; Value<>ValueToRemove):
+    for(Value : InputValue; Value<>ValueToRemove):
         set Result = Result + array{Value}
-    Result.Length<Input.Length
+    Result.Length<InputValue.Length
     Result
 
 # Crashed before, but only with ASAN
 assert{not LocalArray[array{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}, 0]}
 
-LocalMap(Input:[int]int, KeyToRemove:int)<transacts><decides>:[int]int=
+LocalMap(InputValue:[int]int, KeyToRemove:int)<transacts><decides>:[int]int=
     var Result:[int]int = map{}
-    for(Key->Value : Input; Key<>KeyToRemove):
+    for(Key->Value : InputValue; Key<>KeyToRemove):
         set Result = ConcatenateMaps(Result, map{Key=>Value})
-    Result.Length<Input.Length
+    Result.Length<InputValue.Length
     Result
 
 # Crashed before, but only with ASAN

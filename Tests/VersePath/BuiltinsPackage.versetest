@@ -1,0 +1,43 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Every builtin path (e.g. /Verse.org/Verse/attribute) is registered once, before any package, by the builtins package, and
+# never by the packages that use them. A package that stops using a builtin must not remove it from the registry while another
+# package still refers to it, and a package that is not rebuilt keeps resolving it.
+
+incremental_compilation
+{
+    # Build 1: two independent packages each subclass the builtin attribute class.
+    vpackage(P0, /Verse.org/VerseTests/Builtins/A, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_class
+            a_attribute<public> := class<computes>(attribute) {}
+
+    vpackage(P1, /Verse.org/VerseTests/Builtins/B, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_class
+            b_attribute<public> := class<computes>(attribute) {}
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    assert_access_specifier{"/Verse.org/Verse/attribute", epic_internal}
+    assert_access_specifier{"/Verse.org/VerseTests/Builtins/B/b_attribute", public}
+
+    # Builtins that no package refers to are registered too.
+    assert_access_specifier{"/Verse.org/Verse/persistable", public}
+    assert_access_specifier{"/Verse.org/Native/available", epic_internal}
+
+    # Build 2: P0 stops using attribute and is the only package rebuilt. P1 still subclasses attribute, so the builtin stays.
+    vpackage(P0, /Verse.org/VerseTests/Builtins/A, ?Scope:=PublicAPI):
+        snippet:
+            a_plain<public> := class {}
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    assert_access_specifier{"/Verse.org/Verse/attribute", epic_internal}
+    assert_access_specifier{"/Verse.org/VerseTests/Builtins/B/b_attribute", public}
+}

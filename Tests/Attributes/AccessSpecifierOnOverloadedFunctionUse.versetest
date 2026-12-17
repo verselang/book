@@ -1,0 +1,18 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An access specifier written on a use of an overloaded function.
+# Access specifiers control the visibility of definitions,
+# and a call names a definition without defining anything. Attributes/AttributeScopeSources.versetest
+# and CustomAttributes.versetest establish 3596 (ErrSemantic_InvalidAttributeScope) for an
+# attribute used where its scope does not allow it.
+
+assert_semantic_error(3596):
+    F(X:int):int = X
+    F(X:float):float = X
+    G():int = F<public>(1)
+
+assert_semantic_error(3596):
+    F(X:int):int = X
+    F(X:float):float = X
+    G():float = F<internal>(1.0)

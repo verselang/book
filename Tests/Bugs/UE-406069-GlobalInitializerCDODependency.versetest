@@ -1,0 +1,30 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An immutable module-level concrete_subtype alias names its concrete bound directly.
+ReportedShape := module:
+    base<public> := class<concrete>:
+        X<public>:int = 1
+    Alias:concrete_subtype(base) = base
+    holder<public> := class:
+        Value<public>:base = Alias{}
+
+assert:
+    ReportedShape.holder{}.Value.X = 1
+
+# VerseVM must schedule the alias target even when it is declared after the holder.
+# BPVM cannot construct this declaration order in the test harness.
+verse_vm_only
+{
+ExactAliasTarget := module:
+    holder<public> := class:
+        Value<public>:base = Alias{}
+    Alias:concrete_subtype(base) = derived
+    base<public> := class<concrete>:
+        X<public>:int = 1
+    derived<public> := class<concrete>(base):
+        X<override>:int = 2
+
+assert:
+    ExactAliasTarget.holder{}.Value.X = 2
+}

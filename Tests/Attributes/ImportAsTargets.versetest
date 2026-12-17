@@ -1,0 +1,37 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `@import_as` binds a Verse definition to a C++ or Blueprint
+# definition. A path that names neither is an error when the program is linked. Both VMs check the
+# path with the same code (ValidateImportAs in VerseVMCodeGen's VVMULangUtils.cpp), which reports
+# ErrAssembler_Internal (9000). The packages allow native code and are Epic-internal, because
+# `import_as` is an epic_internal attribute.
+
+# A path outside /Script that is not a Blueprint generated class (it does not end in `_C`).
+assert_link_error(9000):
+    vpackage(P0, /Verse.org/VerseTests/ImportAsNotNative, ?AllowNative:=true, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @import_as("/Game/Foo.Bar")
+            import_as_target := class{}
+
+# A /Script path whose C++ module does not exist.
+assert_link_error(9000):
+    vpackage(P0, /Verse.org/VerseTests/ImportAsMissingModule, ?AllowNative:=true, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @import_as("/Script/NoSuchModuleForImportAs.UFoo")
+            import_as_target := class{}
+
+# An enumeration whose /Script path names a C++ module that exists (CoreUObject) but no enum of
+# that name. Unlike a class, an enumeration import is not deferred to a link task: the path is
+# looked up when the enumeration is generated and the program is rejected there ("Unable to find
+# 'import_as_attribute' type", reported by ImportAsResolve in VVMULangUtils.cpp on both VMs).
+assert_link_error(9000):
+    vpackage(P0, /Verse.org/VerseTests/ImportAsMissingEnum, ?AllowNative:=true, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @import_as("/Script/CoreUObject.ENoSuchEnumForImportAs")
+            import_as_enum := enum:
+                A
+                B

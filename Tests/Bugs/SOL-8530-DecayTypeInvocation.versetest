@@ -1,0 +1,9 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+class1 := class {}
+class2 := class<castable>(class1) {}
+
+assert:
+    var X:castable_subtype(class1) = class2
+    X[class2{}]

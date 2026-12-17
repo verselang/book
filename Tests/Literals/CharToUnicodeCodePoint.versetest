@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# ToUnicodeCodePoint, the inverse of the ToChar32 that Literals/Char.versetest checks against char32 literals: a `0u`
+# literal denotes the code point written in hex, so ToUnicodeCodePoint gives that code point back.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert{ToUnicodeCodePoint(0u00000) = 0x00000}
+assert{ToUnicodeCodePoint(0u0007f) = 0x0007f}
+assert{ToUnicodeCodePoint(0u000ff) = 0x000ff}
+assert{ToUnicodeCodePoint(0u1F600) = 0x1F600}
+assert{ToUnicodeCodePoint(0u10FFFF) = 0x10FFFF}
+assert{ToUnicodeCodePoint(ToChar32(0x007FF)) = 0x007FF}

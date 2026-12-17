@@ -1,0 +1,433 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Updates to a persistent `var` `weak_map` entry through deeply nested structs, arrays, and maps
+# must be reported to the save service exactly once per write. Kept in its own package because of
+# the limit of three non-`class` persistent `weak_map`s per package.
+
+# The BPVM replaces struct types across asserts, making them compare as unequal.
+
+point<public> := struct<persistable><computes>:
+    X<public>:int = 0
+    Y<public>:int = 0
+
+inner_struct<public> := struct<persistable><computes>:
+    Point<public>:point = point{}
+
+nested_struct<public> := struct<persistable><computes>:
+    Items<public>:[]int = array{}
+    Matrix<public>:[][]int = array{}
+    Table<public>:[string][string]int = map{}
+    Points<public>:[]point = array{}
+    Named<public>:[string]point = map{}
+    Inner<public>:inner_struct = inner_struct{}
+
+var PointsData<public>:weak_map(persistent_key, []point) = map{}
+
+var NestedData<public>:weak_map(persistent_key, nested_struct) = map{}
+
+var StringData<public>:weak_map(persistent_key, string) = map{}
+
+#-------------------------------------------------------------------------------------------------
+# A struct in an array
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    Persistence.Joined["PointsData", Key, array{}]
+    if:
+        set PointsData[Key] = array{point{X := 1, Y := 2}, point{X := 3, Y := 4}}
+
+# Write a field of a struct in an array
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    Persistence.RecordUpdates()
+    if:
+        set PointsData[Key][0].X = 5
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    PointsData[Key][0].X = 5
+    PointsData[Key][0].Y = 2
+    PointsData[Key][1].X = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.PointsData"
+    Updates[0](1) = "PointsData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = array{point{X := 5, Y := 2}, point{X := 3, Y := 4}}}
+
+# Compound assignment to a field of a struct in an array
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    Persistence.RecordUpdates()
+    if:
+        set PointsData[Key][1].Y += 10
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    PointsData[Key][1].Y = 14
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "PointsData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = array{point{X := 5, Y := 2}, point{X := 3, Y := 14}}}
+
+# Write a field of a struct in an array that is out of bounds
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    Persistence.RecordUpdates()
+    if:
+        set PointsData[Key][2].X = 1
+
+assert:
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+# Overwrite a field of a struct in an array several times in one transaction. Each write is
+# reported with the final value, except by the BPVM without AutoRTFM, which reports each key once
+# per transaction.
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    Persistence.RecordUpdates()
+    if:
+        set PointsData[Key][0].X = 6
+        set PointsData[Key][0].X = 7
+        set PointsData[Key][0].X = 8
+
+assert:
+    Key := Persistence.GetOrCreateKey(300)
+    PointsData[Key][0].X = 8
+    PointsData[Key][0].Y = 2
+    PointsData[Key][1].X = 3
+    PointsData[Key][1].Y = 14
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    verse_vm_only{Updates.Length = 3}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 3} else {Updates.Length = 1}}
+
+    for (Update : Updates):
+        Update(0) = "Verse.org/VerseTests.PointsData"
+        Update(1) = "PointsData"
+        Update(2) = Key
+        verse_vm_only{Update(3) = array{point{X := 8, Y := 2}, point{X := 3, Y := 14}}}
+
+#-------------------------------------------------------------------------------------------------
+# Containers in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.Joined["NestedData", Key, nested_struct{}]
+    if:
+        set NestedData[Key] = nested_struct:
+            Items := array{1, 2, 3}
+            Matrix := array{array{1, 2}, array{3, 4}}
+            Table := map{"a" => map{"b" => 1}}
+            Points := array{point{X := 1, Y := 2}}
+            Named := map{"p" => point{X := 3, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Write an element of an array in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Items[1] = 20
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Items = array{1, 20, 3}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NestedData"
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 4}}
+            Table := map{"a" => map{"b" => 1}}
+            Points := array{point{X := 1, Y := 2}}
+            Named := map{"p" => point{X := 3, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Write an element of a nested array in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Matrix[1][1] = 40
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Matrix = array{array{1, 2}, array{3, 40}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 40}}
+            Table := map{"a" => map{"b" => 1}}
+            Points := array{point{X := 1, Y := 2}}
+            Named := map{"p" => point{X := 3, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Write an existing key of a nested map in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Table["a"]["b"] = 10
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Table = map{"a" => map{"b" => 10}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 40}}
+            Table := map{"a" => map{"b" => 10}}
+            Points := array{point{X := 1, Y := 2}}
+            Named := map{"p" => point{X := 3, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Add a key to a nested map in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Table["a"]["c"] = 11
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Table = map{"a" => map{"b" => 10, "c" => 11}}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 40}}
+            Table := map{"a" => map{"b" => 10, "c" => 11}}
+            Points := array{point{X := 1, Y := 2}}
+            Named := map{"p" => point{X := 3, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Write a field of a struct in an array in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Points[0].Y = 7
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Points[0].X = 1
+    NestedData[Key].Points[0].Y = 7
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 40}}
+            Table := map{"a" => map{"b" => 10, "c" => 11}}
+            Points := array{point{X := 1, Y := 7}}
+            Named := map{"p" => point{X := 3, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Write a field of a struct in a map in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Named["p"].X = 30
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Named["p"].X = 30
+    NestedData[Key].Named["p"].Y = 4
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 40}}
+            Table := map{"a" => map{"b" => 10, "c" => 11}}
+            Points := array{point{X := 1, Y := 7}}
+            Named := map{"p" => point{X := 30, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 6}}
+
+# Write a field of a struct in a struct in a struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Inner.Point.Y = 60
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Inner.Point.X = 5
+    NestedData[Key].Inner.Point.Y = 60
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NestedData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = nested_struct:
+            Items := array{1, 20, 3}
+            Matrix := array{array{1, 2}, array{3, 40}}
+            Table := map{"a" => map{"b" => 10, "c" => 11}}
+            Points := array{point{X := 1, Y := 7}}
+            Named := map{"p" => point{X := 30, Y := 4}}
+            Inner := inner_struct{Point := point{X := 5, Y := 60}}
+
+# Write nested values, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    Persistence.RecordUpdates()
+    if:
+        set NestedData[Key].Items[0] = 100
+        set NestedData[Key].Points[0].X = 100
+        set NestedData[Key].Inner.Point.X = 100
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(310)
+    NestedData[Key].Items[0] = 1
+    NestedData[Key].Points[0].X = 1
+    NestedData[Key].Inner.Point.X = 5
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Strings
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    Persistence.Joined["StringData", Key, ""]
+    if:
+        set StringData[Key] = "abc"
+
+# Append to a string
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    Persistence.RecordUpdates()
+    if:
+        set StringData[Key] += "def"
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    StringData[Key] = "abcdef"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.StringData"
+    Updates[0](1) = "StringData"
+    Updates[0](2) = Key
+    Updates[0](3) = "abcdef"
+
+# Write a character of a string
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    Persistence.RecordUpdates()
+    if:
+        set StringData[Key][0] = 'A'
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    StringData[Key] = "Abcdef"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "StringData"
+    Updates[0](2) = Key
+    Updates[0](3) = "Abcdef"
+
+# Append to a string after writing a character
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    Persistence.RecordUpdates()
+    if:
+        set StringData[Key] += "g"
+
+assert:
+    Key := Persistence.GetOrCreateKey(320)
+    StringData[Key] = "Abcdefg"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "StringData"
+    Updates[0](2) = Key
+    Updates[0](3) = "Abcdefg"
+
+# Append to an empty string
+
+assert:
+    Key := Persistence.GetOrCreateKey(321)
+    Persistence.Joined["StringData", Key, ""]
+    Persistence.RecordUpdates()
+    if:
+        set StringData[Key] += "x"
+
+assert:
+    Key := Persistence.GetOrCreateKey(321)
+    StringData[Key] = "x"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "StringData"
+    Updates[0](2) = Key
+    Updates[0](3) = "x"

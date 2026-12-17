@@ -1,0 +1,8 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `<native>` on a function whose body is a class is moved to the class. When the specifier is repeated, every copy is
+# moved, rather than one copy being left on the function.
+assert_valid{ t<native><native>(u:type) := class{} }
+assert_valid{ t<native><native><native>(u:type) := class{} }
+assert_valid{ t<native><native>() := class{} }

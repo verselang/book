@@ -1,0 +1,38 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Persona field fallback for the range and float cases PersonaJsonFieldFallback.versetest leaves out.
+# That test establishes the rule: a missing or invalid field takes its default, otherwise the value
+# closest to empty, which for a constrained int or float is the bound of the range closest to zero
+# (`3 <= Y <= 9` gives 3, `-9.0 <= Y <= -3.0` gives -3.0), for a tuple is that value per element, and
+# a field with no value to fall back to (an empty enum) makes the decode fail.
+
+FallbackRanges := module:
+    negative_int<public> := type{Y:int where -9 <= Y, Y <= -3}
+    positive_float<public> := type{Y:float where 3.0 <= Y, Y <= 9.0}
+    enum0<public> := enum:
+    struct1<public> := struct:
+        NI<public>:negative_int
+        PF<public>:positive_float
+        F<public>:float
+        T<public>:tuple(negative_int, positive_float)
+        K<public>:int
+    struct2<public> := struct:
+        T<public>:tuple(int, enum0)
+        K<public>:int
+
+# A range wholly below zero falls back to its upper bound, one wholly above zero to its lower bound,
+# and an unconstrained float to zero. NI is given an invalid value; the others are missing.
+assert:
+    X := PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/FallbackRanges/struct1:)NI\":[],\"(/Verse.org/VerseTests/FallbackRanges/struct1:)K\":5\}\}", FallbackRanges.struct1]
+    X.NI = -3
+    X.PF = 3.0
+    X.F = 0.0
+    X.T(0) = -3
+    X.T(1) = 3.0
+    X.K = 5
+
+# A tuple with an element that has no value to fall back to has none either.
+assert:
+    not PersonaFromJsonWithFieldFallback["\{\"0\":\{\"(/Verse.org/VerseTests/FallbackRanges/struct2:)K\":5\}\}", FallbackRanges.struct2]

@@ -1,0 +1,67 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# <suspends> functions with no instruction that can yield, called from places that can and cannot yield.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Concurrency }
+
+Wait(Ticks:int)<suspends> : void = {CoroUtils.WaitTicks(Ticks)}
+Tick(Ticks:int)           : void = {CoroUtils.Tick(Ticks)}
+
+leaf_counter := class:
+    var Count:int = 0
+    var Result:int = 0
+
+    Bump()<suspends>:int =
+        set Count += 1
+        Count
+
+    SetResult(Value:int)<suspends>:void =
+        set Result = Value
+
+Add(X:int, Y:int)<suspends>:int = X + Y
+
+Larger(X:int, Y:int)<suspends>:int = if (X > Y) then X else Y
+
+Apply(F(:int, :int)<suspends>:int, X:int, Y:int)<suspends>:int = F(X, Y)
+
+# The caller suspends between leaf calls, so its own frame has to outlive them.
+SumAcrossTicks(Counter:leaf_counter)<suspends>:void =
+    var Sum:int = 0
+    for (I := 1..4):
+        set Sum = Add(Sum, Counter.Bump())
+        Wait(1)
+    Counter.SetResult(Larger(Sum, Apply(Add, Sum, 1)))
+
+assert:
+    Counter := leaf_counter{}
+    spawn{SumAcrossTicks(Counter)}
+    Counter.Result = 0
+    Tick(5)
+    Counter.Result = 11
+    Counter.Count = 4
+
+# A leaf as the whole body of a task.
+assert:
+    Counter := leaf_counter{}
+    spawn{Counter.SetResult(3)}
+    Counter.Result = 3
+
+# A leaf that runs to completion in a task that then loses the race.
+RaceLeafAgainstWait(Counter:leaf_counter)<suspends>:void =
+    Winner := race:
+        block:
+            Wait(1)
+            Counter.Bump()
+        block:
+            Value := Add(Counter.Bump(), 40)
+            Wait(2)
+            Value
+    Counter.SetResult(Winner)
+
+assert:
+    Counter := leaf_counter{}
+    spawn{RaceLeafAgainstWait(Counter)}
+    Tick(3)
+    Counter.Result = 2
+    Counter.Count = 2

@@ -1,0 +1,266 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Suite of tests that verify the correct form of leading @attributes and trailing <specifiers> through printing
+# and digest generation. 
+#
+# `doc` is used throughout because it declares neither `attribscope_attribute` nor
+# `attribscope_specifier`, so it is one of the attributes that may legally be written either way.
+#
+# This could probably be refactored to use a custom attribute that is registered in VerseTestScriptCmd itself rather than doc
+
+# Test roundtripping with a trailing comment and a specifier.
+# Note that ordering is not preserved explicitly here (which is fine in this case due to 
+# specifiers and comments being parsed separately), so we just use the known order (aux -> comment)
+assert_roundtrip{a<doc("some string")><# this is a comment #> := 42}
+
+
+# Test that the leading `@attribute` form round-trips as an `@attribute`.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/Test, ?Scope:=InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            C<public> := class:
+                @deprecated {Message := "Use Field2 instead."}
+                @doc("Field1")
+                Field1<public>:int = 0
+
+                @available {MinUploadedAtFNVersion := 1000}
+                @doc("Field2")
+                Field2<public>:int = 0
+
+    # Docstrings get turned into comments by digest generation
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        C<public> := class:
+            @deprecated {Message := "Use Field2 instead."}
+            # Field1
+            Field1<public>:int = external{}
+
+            @available {MinUploadedAtFNVersion := 1000}
+            # Field2
+            Field2<public>:int = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        C<public> := class:
+            @deprecated {Message := "Use Field2 instead."}
+            @doc("Field1")
+            Field1<public>:int = external{}
+
+            @available {MinUploadedAtFNVersion := 1000}
+            @doc("Field2")
+            Field2<public>:int = external{}
+}
+assert_roundtrip{
+using {/Verse.org/Native}
+C<public> := class:
+    @deprecated {Message := "Use Field2 instead."}
+    @doc("Field1")
+    Field1<public>:int = 0
+
+    @available {MinUploadedAtFNVersion := 1000}
+    @doc("Field2")
+    Field2<public>:int = 0
+}
+assert_auto_qualification(
+    vpackage(P0, /Verse.org/Test, ?Scope:=InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            C<public> := class:
+                @deprecated {Message := "Use Field2 instead."}
+                @doc("Field1")
+                Field1<public>:int = 0
+
+                @available {MinUploadedAtFNVersion := 1000}
+                @doc("Field2")
+                Field2<public>:int = 0
+){
+
+using{
+    /Verse.org/Native
+}
+(/Verse.org/Test:)C<public> := 
+        class{
+            
+            @deprecated{Message := "Use Field2 instead." }
+            @doc("Field1")
+            (/Verse.org/Test/C:)Field1<public>:(/Verse.org/Verse:)int = 
+                    0
+            
+            @available{MinUploadedAtFNVersion := 1000 }
+            @doc("Field2")
+            (/Verse.org/Test/C:)Field2<public>:(/Verse.org/Verse:)int = 
+                    0
+        }
+
+}
+
+# Test the the trailing `<specifier>` form round-trips as a `<specifier>`.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/Test, ?Scope:=InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            e1<public> := enum<open>:
+                V1<doc("Suffix one")>
+                V2<doc("Suffix two")>
+
+    # Docstrings get turned into comments by digest generation
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        e1<public> := enum<open>:
+            # Suffix one
+            V1
+            # Suffix two
+            V2
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        e1<public> := enum<open>:
+            V1<doc("Suffix one")>
+            V2<doc("Suffix two")>
+}
+assert_roundtrip{
+using {/Verse.org/Native}
+e<public> := enum<open>:
+    V1<doc("Suffix one")>
+    V2<doc("Suffix two")>
+}
+assert_auto_qualification(
+    vpackage(P0, /Verse.org/Test, ?Scope:=InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            e<public> := enum<open>:
+                V1<doc("Suffix one")>
+                V2<doc("Suffix two")>
+){
+
+using{
+    /Verse.org/Native
+}
+(/Verse.org/Test:)e<public> := 
+        enum<open>{
+            V1<doc("Suffix one")>
+            V2<doc("Suffix two")>
+        }
+}
+
+# Finally test various combinations of attributes and specifiers
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/Test, ?Scope:=InternalUser):
+        snippet:
+            using { /Verse.org/Native }
+            @cpp_name("bla")
+            C<public> := class<final>:
+                @doc("Func 1")
+                Func1<public>()<reads>:void = {}
+
+                @doc("Func 2")
+                @available {MinUploadedAtFNVersion := 1000}
+                @experimental
+                # Comment
+                Func2<public>()<# Some Comment#>:void = {}
+
+            e<public> := enum:
+                V1<doc("Suffix one")>
+                V2<doc("Suffix two")>
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        C<public> := class<final>:
+            # Func 1
+            Func1<public>()<reads>:void = external {}
+            @available {MinUploadedAtFNVersion := 1000}
+            @experimental
+            # Func 2
+            Func2<public>():void = external {}
+
+        e<public> := enum:
+            # Suffix one
+            V1
+            # Suffix two
+            V2
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        @cpp_name("bla")
+        C<public> := class<final>:
+            @doc("Func 1")
+            Func1<public>()<reads>:void = external {}
+            @available {MinUploadedAtFNVersion := 1000}
+            @doc("Func 2")
+            @experimental
+            Func2<public>():void = external {}
+        e<public> := enum:
+            V1<doc("Suffix one")>
+            V2<doc("Suffix two")>
+}
+
+assert_roundtrip{
+using {/Verse.org/Native}
+
+@cpp_name("bla")
+C<public> := class<final>:
+    @doc("Prefix one")
+    Func1<public>():void = {}
+
+    @available {MinUploadedAtFNVersion := 1000}
+    @experimental
+    # Comment
+    Func2<public><doc("Another")>()<# Some Comment#>:void = {}
+}
+assert_auto_qualification(
+    vpackage(P0, /Verse.org/Test, ?Scope:=InternalUser):
+        snippet:
+            using {/Verse.org/Native}
+            C<public> := class<final>:
+                @doc("Prefix one")
+                Func1<public>():void = {}
+
+                @available{MinUploadedAtFNVersion := 1000 }
+                @experimental
+                # Comment
+                Func2<public>()<# Some Comment#>:void = {}
+){
+
+using{
+    /Verse.org/Native
+}
+(/Verse.org/Test:)C<public> := 
+        class<final>{
+            
+            @doc("Prefix one")
+            (/Verse.org/Test/C:)Func1<public>():void = {}
+            
+            @available{MinUploadedAtFNVersion := 1000 }
+            @experimental
+            (/Verse.org/Test/C:)Func2<public>():void = {}
+        }
+}
+
+
+# SOL-SOL-9980: _PostComments and _Aux attributes are gathered and printed separately so the ordering is not currently preserved.
+<#
+assert_roundtrip{
+C<public> := class<final>:
+    Func1<public><# post comment #>()<reads><# post comment #>:void = {}
+    Func2<# pre comment #><public>()<# pre comment #><reads>:void = {}
+}
+#>

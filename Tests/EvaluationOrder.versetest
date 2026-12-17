@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using{/Verse.org/Tests/VerseTestScriptCmd}
 
@@ -20,3 +21,378 @@ ArrayOfIntFunction(A:[]int, B:[]int):void={}
 assert:
     ArrayOfIntFunction(LogEventAndReturnArrayOfOne("a"), LogEventAndReturnArrayOfOne("b"))
     CoroUtils.GetEventLogString() = "ab"
+
+
+int_box := class:
+    Value:int
+
+mutable_state := class:
+    var Number:int = 1
+    var Box:int_box = int_box{Value := 1}
+    var Count:int = 0
+    var Received:[]int = array{}
+
+    ChangeNumber()<transacts>:int =
+        set Number = 2
+        0
+
+    ChangeBox()<transacts>:int =
+        set Box = int_box{Value := 2}
+        0
+
+    NextCount()<transacts>:int =
+        set Count += 1
+        Count
+
+CaptureArguments(First:int, Second:int)<computes>:[]int =
+    array{First, Second}
+
+
+# Test that a mutable field argument is read before a later argument changes it.
+assert:
+    State := mutable_state{}
+    Result := CaptureArguments(State.Number, State.ChangeNumber())
+    Result = array{1, 0}
+    State.Number = 2
+
+
+# Test that a field argument's receiver is read before a later argument replaces it.
+assert:
+    State := mutable_state{}
+    Result := CaptureArguments(State.Box.Value, State.ChangeBox())
+    Result = array{1, 0}
+
+
+# Test that order of evaluation is correct for arguments of a <decides> function.
+CaptureIncreasingArguments(First:int, Second:int)<decides><computes>:[]int =
+    First < Second
+    array{First, Second}
+
+assert:
+    State := mutable_state{}
+    Result := CaptureIncreasingArguments[State.NextCount(), State.NextCount()]
+    Result = array{1, 2}
+
+
+# Test that a call nested in another call's arguments is evaluated in order with its siblings.
+AppendArgument(Arguments:[]int, Last:int)<computes>:[]int =
+    Arguments + array{Last}
+
+assert:
+    State := mutable_state{}
+    Result := AppendArgument(CaptureArguments(State.NextCount(), State.NextCount()), State.NextCount())
+    Result = array{1, 2, 3}
+
+
+# Test that order of evaluation is correct for the arguments of a (super:) call.
+capturer := class:
+    Capture(State:mutable_state, First:int, Second:int)<transacts>:[]int = CaptureArguments(First, Second)
+
+forwarding_capturer := class(capturer):
+    Capture<override>(State:mutable_state, First:int, Second:int)<transacts>:[]int =
+        (super:)Capture(State, State.NextCount(), State.NextCount())
+
+assert:
+    State := mutable_state{}
+    Result := forwarding_capturer{}.Capture(State, 0, 0)
+    Result = array{1, 2}
+
+
+# Test that named arguments are evaluated in the order written.
+CaptureNamedArguments(First:int, ?Second:int = 0, ?Third:int = 0)<computes>:[]int =
+    array{First, Second, Third}
+
+assert:
+    State := mutable_state{}
+    Result := CaptureNamedArguments(State.NextCount(), ?Third := State.NextCount(), ?Second := State.NextCount())
+    Result = array{1, 3, 2}
+
+
+# Test that order of evaluation is correct for a native function in another package.
+assert:
+    State := mutable_state{}
+    Result := test_vni.TupleThrough((State.NextCount(), 2.5), State.NextCount())
+    Result(0) = 1
+
+
+# Test that order of evaluation is correct for coroutine arguments.
+StoreArguments(State:mutable_state, First:int, Second:int)<suspends>:void =
+    set State.Received = array{First, Second}
+
+TestCoroutineArguments()<suspends>:void =
+    State := mutable_state{}
+    StoreArguments(State, State.NextCount(), State.NextCount())
+    State.Received = array{1, 2} or Err("expected the arguments in call order")
+
+assert:
+    spawn{TestCoroutineArguments()}
+
+
+# Test that order of evaluation is correct for native coroutine arguments.
+TestNativeCoroutineArguments()<suspends>:void =
+    State := mutable_state{}
+    Result := test_vni.ParamAlignment(1.0 * State.NextCount(), logic{State.NextCount() = 2})
+    Result = true or Err("expected the logic argument to be evaluated second")
+
+assert:
+    spawn{TestNativeCoroutineArguments()}
+
+
+# Test that order of evaluation is correct for constructor arguments.
+int_pair := class:
+    First:int
+    Second:int
+
+MakeIntPair<constructor>(FirstValue:int, SecondValue:int)<transacts> := int_pair:
+    First := FirstValue
+    Second := SecondValue
+
+assert:
+    State := mutable_state{}
+    Pair := MakeIntPair(State.NextCount(), State.NextCount())
+    Pair.First = 1
+    Pair.Second = 2
+
+
+# Test that order of evaluation is correct for fallible and delegating constructor arguments.
+MakeIncreasingIntPair<constructor>(FirstValue:int, SecondValue:int)<transacts><decides> := int_pair:
+    MakeIntPair<constructor>(FirstValue < SecondValue, SecondValue)
+
+assert:
+    State := mutable_state{}
+    Pair := MakeIncreasingIntPair[State.NextCount(), State.NextCount()]
+    Pair.First = 1
+    Pair.Second = 2
+
+
+# Test that a method's receiver is read before a later argument replaces it.
+initial_receiver := class(capturer):
+    Capture<override>(State:mutable_state, First:int, Second:int)<transacts>:[]int =
+        array{100, First, Second}
+
+receiver_holder := class:
+    var Receiver:capturer = initial_receiver{}
+
+    ReplaceReceiver()<transacts>:int =
+        set Receiver = capturer{}
+        0
+
+assert:
+    State := mutable_state{}
+    Holder := receiver_holder{}
+    Result := Holder.Receiver.Capture(State, State.NextCount(), Holder.ReplaceReceiver())
+    Result = array{100, 1, 0}
+    Holder.Receiver.Capture(State, 2, 3) = array{2, 3}
+
+
+# Test that a callee expression is evaluated before the arguments.
+GetCallee(State:mutable_state)<transacts>:type{_(:int, :int)<computes>:[]int} =
+    State.NextCount()
+    CaptureArguments
+
+assert:
+    State := mutable_state{}
+    Result := GetCallee(State)(State.NextCount(), State.NextCount())
+    Result = array{2, 3}
+
+
+# Test that order of evaluation is correct for coroutine method arguments.
+coroutine_receiver := class:
+    Store(State:mutable_state, First:int, Second:int)<suspends>:void =
+        set State.Received = array{First, Second}
+
+TestCoroutineMethodArguments()<suspends>:void =
+    State := mutable_state{}
+    Receiver := coroutine_receiver{}
+    Receiver.Store(State, State.NextCount(), State.NextCount())
+    State.Received = array{1, 2} or Err("expected the arguments in call order")
+
+assert:
+    spawn{TestCoroutineMethodArguments()}
+
+
+# Test that a constructor can be called without arguments.
+MakeDefaultIntPair<constructor>()<transacts> := int_pair:
+    First := 7
+    Second := 11
+
+assert:
+    Pair := MakeDefaultIntPair()
+    Pair.First = 7
+    Pair.Second = 11
+
+
+# Test evaluation order and rollback across comparison, logic?, option?, not, and or conditions.
+condition_node := class:
+    Value:int
+    Next:?condition_node = false
+    Ready:logic = true
+    Broken:logic = false
+
+condition_color := enum:
+    Red
+    Green
+    Blue
+
+condition_option_pair := struct:
+    First:?int = false
+    Second:?logic = false
+
+proxy_option_holder := class:
+    var Backing:?int = option{9}
+    var Reads:int = 0
+    var Opt<getter(GetOpt)><setter(SetOpt)>:?int = external{}
+
+    GetOpt(:accessor)<transacts>:?int =
+        set Reads += 1
+        Backing
+
+    SetOpt(:accessor, Value:?int)<transacts>:void =
+        set Backing = Value
+
+# Test int, float, enum, char, and logic comparison conditions with side effects on the right.
+assert:
+    State := mutable_state{}
+    if (State.Number < block{set State.Number = 10; 5}):
+        State.Number = 10
+    else:
+        Err("expected class-var ordering comparison to read left before right mutation")
+
+    set State.Number = 7
+    if (State.Number = block{set State.Number = 99; 7}):
+        State.Number = 99
+    else:
+        Err("expected int equality condition to read left before right mutation")
+
+    var F:float = 1.5
+    bp_vm_only:
+        if (F <= block{set F = 9.5; 2.0}):
+            Err("expected BPVM float ordering comparison on local var to see right-block mutation")
+        F = 1.5
+    verse_vm_only:
+        if (F <= block{set F = 9.5; 2.0}):
+            F = 9.5
+        else:
+            Err("expected VerseVM float ordering comparison to read left first")
+
+    var F2:float = 1.5
+    if (F2 = block{set F2 = 9.5; 1.5}):
+        F2 = 9.5
+    else:
+        Err("expected float equality condition to read left before right mutation")
+
+    var Color:condition_color = condition_color.Green
+    if (Color = block{set Color = condition_color.Blue; condition_color.Green}):
+        Color = condition_color.Blue
+    else:
+        Err("expected enum equality condition to read left before right mutation")
+
+    var Ch:char = 'a'
+    if (Ch <> block{set Ch = 'b'; 'b'}):
+        Ch = 'b'
+    else:
+        Err("expected char inequality condition to read left before right mutation")
+
+    var Flag:logic = true
+    if (Flag = block{set Flag = false; true}):
+        Flag = false
+    else:
+        Err("expected logic equality condition to read left before right mutation")
+
+# Test linked-list option? unwrapping with pure logic?, not, and short-circuit or conditions.
+assert:
+    N3 := condition_node{Value := 30, Ready := true, Broken := false}
+    N2 := condition_node{Value := 20, Next := option{N3}, Ready := true, Broken := true}
+    N1 := condition_node{Value := 10, Next := option{N2}, Ready := false, Broken := true}
+    var Cursor:?condition_node = option{N1}
+    var Sum:int = 0
+    loop:
+        if (Node := Cursor?):
+            if ((Node.Ready? and not Node.Broken?) or Node.Value = 10):
+                set Sum += Node.Value
+            if (NextNode := Node.Next?):
+                set Cursor = option{NextNode}
+            else:
+                set Cursor = false
+        else:
+            break
+    Sum = 40
+
+# Test option? unwrapping from module data, locals, structs, tuples, and rvalue calls, including ?logic.
+ModuleConditionOption:?int = option{23}
+
+MakeConditionOption(Flag:logic)<computes>:?int =
+    if (Flag?) then option{17} else false
+
+assert:
+    Pair := condition_option_pair{First := option{42}, Second := option{true}}
+    Tup:tuple(?int, ?logic) = (option{8}, option{false})
+    Nested:tuple(int, condition_option_pair) = (0, Pair)
+    ModuleConditionOption? = 23
+    Nested(1).First? = 42
+    if (A := Pair.First?, B := Pair.Second?, C := Tup(0)?, D := Tup(1)?, E := MakeConditionOption(true)?):
+        A = 42
+        B = true
+        C = 8
+        not D?
+        E = 17
+    else:
+        Err("expected option? unwrapping across struct, tuple, logic, and call to succeed")
+
+    if (MakeConditionOption(false)?):
+        Err("expected unset rvalue option? to fail")
+
+# Test unwrapping a `?true` option (`option{false}`, stored as `EVerseTrue`) into a `logic` destination.
+UnwrapTrueOptionAsLogic(Opt:?true)<decides><transacts>:logic =
+    Opt?
+
+assert:
+    OptFalse:?true = option{false}
+    if (Flag:logic := OptFalse?):
+        not Flag?
+    else:
+        Err("expected ?true option? to unwrap into logic")
+
+    if (Flag := UnwrapTrueOptionAsLogic[OptFalse]):
+        not Flag?
+    else:
+        Err("expected UnwrapTrueOptionAsLogic to succeed")
+
+    UnsetTrue:?true = false
+    if (UnwrapTrueOptionAsLogic[UnsetTrue]):
+        Err("expected unset ?true option? to fail")
+
+# Test that mutating conditions inside if, not, and or still roll back on failure.
+assert:
+    State := mutable_state{}
+    if (set State.Number = 42, State.Number < 10):
+        Err("expected mutating if condition to fail")
+    State.Number = 1
+
+    if ((block{set State.Number = 50; State.Number < 10}) or State.Number = 99):
+        Err("expected both branches of mutating or condition to fail")
+    State.Number = 1
+
+    if (not block{set State.Number = 88; State.Number > 0}):
+        Err("expected negated succeeding block to fail")
+    State.Number = 1
+
+    var Dest:int = 5
+    set Dest = (block{set Dest = 99; false?; 77} or Dest + 10)
+    Dest = 15
+
+# Test that custom getter side effects in option? conditions still run and roll back on failure.
+# (VerseVM's DoesExpressionNeedFailureContext currently misses custom accessors on Identifier_Data.)
+bp_vm_only:
+    assert:
+        Holder := proxy_option_holder{}
+        if (V := Holder.Opt?, V > 100):
+            Err("expected getter option? condition to fail")
+        Holder.Reads = 0
+
+        if (V := Holder.Opt?, V = 9):
+            V = 9
+        else:
+            Err("expected getter option? condition to succeed")
+        Holder.Reads = 1
+

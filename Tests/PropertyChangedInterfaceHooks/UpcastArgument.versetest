@@ -1,0 +1,45 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    A property_changed_interface hook named by an attribute argument that is written as an upcast.
+    PropertyChangedInterfaceHooks.versetest establishes that a var gets its
+    `___PropertyInterface_On_<Var>_Changed` hook when a string argument of one of its attributes names
+    the hook, and that it gets none otherwise (3506 for the call).
+    `Type(Value)` is an infallible upcast, so `string("...")` is the same
+    string, and it names the hook as the plain literal does.
+
+assert_valid:
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test(string("RepNotify=___PropertyInterface_On_X_Changed"))
+                var X:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()
+
+# An upcast string that does not name the hook gives no hook.
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/VerseTests/PropertyChangedInterfaceHooks, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+
+            @attribscope_data
+            test_attribute := class<computes>(attribute) {}
+            test<constructor>(Text:string)<computes> := test_attribute{}
+
+            c := class(property_changed_interface):
+                OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+
+                @test(string("Unrelated"))
+                var X:int = 0
+
+            CallHook(C:c):void = C.___PropertyInterface_On_X_Changed()

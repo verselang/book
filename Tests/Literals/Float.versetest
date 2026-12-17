@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using {/Verse.org/Tests/VerseTestScriptCmd} # For TestUtils
 
@@ -155,44 +156,33 @@ assert{1000.0e-3 = 1.0}
 assert{500.0e-2 = 5.0}
 assert{25000.0e-4 = 2.5}
 
-# Tests for the exact bits produced by float literal parsing.
+# Tests for the exact bits produced by float literal parsing. `ToBits` encodes -0.0 as 0.
 
-assert{TestUtils.BitcastFloatToInt(0.0)  = 0x0000000000000000}
-assert{TestUtils.BitcastFloatToInt(1.0)  = 0x3ff0000000000000}
+assert{(0.0).ToBits()  = 0x0000000000000000}
+assert{(1.0).ToBits()  = 0x3ff0000000000000}
 
 # Powers of 2 (exactly representable in IEEE 754)
-assert{TestUtils.BitcastFloatToInt(0.5)   = 0x3fe0000000000000}
-assert{TestUtils.BitcastFloatToInt(0.25)  = 0x3fd0000000000000}
-assert{TestUtils.BitcastFloatToInt(0.125) = 0x3fc0000000000000}
-assert{TestUtils.BitcastFloatToInt(2.0)   = 0x4000000000000000}
-assert{TestUtils.BitcastFloatToInt(4.0)   = 0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(8.0)   = 0x4020000000000000}
-assert{TestUtils.BitcastFloatToInt(16.0)  = 0x4030000000000000}
-assert{TestUtils.BitcastFloatToInt(32.0)  = 0x4040000000000000}
+assert{(0.5).ToBits()   = 0x3fe0000000000000}
+assert{(0.25).ToBits()  = 0x3fd0000000000000}
+assert{(0.125).ToBits() = 0x3fc0000000000000}
+assert{(2.0).ToBits()   = 0x4000000000000000}
+assert{(4.0).ToBits()   = 0x4010000000000000}
+assert{(8.0).ToBits()   = 0x4020000000000000}
+assert{(16.0).ToBits()  = 0x4030000000000000}
+assert{(32.0).ToBits()  = 0x4040000000000000}
 
-assert{TestUtils.BitcastFloatToInt(-1.0)   = -0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(- 1.0)  = -0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(-(1.0)) = -0x4010000000000000}
+assert{(+1.0).ToBits()   = 0x3ff0000000000000}
+assert{(+ 1.0).ToBits()  = 0x3ff0000000000000}
+assert{(+(1.0)).ToBits() = 0x3ff0000000000000}
 
-assert{TestUtils.BitcastFloatToInt(+1.0)   = 0x3ff0000000000000}
-assert{TestUtils.BitcastFloatToInt(+ 1.0)  = 0x3ff0000000000000}
-assert{TestUtils.BitcastFloatToInt(+(1.0)) = 0x3ff0000000000000}
+assert{(- -1.0).ToBits() = 0x3ff0000000000000}
+assert{(+ +1.0).ToBits() = 0x3ff0000000000000}
 
-assert{TestUtils.BitcastFloatToInt(- -1.0) = 0x3ff0000000000000}
-assert{TestUtils.BitcastFloatToInt(+ -1.0) = -0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(- +1.0) = -0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(+ +1.0) = 0x3ff0000000000000}
+assert{(- - 1.0).ToBits() = 0x3ff0000000000000}
+assert{(+ + 1.0).ToBits() = 0x3ff0000000000000}
 
-assert{TestUtils.BitcastFloatToInt(- - 1.0) = 0x3ff0000000000000}
-assert{TestUtils.BitcastFloatToInt(+ - 1.0) = -0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(- + 1.0) = -0x4010000000000000}
-assert{TestUtils.BitcastFloatToInt(+ + 1.0) = 0x3ff0000000000000}
-
-assert{TestUtils.BitcastFloatToInt(+0.0) = 0x0000000000000000}
-verse_vm_todo
-{
-assert{TestUtils.BitcastFloatToInt(-0.0) = -0x8000000000000000}
-}
+assert{(+0.0).ToBits() = 0x0000000000000000}
+assert{(-0.0).ToBits() = 0x0000000000000000}
 
 # Floating-point hexadecimal literals
 assert_syntax_error(3100){"0x0.0p0"}#assert{+0.0 = +0x0.0p0}
@@ -213,8 +203,8 @@ assert_syntax_error(3100){"0x1p+0" }#assert{+1.0 = +0x1p+0}
 assert_syntax_error(3100){"0x1p-0" }#assert{+1.0 = +0x1p-0}
 assert_syntax_error(3100){"0x1.p0" }#assert{+1.0 = +0x1p+0}
 
-#assert{TestUtils.BitcastFloatToInt(+inf) = 0x7f800000}
-#assert{TestUtils.BitcastFloatToInt(-inf) = 0xff800000}
+#assert{(+inf).ToBits() = 0x7f800000}
+#assert{(-inf).ToBits() = 0xff800000}
 
 # Test that float literals round-trip between the VST and text.
 assert_roundtrip{1.234f64}
@@ -227,21 +217,33 @@ assert_roundtrip{0.5}
 assert_roundtrip{123.456}
 
 # Test the smallest representable floats.
-assert{TestUtils.BitcastFloatToInt(+2.4703282292062327e-324) = 0x0000000000000000} # largest underflow
-verse_vm_todo
-{
-assert{TestUtils.BitcastFloatToInt(-2.4703282292062327e-324) = -0x8000000000000000<#0x8000000000000000#>}
-}
+assert{(+2.4703282292062327e-324).ToBits() = 0x0000000000000000} # largest underflow
+assert{(-2.4703282292062327e-324).ToBits() = 0x0000000000000000}
 
-assert{TestUtils.BitcastFloatToInt(+2.4703282292062328e-324) = 0x0000000000000001} # smallest positive denormal
-assert{TestUtils.BitcastFloatToInt(-2.4703282292062328e-324) = -0x7fffffffffffffff<#0x8000000000000001#>}
+assert{(+2.4703282292062328e-324).ToBits() = 0x0000000000000001} # smallest positive denormal
 
-assert{TestUtils.BitcastFloatToInt(+2.2250738585072014e-308) = 0x0010000000000000} # smallest normal
-assert{TestUtils.BitcastFloatToInt(-2.2250738585072014e-308) = -0x7ff0000000000000<#0x8010000000000000#>}
+assert{(+2.2250738585072014e-308).ToBits() = 0x0010000000000000} # smallest normal
 
 # Test the largest representable floats.
-assert{TestUtils.BitcastFloatToInt(+1.7976931348623158e+308) = 0x7fefffffffffffff} # largest normal
-assert{TestUtils.BitcastFloatToInt(-1.7976931348623158e+308) = -0x0010000000000001<#0xffefffffffffffff#>}
+assert{(+1.7976931348623158e+308).ToBits() = 0x7fefffffffffffff} # largest normal
+
+# Negative floats: their encodings have the sign bit set, so are at least 2^63, beyond the BPVM's
+# 64-bit ints and the range of an integer literal.
+verse_vm_only
+{
+SignBit:int = 0x4000000000000000 * 2
+
+assert{(-1.0).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(- 1.0).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(-(1.0)).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(+ -1.0).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(- +1.0).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(+ - 1.0).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(- + 1.0).ToBits() = SignBit + 0x3ff0000000000000}
+assert{(-2.4703282292062328e-324).ToBits() = SignBit + 0x0000000000000001}
+assert{(-2.2250738585072014e-308).ToBits() = SignBit + 0x0010000000000000}
+assert{(-1.7976931348623158e+308).ToBits() = SignBit + 0x7fefffffffffffff}
+}
 
 assert_semantic_error(3554){F():float=+1.7976931348623159e+308} # smallest overflow
 assert_semantic_error(3554){F():float=-1.7976931348623159e+308}

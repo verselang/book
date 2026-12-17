@@ -1,0 +1,35 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# VerseVM constructs custom attribute values during the build, while it creates the package's definitions,
+# so the build must release its block on Verse execution there. Each attribute below is constructed with
+# a field default that calls Easing.CubicBezier, which reports an ensure if execution is blocked.
+#
+# No handler is registered for these attributes, so applying them is the expected error: VerseVM reports
+# it when it binds the class, after constructing the value (9003), and BPVM when it links (9000).
+
+assert_link_error<depends_on_library>(verse_vm_only{9003}, bp_vm_only{9000}):
+    using { /Verse.org/Verse }
+    using { /Verse.org/Native }
+
+    @customattribhandler
+    @attribscope_class
+    ease_attribute := class<computes>(attribute):
+        Ease<public>:type{_(:float)<reads>:float} = Easing.CubicBezier(0.42, 0.0, 0.58, 1.0)
+
+    @ease_attribute{}
+    class_with_attribute := class:
+        Data:int = 0
+
+assert_link_error<depends_on_library>(verse_vm_only{9003}, bp_vm_only{9000}):
+    using { /Verse.org/Verse }
+    using { /Verse.org/Native }
+
+    @customattribhandler
+    @attribscope_data
+    ease_attribute := class<computes>(attribute):
+        Ease<public>:type{_(:float)<reads>:float} = Easing.CubicBezier(0.42, 0.0, 0.58, 1.0)
+
+    class_with_data_attribute := class:
+        @ease_attribute{}
+        Data:int = 0

@@ -1,0 +1,49 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The VersePathRegistry the compiler publishes for fields declared with `@editable{EditorIgnoreAccessSpecifiers := ...}`.
+# Attributes/EditableEditorIgnoreAccessSpecifiers.versetest establishes that EditorIgnoreAccessSpecifiers does not change
+# what Verse code can access: the field stays private to its class. CanAccess.versetest establishes how `can_access`
+# answers for a private field (readable from its own class, not from another class). The registry must agree for a field
+# that sets EditorIgnoreAccessSpecifiers to true, to false, or not at all. The stand-in /Verse.org/Simulation mirrors
+# Editable.native.verse, as in EditableEditorIgnoreAccessSpecifiers.versetest.
+
+incremental_compilation
+{
+    vpackage(Sim, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute):
+                EditorIgnoreAccessSpecifiers<epic_internal>:logic = false
+
+    vpackage(Dev, /Fortnite.com/Devices, ?Scope:=InternalAPI, ?Dependencies:=("Sim")):
+        snippet:
+            using{/Verse.org/Simulation}
+            device<public> := class:
+                @editable{EditorIgnoreAccessSpecifiers := true}
+                Waived<private>:int = 0
+                @editable{EditorIgnoreAccessSpecifiers := false}
+                NotWaived<private>:int = 0
+                @editable
+                Plain<private>:int = 0
+            other<public> := class {}
+
+    test_package(Checks, ?Dependencies:=("Dev", "VerseTestScript/VerseTestScriptCore")):
+        using {/Verse.org/Tests/VerseTestScriptCmd}
+        # Another class cannot read the private field, whether or not the editor waives its specifier...
+        assert:
+            not can_access[read, "/Fortnite.com/Devices/other", "/Fortnite.com/Devices/device/Waived"]
+        assert:
+            not can_access[read, "/Fortnite.com/Devices/other", "/Fortnite.com/Devices/device/NotWaived"]
+        assert:
+            not can_access[read, "/Fortnite.com/Devices/other", "/Fortnite.com/Devices/device/Plain"]
+        # ...and its own class can.
+        assert:
+            can_access[read, "/Fortnite.com/Devices/device", "/Fortnite.com/Devices/device/Waived"]
+
+    build_packages{}
+    expected_rebuild_set := array{ "Sim", "Dev", "Checks" }
+    assert_access_specifier{"/Fortnite.com/Devices/device/Waived", private}
+    assert_access_specifier{"/Fortnite.com/Devices/device/NotWaived", private}
+    assert_access_specifier{"/Fortnite.com/Devices/device/Plain", private}
+}

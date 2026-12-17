@@ -1,0 +1,462 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Updates to a persistent `var` `weak_map` entry containing a native struct (`mutable_struct`,
+# standing in for native persistable structs like `vector3`) must be reported to the save service.
+
+# The BPVM replaces struct types across asserts, making them compare as unequal.
+
+var NativeStructData<public>:weak_map(persistent_key, mutable_struct) = map{}
+
+# A native struct nested in a native struct.
+var NativeWrapperData<public>:weak_map(persistent_key, mutable_wrapper_struct) = map{}
+
+struct_with_native<public> := struct<persistable><computes>:
+    Inner<public>:mutable_struct = mutable_struct{}
+    Other<public>:int = 0
+
+var StructWithNativeData<public>:weak_map(persistent_key, struct_with_native) = map{}
+
+# Data members of a `persistable` class cannot be `var`, so a native struct inside one can only
+# change by replacing the whole object.
+class_with_native<public> := class<final><persistable>:
+    Inner<public>:mutable_struct = mutable_struct{}
+
+var ClassWithNativeData<public>:weak_map(persistent_key, class_with_native) = map{}
+
+#-------------------------------------------------------------------------------------------------
+# Top level of the `weak_map`
+
+# Write a field
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.Joined["NativeStructData", Key, mutable_struct{}]
+    if:
+        set NativeStructData[Key] = mutable_struct{X := 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key].X = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    NativeStructData[Key].X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_struct{X := 2}}
+
+# Read an entry
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        NativeStructData[Key].X = 2
+        NativeStructData[Key] = mutable_struct{X := 2}
+
+assert:
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+# Write an entry with a value read from another entry
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    Persistence.Joined["NativeStructData", Key, mutable_struct{}]
+
+assert:
+    SourceKey := Persistence.GetOrCreateKey(100)
+    Key := Persistence.GetOrCreateKey(102)
+    Persistence.RecordUpdates()
+    if:
+        Source := NativeStructData[SourceKey]
+        set NativeStructData[Key] = Source
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    NativeStructData[Key].X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_struct{X := 2}}
+
+# Write a field, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key].X = 3
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    NativeStructData[Key].X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+# Write a field with a compound assignment
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key].X += 10
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    NativeStructData[Key].X = 12
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_struct{X := 12}}
+
+# Write the whole value
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key] = mutable_struct{X := 4}
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    NativeStructData[Key].X = 4
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_struct{X := 4}}
+
+# Write the whole value, then a field of the new value, in one transaction. Each write is reported,
+# except by the BPVM without AutoRTFM, which reports each key once per transaction.
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key] = mutable_struct{X := 5}
+        set NativeStructData[Key].X = 6
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    NativeStructData[Key].X = 6
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    verse_vm_only{Updates.Length = 2}
+    bp_vm_only{if (IsAutoRTFMEnabled[]) {Updates.Length = 2} else {Updates.Length = 1}}
+
+    for (Update : Updates):
+        Update(0) = "Verse.org/VerseTests.NativeStructData"
+        Update(1) = "NativeStructData"
+        Update(2) = Key
+        verse_vm_only{Update(3) = mutable_struct{X := 6}}
+
+# Write the whole value for a key with no entry yet
+
+assert:
+    Key := Persistence.GetOrCreateKey(101)
+    Persistence.Joined["NativeStructData", Key, mutable_struct{}]
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key] = mutable_struct{X := 7}
+
+assert:
+    Key := Persistence.GetOrCreateKey(101)
+    NativeStructData[Key].X = 7
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_struct{X := 7}}
+
+verse_vm_only {
+
+# Awaiting an entry wraps it in a transparent ref in the map, which must not prevent reporting its
+# updates.
+
+AwaitNativeStructEntry := module:
+    F<public>(Key:persistent_key)<suspends>:void =
+        await:
+            # Don't read a native field here: awaiting one tries to store a transparent ref in it.
+            NativeStructData[Key] = mutable_struct{X := 100}
+
+# Write a field of an awaited entry
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    Persistence.Joined["NativeStructData", Key, mutable_struct{X := 1}]
+    spawn{AwaitNativeStructEntry.F(Key)}
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key].X = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    NativeStructData[Key].X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    Updates[0](3) = mutable_struct{X := 2}
+
+# Write the whole value of an awaited entry
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    Persistence.RecordUpdates()
+    if:
+        set NativeStructData[Key] = mutable_struct{X := 3}
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    NativeStructData[Key].X = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeStructData"
+    Updates[0](1) = "NativeStructData"
+    Updates[0](2) = Key
+    Updates[0](3) = mutable_struct{X := 3}
+
+}
+
+#-------------------------------------------------------------------------------------------------
+# Nested in a native struct
+
+# Write a field of the nested native struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Persistence.Joined["NativeWrapperData", Key, mutable_wrapper_struct{}]
+    if:
+        set NativeWrapperData[Key] = mutable_wrapper_struct{Struct := mutable_struct{X := 1}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Persistence.RecordUpdates()
+    if:
+        set NativeWrapperData[Key].Struct.X = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    NativeWrapperData[Key].Struct.X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeWrapperData"
+    Updates[0](1) = "NativeWrapperData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_wrapper_struct{Struct := mutable_struct{X := 2}}}
+
+# Write the whole nested native struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Persistence.RecordUpdates()
+    if:
+        set NativeWrapperData[Key].Struct = mutable_struct{X := 3}
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    NativeWrapperData[Key].Struct.X = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeWrapperData"
+    Updates[0](1) = "NativeWrapperData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = mutable_wrapper_struct{Struct := mutable_struct{X := 3}}}
+
+# Write a field of the nested native struct, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Persistence.RecordUpdates()
+    if:
+        set NativeWrapperData[Key].Struct.X = 4
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    NativeWrapperData[Key].Struct.X = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Nested in a Verse struct
+
+# Write a field of the nested native struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    Persistence.Joined["StructWithNativeData", Key, struct_with_native{}]
+    if:
+        set StructWithNativeData[Key] = struct_with_native{Inner := mutable_struct{X := 1}, Other := 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    Persistence.RecordUpdates()
+    if:
+        set StructWithNativeData[Key].Inner.X = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    StructWithNativeData[Key].Inner.X = 2
+    StructWithNativeData[Key].Other = 1
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.StructWithNativeData"
+    Updates[0](1) = "StructWithNativeData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = struct_with_native{Inner := mutable_struct{X := 2}, Other := 1}}
+
+# Write the whole nested native struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    Persistence.RecordUpdates()
+    if:
+        set StructWithNativeData[Key].Inner = mutable_struct{X := 3}
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    StructWithNativeData[Key].Inner.X = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.StructWithNativeData"
+    Updates[0](1) = "StructWithNativeData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = struct_with_native{Inner := mutable_struct{X := 3}, Other := 1}}
+
+# Write the whole outer struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    Persistence.RecordUpdates()
+    if:
+        set StructWithNativeData[Key] = struct_with_native{Inner := mutable_struct{X := 4}, Other := 2}
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    StructWithNativeData[Key].Inner.X = 4
+    StructWithNativeData[Key].Other = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.StructWithNativeData"
+    Updates[0](1) = "StructWithNativeData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = struct_with_native{Inner := mutable_struct{X := 4}, Other := 2}}
+
+# Write a field of the nested native struct and a sibling field, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    Persistence.RecordUpdates()
+    if:
+        set StructWithNativeData[Key].Inner.X = 5
+        set StructWithNativeData[Key].Other = 5
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(120)
+    StructWithNativeData[Key].Inner.X = 4
+    StructWithNativeData[Key].Other = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Nested in a class
+
+# A struct in a class field can't be changed in place (see "A map in a class field cannot be
+# changed in place" in `weak_map_container_updates.versetest`), so it can only change by replacing
+# the whole object.
+
+# Replace the object with one whose native struct field differs
+
+assert:
+    Key := Persistence.GetOrCreateKey(130)
+    Persistence.Joined["ClassWithNativeData", Key, class_with_native{}]
+    if:
+        set ClassWithNativeData[Key] = class_with_native{Inner := mutable_struct{X := 1}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(130)
+    Persistence.RecordUpdates()
+    if:
+        Current := ClassWithNativeData[Key]
+        set ClassWithNativeData[Key] = class_with_native{Inner := mutable_struct{X := Current.Inner.X + 1}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(130)
+    ClassWithNativeData[Key].Inner.X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.ClassWithNativeData"
+    Updates[0](1) = "ClassWithNativeData"
+    Updates[0](2) = Key
+    # `class_with_native` isn't comparable (and `comparable` can't be cast to it), so compare its JSON.
+    Persistence.ToJson[Updates[0](3)] = Persistence.ToJson[class_with_native{Inner := mutable_struct{X := 2}}]
+
+# Replace the object, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(130)
+    Persistence.RecordUpdates()
+    if:
+        set ClassWithNativeData[Key] = class_with_native{Inner := mutable_struct{X := 3}}
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(130)
+    ClassWithNativeData[Key].Inner.X = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0

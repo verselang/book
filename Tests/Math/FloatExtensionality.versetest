@@ -1,0 +1,106 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Floats that compare equal must be indistinguishable: `-0.0 = 0.0` and `NaN = NaN`, so every float function
+# must give equal results for them. `-0.0` is written both as a literal and as the results of operations,
+# since the VMs don't all represent it the same way.
+
+IsExtensionalForValue(F(:float)<transacts>:float, A:float, B:float)<transacts><decides>:void =
+    A <> B or F(A) = F(B)
+
+IsExtensional(F(:float)<transacts>:float)<transacts><decides>:void =
+    Zeroes := array{0.0, -0.0, -1.0 * 0.0, 0.0 / -1.0, -(0.0)}
+    NaNs := array{NaN, -NaN, 0.0 / 0.0, Inf - Inf}
+    for (A : Zeroes, B : Zeroes):
+        IsExtensionalForValue[F, A, B]
+    for (A : NaNs, B : NaNs):
+        IsExtensionalForValue[F, A, B]
+
+SqrtOf(X:float)<transacts>:float = Sqrt(X)
+SinOf(X:float)<transacts>:float = Sin(X)
+CosOf(X:float)<transacts>:float = Cos(X)
+TanOf(X:float)<transacts>:float = Tan(X)
+ArcSinOf(X:float)<transacts>:float = ArcSin(X)
+ArcCosOf(X:float)<transacts>:float = ArcCos(X)
+ArcTanOf(X:float)<transacts>:float = ArcTan(X)
+ArcTanOfY(Y:float)<transacts>:float = ArcTan(Y, -1.0)
+ArcTanOfX(X:float)<transacts>:float = ArcTan(0.0, X)
+SinhOf(X:float)<transacts>:float = Sinh(X)
+CoshOf(X:float)<transacts>:float = Cosh(X)
+TanhOf(X:float)<transacts>:float = Tanh(X)
+ArSinhOf(X:float)<transacts>:float = ArSinh(X)
+ArCoshOf(X:float)<transacts>:float = ArCosh(X)
+ArTanhOf(X:float)<transacts>:float = ArTanh(X)
+ExpOf(X:float)<transacts>:float = Exp(X)
+LnOf(X:float)<transacts>:float = Ln(X)
+LogOfBase(B:float)<transacts>:float = Log(B, 2.0)
+LogOfX(X:float)<transacts>:float = Log(2.0, X)
+PowOfBase(A:float)<transacts>:float = Pow(A, -1.0)
+PowOfBaseOddExponent(A:float)<transacts>:float = Pow(A, -3.0)
+PowOfExponent(B:float)<transacts>:float = Pow(2.0, B)
+LerpOfFrom(X:float)<transacts>:float = Lerp(X, 1.0, 0.5)
+LerpOfTo(X:float)<transacts>:float = Lerp(1.0, X, 0.5)
+LerpOfParameter(X:float)<transacts>:float = Lerp(1.0, 2.0, X)
+AbsOf(X:float)<transacts>:float = Abs(X)
+SgnOf(X:float)<transacts>:float = Sgn(X)
+MinOf(X:float)<transacts>:float = Min(X, 0.0)
+MaxOf(X:float)<transacts>:float = Max(X, 0.0)
+ClampOf(X:float)<transacts>:float = Clamp(X, -1.0, 1.0)
+NegateOf(X:float)<transacts>:float = 1.0 / -X
+DivideBy(X:float)<transacts>:float = 1.0 / X
+
+assert { IsExtensional[SqrtOf] }
+assert { IsExtensional[SinOf] }
+assert { IsExtensional[CosOf] }
+assert { IsExtensional[TanOf] }
+assert { IsExtensional[ArcSinOf] }
+assert { IsExtensional[ArcCosOf] }
+assert { IsExtensional[ArcTanOf] }
+assert { IsExtensional[ArcTanOfY] }
+assert { IsExtensional[ArcTanOfX] }
+assert { IsExtensional[SinhOf] }
+assert { IsExtensional[CoshOf] }
+assert { IsExtensional[TanhOf] }
+assert { IsExtensional[ArSinhOf] }
+assert { IsExtensional[ArCoshOf] }
+assert { IsExtensional[ArTanhOf] }
+assert { IsExtensional[ExpOf] }
+assert { IsExtensional[LnOf] }
+assert { IsExtensional[LogOfBase] }
+assert { IsExtensional[LogOfX] }
+assert { IsExtensional[PowOfBase] }
+assert { IsExtensional[PowOfBaseOddExponent] }
+assert { IsExtensional[PowOfExponent] }
+assert { IsExtensional[LerpOfFrom] }
+assert { IsExtensional[LerpOfTo] }
+assert { IsExtensional[LerpOfParameter] }
+assert { IsExtensional[AbsOf] }
+assert { IsExtensional[SgnOf] }
+assert { IsExtensional[MinOf] }
+assert { IsExtensional[MaxOf] }
+assert { IsExtensional[ClampOf] }
+assert { IsExtensional[NegateOf] }
+assert { IsExtensional[DivideBy] }
+
+# Functions that return something other than a float.
+assert:
+    Zeroes := array{0.0, -0.0, -1.0 * 0.0, 0.0 / -1.0, -(0.0)}
+    for (A : Zeroes, B : Zeroes):
+        ToString(A) = ToString(B)
+        option{Floor[A]} = option{Floor[B]}
+        option{Ceil[A]} = option{Ceil[B]}
+        option{Round[A]} = option{Round[B]}
+        option{Int[A]} = option{Int[B]}
+        A.ToBits() = B.ToBits()
+
+assert:
+    NaNs := array{NaN, -NaN, 0.0 / 0.0, Inf - Inf}
+    for (A : NaNs, B : NaNs):
+        ToString(A) = ToString(B)
+        A.ToBits() = B.ToBits()
+
+# The cases that distinguished the zeroes on the BPVM.
+assert { ArcTan(-0.0, -1.0) = PiFloat }
+assert { ArcTan(-1.0 * 0.0, -Inf) = PiFloat }
+assert { Pow(-0.0, -1.0) = Inf }
+assert { Pow(-1.0 * 0.0, -3.0) = Inf }

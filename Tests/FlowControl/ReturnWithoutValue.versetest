@@ -1,0 +1,22 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An explicit return is `return Expr`, or a bare
+# `return` in a `void` function. A bare `return` in a function with a non-void result provides no
+# value of the result type, reported as 3510 (ErrSemantic_IncompatibleReturnValue).
+assert_semantic_error(3510):
+    F():int = return
+
+assert_semantic_error(3510):
+    c := class:
+        G(X:int):string =
+            if (X > 0):
+                return
+            "negative"
+
+# Control: a bare `return` in a void function is valid.
+assert_valid:
+    F(X:int):void =
+        if (X > 0):
+            return
+        G():void = {}

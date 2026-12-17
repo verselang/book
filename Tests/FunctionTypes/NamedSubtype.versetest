@@ -1,0 +1,41 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A function value can initialize a variable of a function type whose callers it can serve.
+# Function parameters are contravariant. The "Subtype"
+# section of DefaultNamed.versetest establishes the rules for named parameters: a named parameter
+# with a default may be omitted by the caller, so a function type that lets callers omit a named
+# argument cannot hold a function that requires it, a named parameter the function type does not
+# pass must have a default, and a mismatch is 3509 (ErrSemantic_IncompatibleArgument). These cases
+# add a positional parameter in front of the named ones.
+
+# The named parameter's type is wider in the function type than in the function.
+assert_semantic_error(3509):
+    G(X:int, ?A:float):int = X
+    Main():void =
+        F:type{_(:int, ?A:int):int} = G
+
+# The function type lets callers omit `?A`, which the function requires.
+assert_semantic_error(3509):
+    G(X:int, ?A:int):int = X + A
+    Main():void =
+        F:type{_(:int, ?A:int = 0):int} = G
+
+# The function requires `?A`, which the function type never passes.
+assert_semantic_error(3509):
+    G(X:int, ?A:int, ?B:int):int = X + A + B
+    Main():void =
+        F:type{_(:int, ?B:int):int} = G
+
+# Controls: an extra named parameter with a default, and a default on both sides.
+NamedSubtype := module:
+    WithAB<public>(X:int, ?A:int = 1, ?B:int):int = X + A + B
+    WithA<public>(X:int, ?A:int = 1):int = X + A
+
+assert:
+    F:type{_(:int, ?B:int):int} = NamedSubtype.WithAB
+    F(5, ?B := 3) = 5 + 1 + 3
+
+assert:
+    F:type{_(:int, ?A:int = 0):int} = NamedSubtype.WithA
+    F(5, ?A := 2) = 5 + 2

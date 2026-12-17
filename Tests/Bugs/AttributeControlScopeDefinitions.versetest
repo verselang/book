@@ -1,0 +1,24 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Unsupported attribute values must diagnose without ensuring during teardown.
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; C := class { @Attr{V:=block{Z:=1; Z}} X:int } }
+assert_semantic_error(3513, 9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; C := class { @Attr{V:=if(Z:=1){Z}else{0}} X:int } }
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:[]int }; C := class { @Attr{V:=for(Z:array{1}){Z}} X:int } }
+
+# Module-level data, functions, and nested blocks have the same lifetime requirement.
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; @Attr{V:=block{Z:=1; Z}} Y:int = 0 }
+assert_semantic_error(9005){ @attribscope_function Attr := class<computes>(attribute) { V<public>:int }; @Attr{V:=block{Z:=1; Z}} F():int = 0 }
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; C := class { @Attr{V:=block{Z:=1; block{W:=Z; W}}} X:int } }
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; C := class { @Attr{V:=if(Z:=1; Z=1){Z}else{0}} X:int } }
+
+# A definition as the value of an archetype argument lives in the archetype's own scope.
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; C := class { @Attr{V:=Z:=1} X:int } }
+assert_semantic_error(9005){ @attribscope_function Attr := class<computes>(attribute) { V<public>:int }; @Attr{V:=Z:=1} F():int = 0 }
+
+# Specifier-style blocks report their own diagnostic.
+assert_semantic_error(3610){ M<block{A:=public; A}>:=module{} }
+
+# Ordinary control expressions in bodies and member initializers are unaffected.
+assert_valid{ F():int = block{Z:=1; Z}; G():int = if(Z:=1; Z=1){Z}else{0}; H():[]int = for(Z:array{1}){Z} }
+assert_valid{ C := class { X:int = block{Z:=1; Z}; Y:int = if(Z:=1; Z=1){Z}else{0}; A:[]int = for(Z:array{1}){Z} } }

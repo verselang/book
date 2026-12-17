@@ -1,0 +1,157 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `subtype(c)` may include parametric subclasses of `c`, so is not castable even if `c` is marked
+# <castable>; `castable_subtype(c)` must be used instead.  Before FNv45.00 (see
+# `EnforceCastableAndConcreteSubtype`), castability and concreteness were derived from the <castable>
+# and <concrete> attributes, which were inherited, and are not checked, so that what compiled continues
+# to.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            c := class<castable>:
+            F(T:castable_subtype(c)):void = {}
+            G(T:subtype(c)):void = F(T)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            c := class<castable>:
+            cc := class(c):
+            F(T:castable_subtype(c)):void = {}
+            G(T:subtype(cc)):void = F(T)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            i := interface<castable>:
+            c := class(i):
+            F(T:castable_subtype(c)):void = {}
+            G(T:subtype(c)):void = F(T)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            c := class<castable>:
+            F(T:subtype(c), X:c)<decides>:c = T[X]
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            c := class<castable>:
+            F(T:castable_subtype(c)):void = {}
+            G(T:subtype(c)):void = F(T)
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            c := class<castable>:
+            cc := class(c):
+            F(T:castable_subtype(c)):void = {}
+            G(T:subtype(cc)):void = F(T)
+
+assert_semantic_error(3678):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            c := class<castable>:
+            F(T:subtype(c), X:c)<decides>:c = T[X]
+
+# Likewise for <concrete> and `concrete_subtype`.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            c := class<concrete>:
+            F(T:concrete_subtype(c)):void = {}
+            G(T:subtype(c)):void = F(T)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            c := class<concrete>:
+            cc := class(c):
+            F(T:concrete_subtype(c)):void = {}
+            G(T:subtype(cc)):void = F(T)
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            c := class<concrete>:
+            F(T:concrete_subtype(c)):void = {}
+            G(T:subtype(c)):void = F(T)
+
+# Not even a `subtype` of a class that is neither marked <castable> nor inherits from one is checked.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            c := class:
+            F(T:castable_subtype(c)):void = {}
+            G(T:subtype(c)):void = F(T)
+
+# Library code at the latest version may be used by application code uploaded
+# before FNv45.00.  The constraints are checked at the version of the code
+# making the check, so the application may pass a `subtype` where the library
+# requires a `castable_subtype`, directly or through a function.
+assert_valid:
+    vpackage(Lib, /Lib, ?Scope := PublicAPI):
+        snippet:
+            base<public> := class {}
+            Take<public>(T:castable_subtype(base)):void = {}
+            Give<public>():subtype(base) = base
+            TakeFn<public>(F(:subtype(base)):void):void = F(base)
+            TakeCastableFn<public>(F(:castable_subtype(base)):void):void = F(base)
+    vpackage(App, /App, ?Dependencies := (Lib), ?Scope := PublicUser, ?UploadedAtFNVersion := 4400):
+        snippet:
+            using {/Lib}
+            Pass(T:subtype(base)):void = Take(T)
+            Receive():void =
+                X:castable_subtype(base) = Give()
+                Take(X)
+            Callback(T:castable_subtype(base)):void = {}
+            PassFn():void = TakeFn(Callback)
+            Forward(T:subtype(base)):void = Take(T)
+            PassForward():void = TakeCastableFn(Forward)
+
+# From FNv45.00 each is an error at the application.
+assert_semantic_error(3509):
+    vpackage(Lib, /Lib, ?Scope := PublicAPI):
+        snippet:
+            base<public> := class {}
+            Take<public>(T:castable_subtype(base)):void = {}
+    vpackage(App, /App, ?Dependencies := (Lib), ?Scope := PublicUser, ?UploadedAtFNVersion := 4500):
+        snippet:
+            using {/Lib}
+            Pass(T:subtype(base)):void = Take(T)          # 3509 - subtype(base) is not castable
+
+assert_semantic_error(3510):
+    vpackage(Lib, /Lib, ?Scope := PublicAPI):
+        snippet:
+            base<public> := class {}
+            Give<public>():subtype(base) = base
+    vpackage(App, /App, ?Dependencies := (Lib), ?Scope := PublicUser, ?UploadedAtFNVersion := 4500):
+        snippet:
+            using {/Lib}
+            Receive():castable_subtype(base) = Give()      # 3510 - subtype(base) is not castable
+
+assert_semantic_error(3509):
+    vpackage(Lib, /Lib, ?Scope := PublicAPI):
+        snippet:
+            base<public> := class {}
+            TakeFn<public>(F(:subtype(base)):void):void = F(base)
+    vpackage(App, /App, ?Dependencies := (Lib), ?Scope := PublicUser, ?UploadedAtFNVersion := 4500):
+        snippet:
+            using {/Lib}
+            Callback(T:castable_subtype(base)):void = {}
+            PassFn():void = TakeFn(Callback)              # 3509 - Callback requires a castable type
+
+# A function requiring any `subtype` may be passed where one requiring a
+# `castable_subtype` is, at every version.
+assert_valid:
+    vpackage(Lib, /Lib, ?Scope := PublicAPI):
+        snippet:
+            base<public> := class {}
+            TakeCastableFn<public>(F(:castable_subtype(base)):void):void = F(base)
+    vpackage(App, /App, ?Dependencies := (Lib), ?Scope := PublicUser, ?UploadedAtFNVersion := 4500):
+        snippet:
+            using {/Lib}
+            Forward(T:subtype(base)):void = {}
+            PassForward():void = TakeCastableFn(Forward)

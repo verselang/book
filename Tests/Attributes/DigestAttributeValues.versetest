@@ -1,0 +1,158 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Digests of attribute arguments of several value kinds, and of public classes whose
+# superclass or superinterface is not public. A digest is the public API of a package, so a
+# non-public base is replaced by its nearest public ancestor (DigestGeneration.versetest
+# establishes the digest form).
+
+# Character, string, array and option arguments, set and unset.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI):
+        snippet:
+            Module<public> := module:
+                @attribscope_data
+                attr<public> := class<computes>(attribute):
+                    C<public>:char = 'a'
+                    S<public>:string = ""
+                    Arr<public>:[]int = array{}
+                    O<public>:?int = false
+
+                Class<public> := class:
+                    @attr{C := 'b', S := "x", Arr := array{1, 2}, O := option{3}}
+                    Field<protected>:int = 0
+                    @attr{O := false}
+                    Field2<protected>:int = 0
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                C<public>:char = external {}
+
+                S<public>:string = external {}
+
+                Arr<public>:[]int = external {}
+
+                O<public>:?int = external {}
+
+            Class<public> := class:
+                @attr {C := 'b'; S := "x"; Arr := array{1, 2}; O := option{3}}
+                Field<protected>:int = external {}
+
+                @attr {O := false}
+                Field2<protected>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                C<public>:char = external {}
+
+                S<public>:string = external {}
+
+                Arr<public>:[]int = external {}
+
+                O<public>:?int = external {}
+
+            Class<public> := class:
+                @attr {C := 'b'; S := "x"; Arr := array{1, 2}; O := option{3}}
+                Field<protected>:int = external {}
+
+                @attr {O := false}
+                Field2<protected>:int = external {}
+}
+
+# An argument naming a public module-level datum.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI):
+        snippet:
+            Module<public> := module:
+                DefaultCount<public>:int = 5
+
+                @attribscope_data
+                attr<public> := class<computes>(attribute):
+                    I<public>:int = 0
+
+                Class<public> := class:
+                    @attr{I := DefaultCount}
+                    Field<protected>:int = 0
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            DefaultCount<public>:int = external {}
+
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                I<public>:int = external {}
+
+            Class<public> := class:
+                @attr {I := DefaultCount}
+                Field<protected>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            DefaultCount<public>:int = external {}
+
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                I<public>:int = external {}
+
+            Class<public> := class:
+                @attr {I := DefaultCount}
+                Field<protected>:int = external {}
+}
+
+# Leaf's superclass Mid and K's superinterface J are not public, so the digest names the public
+# ancestors Root and I.
+assert_digest_generated
+{
+    vpackage(P0, /A):
+        snippet:
+            Module<public> := module:
+                Root<public> := class:
+                Mid := class(Root):
+                Leaf<public> := class(Mid):
+
+                I<public> := interface:
+                J := interface(I):
+                K<public> := class(J):
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            Root<public> := class:
+
+            Leaf<public> := class(Root):
+
+            I<public> := interface:
+
+            K<public> := class(I):
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            Root<public> := class:
+
+            Mid := class(Root):
+
+            Leaf<public> := class(Mid):
+
+            I<public> := interface:
+
+            J := interface(I):
+
+            K<public> := class(J):
+}

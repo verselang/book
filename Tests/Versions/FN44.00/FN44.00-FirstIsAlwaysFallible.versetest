@@ -1,0 +1,54 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `first` fails on an empty domain, so it is always fallible. Earlier versions derived its
+# fallibility from its filters and body, so a bare `first` was treated as unable to fail.
+# Projects uploaded before 44.00 keep the old behavior.
+
+# A bare `first` was rejected as a failure context
+assert_semantic_error(3513):
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4399):
+        snippet:
+          F(Xs:[]int):int =
+            if (Y := first{X : Xs}):
+                Y
+            else:
+                -1
+
+assert_valid:
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4400):
+        snippet:
+          F(Xs:[]int):int =
+            if (Y := first{X : Xs}):
+                Y
+            else:
+                -1
+
+# Because a bare `first` looked infallible, it was also accepted in places that
+# reject anything able to fail. A map literal key is one such place.
+assert_valid:
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4399):
+        snippet:
+          F(Xs:[]int)<transacts><decides>:void =
+            M := map{ first{X : Xs} => 1 }
+
+assert_semantic_error(3502):
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4400):
+        snippet:
+          F(Xs:[]int)<transacts><decides>:void =
+            M := map{ first{X : Xs} => 1 }
+
+# The right operand of `set` is another such place
+assert_valid:
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4399):
+        snippet:
+          F(Xs:[]int)<transacts><decides>:void =
+            var Y : int = 0
+            set Y = first{X : Xs}
+
+assert_semantic_error(3502):
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4400):
+        snippet:
+          F(Xs:[]int)<transacts><decides>:void =
+            var Y : int = 0
+            set Y = first{X : Xs}

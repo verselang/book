@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `@import_as` binds a Verse definition to a C++ or Blueprint
+# definition. An import path that starts with "/*" asks for the UHT-generated type of the definition
+# itself (VVMULangUtils.cpp ImportAsResolve: "For VNI enabled packages, we key off of the import name
+# starting with "/*" to know it is a UHT type"); its path is formed from the Verse package. When no such
+# UHT type exists the definition cannot be bound, so the program is rejected when it is linked, as
+# Tests/Attributes/ImportAsTargets.versetest shows for other paths that name no definition. Both VMs
+# report this from VerseVMCodeGen's VVMULangUtils.cpp with ErrAssembler_Internal (9000): the formed path
+# is not a /Script path ("isn't either a bp class or a native one"), the UHT class is not found, and its
+# package does not exist. The package allows native code and is Epic-internal, because `import_as` is an
+# epic_internal attribute.
+assert_link_error(9000, 9000, 9000):
+    vpackage(P0, /Verse.org/VerseTests/ImportAsMissingUHTType, ?AllowNative:=true, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @import_as("/*NoSuchUHTType")
+            import_as_target := class{}

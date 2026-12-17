@@ -1,0 +1,236 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `for` loops whose domain is not known when the loop starts: a range with a placeholder bound, or a placeholder array
+# or map. The loop takes no step until the test binds the placeholder, and then iterates as a strict run does. Also
+# loops over a known domain that start in a branch which runs late. Every expected value is what the same code gives
+# when each binding directly follows its MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderSquaresUpTo(N:int)<transacts>:[]int = for (I := 1..N) { I * I }
+
+# A range whose upper bound is a placeholder.
+assert:
+    N := MakePlaceholder(int)
+    Squares := PlaceholderSquaresUpTo(N)
+    N = 3
+    Squares = array{1, 4, 9}
+
+# A bound that makes the range empty.
+assert:
+    N := MakePlaceholder(int)
+    Squares := PlaceholderSquaresUpTo(N)
+    N = 0
+    Squares = array{}
+
+PlaceholderSumFromTo(Low:int, High:int)<transacts>:int =
+    var Sum:int = 0
+    for (I := Low..High):
+        set Sum += I
+    Sum
+
+# Both bounds are placeholders, bound in either order, and the body writes.
+assert:
+    Low := MakePlaceholder(int)
+    High := MakePlaceholder(int)
+    Sum := PlaceholderSumFromTo(Low, High)
+    High = 4
+    Low = 2
+    Sum = 9
+
+assert:
+    Low := MakePlaceholder(int)
+    High := MakePlaceholder(int)
+    Sum := PlaceholderSumFromTo(Low, High)
+    Low = 2
+    High = 4
+    Sum = 9
+
+PlaceholderRangePairs(N:int, M:int)<transacts>:[]int = for (I := 1..N, J := 1..M) { I * 10 + J }
+
+# Two ranges, the inner one with the placeholder bound.
+assert:
+    M := MakePlaceholder(int)
+    Pairs := PlaceholderRangePairs(2, M)
+    M = 2
+    Pairs = array{11, 12, 21, 22}
+
+PlaceholderTriangle(N:int)<transacts>:[]int = for (I := 1..N, J := 1..I) { I * 10 + J }
+
+# The outer range has the placeholder bound, and the inner range is bounded by the outer range's variable.
+assert:
+    N := MakePlaceholder(int)
+    Triangle := PlaceholderTriangle(N)
+    N = 3
+    Triangle = array{11, 21, 22, 31, 32, 33}
+
+PlaceholderSumTriangle(N:int)<transacts>:int =
+    var Sum:int = 0
+    for (I := 1..N):
+        for (J := 1..I):
+            set Sum += J
+    Sum
+
+# The same two ranges as a loop in the body of a loop, with a body that writes.
+assert:
+    N := MakePlaceholder(int)
+    Sum := PlaceholderSumTriangle(N)
+    N = 3
+    Sum = 10
+
+PlaceholderDoubled(Elements:[]int)<transacts>:[]int = for (Element : Elements) { Element * 2 }
+
+# A placeholder array, bound to an array with elements and to an empty one.
+assert:
+    A := MakePlaceholder([]int)
+    Doubled := PlaceholderDoubled(A)
+    A = array{1, 2, 3}
+    Doubled = array{2, 4, 6}
+
+assert:
+    A := MakePlaceholder([]int)
+    Doubled := PlaceholderDoubled(A)
+    A = array{}
+    Doubled = array{}
+
+PlaceholderIndexSum(Elements:[]int)<transacts>:int =
+    var Sum:int = 0
+    for (Index -> Element : Elements):
+        set Sum += Index * Element
+    Sum
+
+# The index and the element of each step over a placeholder array.
+assert:
+    A := MakePlaceholder([]int)
+    Sum := PlaceholderIndexSum(A)
+    A = array{5, 6, 7}
+    Sum = 20
+
+PlaceholderPairs(Lows:[]int, Highs:[]int)<transacts>:[]int = for (Low : Lows, High : Highs) { Low * 10 + High }
+
+# Two generators over placeholder arrays, known in either order.
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    Pairs := PlaceholderPairs(A, B)
+    B = array{2, 3}
+    A = array{1, 2}
+    Pairs = array{12, 13, 22, 23}
+
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    Pairs := PlaceholderPairs(A, B)
+    A = array{1, 2}
+    B = array{2, 3}
+    Pairs = array{12, 13, 22, 23}
+
+PlaceholderAscendingPairs(Lows:[]int, Highs:[]int)<transacts>:[]int =
+    for (Low : Lows, High : Highs, Low < High) { Low * 10 + High }
+
+# A filter that compares the variables of both generators, with the inner array bound first and with the outer array
+# known from the start. With the outer array bound first the filter waits for its left operand and then for its
+# right one, which is in Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    Pairs := PlaceholderAscendingPairs(A, B)
+    B = array{2, 3}
+    A = array{1, 2}
+    Pairs = array{12, 13, 23}
+
+assert:
+    B := MakePlaceholder([]int)
+    Pairs := PlaceholderAscendingPairs(array{1, 2}, B)
+    B = array{2, 3}
+    Pairs = array{12, 13, 23}
+
+PlaceholderIsBelow(Low:int, High:int)<computes><decides>:void = Low < High
+
+PlaceholderAscendingPairsByCallee(Lows:[]int, Highs:[]int)<transacts>:[]int =
+    for (Low : Lows, High : Highs, PlaceholderIsBelow[Low, High]) { Low * 10 + High }
+
+# The same filter in the body of a callee, with the outer array bound first.
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    Pairs := PlaceholderAscendingPairsByCallee(A, B)
+    A = array{1, 2}
+    B = array{2, 3}
+    Pairs = array{12, 13, 23}
+
+PlaceholderFlattened(Rows:[][]int)<transacts>:[]int = for (Row : Rows, Element : Row) { Element }
+
+PlaceholderDoubledRows(Rows:[][]int)<transacts>:[][]int = for (Row : Rows) { for (Element : Row) { Element * 2 } }
+
+# A placeholder array of arrays, bound to an array that holds a placeholder row bound later. A second generator, and
+# a loop in the body of a loop, iterate each row once it is known.
+assert:
+    Row := MakePlaceholder([]int)
+    Rows := MakePlaceholder([][]int)
+    Flattened := PlaceholderFlattened(Rows)
+    Doubled := PlaceholderDoubledRows(Rows)
+    Rows = array{array{1}, Row}
+    Row = array{2, 3}
+    Flattened = array{1, 2, 3}
+    Doubled = array{array{2}, array{4, 6}}
+
+PlaceholderMultiplesIfPositive(X:int)<transacts>:[]int = if (X > 0) then (for (I := 1..3) { I * X }) else array{}
+
+PlaceholderSumToThreeIfPositive(X:int)<transacts>:int =
+    var Sum:int = 0
+    if (X > 0):
+        for (I := 1..3):
+            set Sum += I
+    Sum
+
+# A loop over a known range that starts in a branch which itself runs late: as the branch's value, and with a body
+# that writes.
+assert:
+    X := MakePlaceholder(int)
+    Multiples := PlaceholderMultiplesIfPositive(X)
+    X = 2
+    Multiples = array{2, 4, 6}
+
+assert:
+    X := MakePlaceholder(int)
+    Sum := PlaceholderSumToThreeIfPositive(X)
+    X = 1
+    Sum = 6
+
+assert:
+    X := MakePlaceholder(int)
+    Sum := PlaceholderSumToThreeIfPositive(X)
+    X = 0
+    Sum = 0
+
+PlaceholderSumProducts(Factors:[int]int)<transacts>:int =
+    var Sum:int = 0
+    for (Key -> Value : Factors):
+        set Sum += Key * Value
+    Sum
+
+PlaceholderKeys(Factors:[int]int)<transacts>:[]int = for (Key -> Value : Factors) { Key }
+
+# The keys and values of a placeholder map.
+assert:
+    M := MakePlaceholder([int]int)
+    Sum := PlaceholderSumProducts(M)
+    Keys := PlaceholderKeys(M)
+    M = map{2 => 3, 4 => 5}
+    Sum = 26
+    Keys = array{2, 4}
+
+# Loops written in the block that made the placeholders, not in a callee.
+assert:
+    N := MakePlaceholder(int)
+    A := MakePlaceholder([]int)
+    Squares := for (I := 1..N) { I * I }
+    Doubled := for (Element : A) { Element * 2 }
+    A = array{1, 2}
+    N = 2
+    Squares = array{1, 4}
+    Doubled = array{2, 4}
+}

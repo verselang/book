@@ -1,0 +1,246 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Arithmetic and comparison operators that start before their operands are known, for each numeric type. Every
+# expected value is what the operator gives when each binding directly follows its MakePlaceholder call, whichever
+# operand arrives first.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# The right operand arrives first, so each operator waits once, on its left operand.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    Difference := X - Y
+    Product := X * Y
+    Negated := -X
+    Nested := (X + 1) * (Y - 1) - X
+    Y = 4
+    X = 10
+    Sum = 14
+    Difference = 6
+    Product = 40
+    Negated = -10
+    Nested = 23
+
+# The left operand arrives first, so each operator resumes for it and then waits again, on its right operand.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    Difference := X - Y
+    Product := X * Y
+    Nested := (X + 1) * (Y - 1) - X
+    X = 10
+    Y = 4
+    Sum = 14
+    Difference = 6
+    Product = 40
+    Nested = 23
+
+# The same two orders of arrival for float operands.
+assert:
+    F := MakePlaceholder(float)
+    G := MakePlaceholder(float)
+    Sum := F + G
+    Difference := F - G
+    Product := F * G
+    Ratio := F / G
+    Negated := -F
+    G = 2.0
+    F = 5.0
+    Sum = 7.0
+    Difference = 3.0
+    Product = 10.0
+    Ratio = 2.5
+    Negated = -5.0
+
+assert:
+    F := MakePlaceholder(float)
+    G := MakePlaceholder(float)
+    Sum := F + G
+    Difference := F - G
+    Product := F * G
+    Ratio := F / G
+    F = 5.0
+    G = 2.0
+    Sum = 7.0
+    Difference = 3.0
+    Product = 10.0
+    Ratio = 2.5
+
+PlaceholderFloorDivide(X:int, Y:int)<transacts>:int = if (Q := Floor(X / Y)) then Q else -1
+
+PlaceholderCeilDivide(X:int, Y:int)<transacts>:int = if (Q := Ceil(X / Y)) then Q else -1
+
+PlaceholderModOr(X:int, Y:int)<transacts>:int = if (M := Mod[X, Y]) then M else -1
+
+PlaceholderQuotientOr(X:int, Y:int)<transacts>:int = if (Q := Quotient[X, Y]) then Q else -1
+
+# Integer division is decided only once the divisor is known: a divisor that turns out to be zero fails the condition
+# that has been waiting for it.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Zero := MakePlaceholder(int)
+    Floored := PlaceholderFloorDivide(X, Y)
+    Ceiled := PlaceholderCeilDivide(X, Y)
+    FlooredByZero := PlaceholderFloorDivide(X, Zero)
+    Remainder := PlaceholderModOr(X, Y)
+    RemainderByZero := PlaceholderModOr(X, Zero)
+    Whole := PlaceholderQuotientOr(X, Y)
+    WholeByZero := PlaceholderQuotientOr(X, Zero)
+    X = 7
+    Y = 2
+    Zero = 0
+    Floored = 3
+    Ceiled = 4
+    FlooredByZero = -1
+    Remainder = 1
+    RemainderByZero = -1
+    Whole = 3
+    WholeByZero = -1
+
+# A rational made from placeholders is itself waited on by the code that rounds and compares it.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Ratio := X / Y
+    Floored := Floor(Ratio)
+    Ceiled := Ceil(Ratio)
+    Y = 3
+    X = 5
+    Floored = 1
+    Ceiled = 2
+    Ratio = 10 / 6
+
+# Operators that wait still give exact results beyond 64 bits once their operands arrive.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Product := X * Y
+    Sum := Product + X
+    Cancelled := Product - Product + 1
+    Negated := -Product
+    X = 9223372036854775807
+    Y = 9223372036854775807
+    Product > X
+    Sum - Product = X
+    Cancelled = 1
+    Negated + Product = 0
+
+# Native math functions wait for a placeholder argument as the operators do.
+assert:
+    I := MakePlaceholder(int)
+    F := MakePlaceholder(float)
+    AbsI := Abs(I)
+    MinI := Min(I, 0)
+    MaxI := Max(I, 0)
+    AbsF := Abs(F)
+    SqrtF := Sqrt(F)
+    Converted := I * 1.0
+    Floored := if (V := Floor[F]) then V else -1
+    Rounded := if (V := Round[F]) then V else -1
+    F = 6.25
+    I = -7
+    AbsI = 7
+    MinI = -7
+    MaxI = 0
+    AbsF = 6.25
+    SqrtF = 2.5
+    Converted = -7.0
+    Floored = 6
+    Rounded = 6
+
+# One letter for each comparison that holds, so a single result pins all six.
+PlaceholderCompareInts(X:int, Y:int)<transacts>:string =
+    var Result:string = ""
+    if (X < Y) { set Result += "<" }
+    if (X <= Y) { set Result += "L" }
+    if (X > Y) { set Result += ">" }
+    if (X >= Y) { set Result += "G" }
+    if (X = Y) { set Result += "=" }
+    if (X <> Y) { set Result += "N" }
+    Result
+
+# In each int comparison below the comparison waits on one operand only: the other is a literal or arrives first. A
+# comparison that waits on its left operand and then on its right is in
+# Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderCompareInts(X, Y)
+    Y = 2
+    X = 1
+    R = "<LN"
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderCompareInts(X, Y)
+    Y = 2
+    X = 2
+    R = "LG="
+
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderCompareInts(X, 2)
+    X = 3
+    R = ">GN"
+
+assert:
+    Y := MakePlaceholder(int)
+    R := PlaceholderCompareInts(2, Y)
+    Y = 3
+    R = "<LN"
+
+# Operands beyond 64 bits, computed from placeholders.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderCompareInts(X * X, Y * Y)
+    Y = 9223372036854775807
+    X = 9223372036854775806
+    R = "<LN"
+
+PlaceholderCompareFloats(X:float, Y:float)<transacts>:string =
+    var Result:string = ""
+    if (X < Y) { set Result += "<" }
+    if (X <= Y) { set Result += "L" }
+    if (X > Y) { set Result += ">" }
+    if (X >= Y) { set Result += "G" }
+    if (X = Y) { set Result += "=" }
+    if (X <> Y) { set Result += "N" }
+    Result
+
+# The same comparisons of float operands, again waiting on one operand only.
+assert:
+    X := MakePlaceholder(float)
+    Y := MakePlaceholder(float)
+    R := PlaceholderCompareFloats(X, Y)
+    Y = 2.0
+    X = 1.5
+    R = "<LN"
+
+assert:
+    X := MakePlaceholder(float)
+    Y := MakePlaceholder(float)
+    R := PlaceholderCompareFloats(X, Y)
+    Y = 2.0
+    X = 2.0
+    R = "LG="
+
+assert:
+    X := MakePlaceholder(float)
+    R := PlaceholderCompareFloats(X, 2.0)
+    X = 3.0
+    R = ">GN"
+
+assert:
+    Y := MakePlaceholder(float)
+    R := PlaceholderCompareFloats(2.0, Y)
+    Y = 3.0
+    R = "<LN"
+}

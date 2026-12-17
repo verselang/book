@@ -1,0 +1,47 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Markup that follows the grammar is accepted and ignored by compilation, like a comment;
+# markup that breaks the grammar is rejected with the parser diagnostic named in the comment
+# (defined in VerseGrammar.h).
+
+# Well-formed markup, in each of the three Markup forms.
+assert_valid:
+    F():void =
+        X := <b>hi</b>
+assert_valid:
+    F():void =
+        X := <b; hi>
+assert_valid:
+    F():void =
+        X := <b:>
+            hi
+# Nested markup, a `~` list and an `&` escape expression.
+assert_valid:
+    F():void =
+        X := <b>hi <i>there</i></b>
+assert_valid:
+    F():void =
+        X := <b>~hi~there</b>
+assert_valid:
+    F():void =
+        X := <b>hi &c;</b>
+# Several tags (Tags := ... [',' Scan Tags]) and a tag with arguments.
+assert_valid:
+    F():void =
+        X := <a, b; x>
+assert_valid:
+    F():void =
+        X := <a(1); x>
+assert_valid:
+    F():void =
+        X := <a(1)>x</a>
+
+# `:>` must be followed by an indented block.
+assert_syntax_error(<#S46#>3100){"X := \<b:\> hi"}
+# `~` separates list elements only in markup that begins with `~`.
+assert_syntax_error(<#S58#>3100){"X := \<b\>hi\~there\</b\>"}
+# An end tag with no markup to close.
+assert_syntax_error(<#S42#>3100){"X := \</b\>"}
+# Ampersand := ... Space Def (';' | Ending)
+assert_syntax_error(<#S57#>3100){"X := \<b\>hi \&c d\</b\>"}

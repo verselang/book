@@ -1,6 +1,8 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
-# The suppression is keyed on the real path of `ai_error`, so the snippets have to declare it there.
+# A parametric type may inherit from a <castable> type at any version.  Only a type marked <castable> itself
+# must be non-parametric.
 assert_valid:
     vpackage(P0, /UnrealEngine.com/Conversations, ?Role := Source, ?Scope := InternalAPI, ?UploadedAtFNVersion := 4220):
         snippet:
@@ -10,23 +12,12 @@ assert_valid:
             using{/UnrealEngine.com/Conversations}
             parametric_ai_error(t:type) := class(ai_error){}
 
-# Test that the error is still enforced for new uploads.
+# Marking a parametric type <castable> is an error at any version.
 assert_semantic_error(3678):
     vpackage(P0, /UnrealEngine.com/Conversations, ?Role := Source, ?Scope := InternalAPI, ?UploadedAtFNVersion := 4220):
         snippet:
             ai_error<public> := class<castable>{}
-    vpackage(P1, /A, ?Dependencies := (P0), ?Role := Source, ?Scope := PublicUser, ?UploadedAtFNVersion := 4220):
-        snippet:
-            using{/UnrealEngine.com/Conversations}
-            parametric_ai_error(t:type) := class(ai_error){}
-
-# Test that the suppression is scoped to `ai_error` and its subtypes, not to everything in an old upload.
-assert_semantic_error(3678):
-    vpackage(P0, /UnrealEngine.com/Conversations, ?Role := Source, ?Scope := InternalAPI, ?UploadedAtFNVersion := 4220):
-        snippet:
-            ai_error<public> := class<castable>{}
-            not_an_ai_error<public> := class<castable>{}
     vpackage(P1, /A, ?Dependencies := (P0), ?Role := Source, ?Scope := PublicUser, ?UploadedAtFNVersion := 4200):
         snippet:
             using{/UnrealEngine.com/Conversations}
-            parametric_not_an_ai_error(t:type) := class(not_an_ai_error){}
+            parametric_ai_error(t:type) := class<castable>(ai_error){}

@@ -1,0 +1,230 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `caller_verse_path` reports the Verse path that runtime access checks take as the caller's identity. Code in a class
+# body runs in functions that have no Verse path of their own, so it reports the class's path, the scope the compiler
+# checks it from.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+caller_path_test_class := class:
+    var BlockPath:string = ""
+    var NestedBlockPath:string = ""
+    var NestedNestedBlockPath:string = ""
+    
+    block:
+        set BlockPath = caller_verse_path()
+        block:
+        	set NestedBlockPath = caller_verse_path()
+        	block:
+        		set NestedNestedBlockPath = caller_verse_path()
+
+    MethodPath():string = caller_verse_path()
+
+assert:
+    Instance := caller_path_test_class{}
+    Instance.BlockPath <> ""
+    Instance.MethodPath() = Instance.BlockPath + "/MethodPath"
+    Instance.MethodPath() = Instance.NestedBlockPath + "/MethodPath"
+    Instance.MethodPath() = Instance.NestedNestedBlockPath + "/MethodPath"
+
+# Code nested inside a function or a class body has no Verse path of its own: the expression of a `spawn`, the
+# arguments of a superclass constructor delegation, a local function, the body of an `upon` or a `when`. The compiler
+# checks it from the scope of the definition it is written in, so it reports that definition's path. A caller with no
+# path is taken for native code, so each case below also fails if the nested code reports no path at all.
+
+caller_path_holder := class:
+    var Path:string = ""
+
+# Records the path its caller computed. The argument is evaluated by the code that spawns this.
+RecordCallerPath(Holder:caller_path_holder, Path:string)<suspends>:void =
+    set Holder.Path = Path
+
+# Records the path of the coroutine itself.
+RecordOwnCallerPath(Holder:caller_path_holder)<suspends>:void =
+    set Holder.Path = caller_verse_path()
+
+SpawnInFunction(Holder:caller_path_holder):string =
+    spawn{ RecordCallerPath(Holder, caller_verse_path()) }
+    caller_verse_path()
+
+SpawnCoroutineInFunction(Holder:caller_path_holder):string =
+    spawn{ RecordOwnCallerPath(Holder) }
+    caller_verse_path()
+
+caller_path_spawn_class := class:
+    var BlockPath:string = ""
+
+    block:
+        set BlockPath = caller_verse_path()
+
+    SpawnInMethod(Holder:caller_path_holder):string =
+        spawn{ RecordCallerPath(Holder, caller_verse_path()) }
+        caller_verse_path()
+
+# A spawned expression reports the function that contains the `spawn`
+assert:
+    Holder := caller_path_holder{}
+    FunctionPath := SpawnInFunction(Holder)
+    FunctionPath <> ""
+    Holder.Path = FunctionPath
+
+# The body of a spawned coroutine is not nested in the spawning function, it reports the coroutine
+assert:
+    Holder := caller_path_holder{}
+    FunctionPath := SpawnCoroutineInFunction(Holder)
+    Holder.Path <> ""
+    Holder.Path <> FunctionPath
+
+# A spawned expression reports the method that contains the `spawn`
+assert:
+    Instance := caller_path_spawn_class{}
+    Holder := caller_path_holder{}
+    MethodPath := Instance.SpawnInMethod(Holder)
+    MethodPath = Instance.BlockPath + "/SpawnInMethod"
+    Holder.Path = MethodPath
+
+caller_path_base := class:
+    BasePath:string = ""
+
+caller_path_derived := class(caller_path_base):
+    DerivedPath:string = ""
+
+MakeCallerPathBase<constructor>(Path:string)<transacts> := caller_path_base:
+    BasePath := Path
+
+MakeCallerPathDerived<constructor>()<transacts> := caller_path_derived:
+    DerivedPath := caller_verse_path()
+    MakeCallerPathBase<constructor>(caller_verse_path())
+
+DelegateInFunction(Holder:caller_path_holder):caller_path_derived =
+    set Holder.Path = caller_verse_path()
+    caller_path_derived:
+        DerivedPath := caller_verse_path()
+        MakeCallerPathBase<constructor>(caller_verse_path())
+
+# The arguments of a superclass constructor delegation report the function that contains the delegation
+assert:
+    Holder := caller_path_holder{}
+    Derived := DelegateInFunction(Holder)
+    Holder.Path <> ""
+    Derived.DerivedPath = Holder.Path
+    Derived.BasePath = Holder.Path
+
+# ...including when that function is itself a constructor
+assert:
+    Derived := MakeCallerPathDerived()
+    Derived.DerivedPath <> ""
+    Derived.BasePath = Derived.DerivedPath
+
+caller_path_delegating_class := class:
+    var BlockPath:string = ""
+    var DerivedPath:string = ""
+    var BasePath:string = ""
+
+    block:
+        set BlockPath = caller_verse_path()
+        Derived := caller_path_derived:
+            DerivedPath := caller_verse_path()
+            MakeCallerPathBase<constructor>(caller_verse_path())
+        set DerivedPath = Derived.DerivedPath
+        set BasePath = Derived.BasePath
+
+# In a class `block` they report the class, like the rest of the block
+assert:
+    Instance := caller_path_delegating_class{}
+    Instance.BlockPath <> ""
+    Instance.DerivedPath = Instance.BlockPath
+    Instance.BasePath = Instance.BlockPath
+
+# Local functions, `upon` and `when` only exist on the VerseVM
+verse_vm_only {
+local_function_paths := class:
+    var EnclosingPath:string = ""
+    var LocalPath:string = ""
+    var NestedLocalPath:string = ""
+    SpawnHolder:caller_path_holder = caller_path_holder{}
+
+RecordLocalFunctionPaths(Paths:local_function_paths):void =
+    Local():string =
+        NestedLocal():string =
+            spawn{ RecordCallerPath(Paths.SpawnHolder, caller_verse_path()) }
+            caller_verse_path()
+        set Paths.NestedLocalPath = NestedLocal()
+        caller_verse_path()
+    set Paths.LocalPath = Local()
+    set Paths.EnclosingPath = caller_verse_path()
+
+local_function_class := class:
+    var BlockPath:string = ""
+    var LocalBlockPath:string = ""
+
+    block:
+        Local()<transacts>:string = caller_verse_path()
+        set LocalBlockPath = Local()
+        set BlockPath = caller_verse_path()
+
+    RecordPathsInMethod(Paths:local_function_paths):void =
+        Local():string = caller_verse_path()
+        set Paths.LocalPath = Local()
+        set Paths.EnclosingPath = caller_verse_path()
+
+# A local function reports the module function it is defined in, however deeply it is nested
+assert:
+    Paths := local_function_paths{}
+    RecordLocalFunctionPaths(Paths)
+    Paths.EnclosingPath <> ""
+    Paths.LocalPath = Paths.EnclosingPath
+    Paths.NestedLocalPath = Paths.EnclosingPath
+    Paths.SpawnHolder.Path = Paths.EnclosingPath
+
+# A local function reports the method it is defined in
+assert:
+    Paths := local_function_paths{}
+    local_function_class{}.RecordPathsInMethod(Paths)
+    Paths.EnclosingPath <> ""
+    Paths.LocalPath = Paths.EnclosingPath
+
+# A local function in a class `block` reports the class, like the rest of the block
+assert:
+    Instance := local_function_class{}
+    Instance.BlockPath <> ""
+    Instance.LocalBlockPath = Instance.BlockPath
+
+caller_path_trigger := class:
+    var Count:int = 0
+
+UponInFunction(Trigger:caller_path_trigger, Holder:caller_path_holder):string =
+    upon(Trigger.Count > 0):
+        set Holder.Path = caller_verse_path()
+    caller_verse_path()
+
+WhenInFunction(Trigger:caller_path_trigger, Holder:caller_path_holder):string =
+    when(Trigger.Count > 0):
+        set Holder.Path = caller_verse_path()
+    caller_verse_path()
+
+# The body of an `upon` runs once its guard succeeds, after the function has returned, and still reports the function
+assert:
+    Trigger := caller_path_trigger{}
+    Holder := caller_path_holder{}
+    FunctionPath := UponInFunction(Trigger, Holder)
+    Holder.Path = ""
+    set Trigger.Count = 1
+    FunctionPath <> ""
+    Holder.Path = FunctionPath
+
+# So does the body of a `when`, each time it runs
+assert:
+    Trigger := caller_path_trigger{}
+    Holder := caller_path_holder{}
+    FunctionPath := WhenInFunction(Trigger, Holder)
+    Holder.Path = ""
+    set Trigger.Count = 1
+    FunctionPath <> ""
+    Holder.Path = FunctionPath
+    set Holder.Path = ""
+    set Trigger.Count = 0
+    set Trigger.Count = 2
+    Holder.Path = FunctionPath
+}

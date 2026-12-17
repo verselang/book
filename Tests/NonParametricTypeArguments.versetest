@@ -1,0 +1,23 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Type arguments given to a class, interface or struct that is not parametric report that the type cannot be given type arguments.
+assert_semantic_error(3699){ c := class{}; F():void=c(int) }
+assert_semantic_error(3699){ c := class{}; F():void=c(int, float) }
+assert_semantic_error(3699){ c := class{}; d := class{}; F():void=c(d) }
+assert_semantic_error(3699){ c := class{}; d := class{}; e := class{}; F():void=c(d, e) }
+assert_semantic_error(3699){ i := interface{}; F():void=i(int) }
+assert_semantic_error(3699){ s := struct{}; F():void=s(int) }
+
+# The same mistake written as a super type also reports that a type was expected.
+assert_semantic_error(3699, 3547){ c := class{}; d := class(c(int)) {} }
+
+# Invoking a type that is not parametric with a value of the wrong type is still an incompatible argument.
+assert_semantic_error(3509){ c := class{}; d := class{}; F():void=c(d{}) }
+assert_semantic_error(3509){ c := class{}; F():void=c(0) }
+
+# Instantiating a parametric type with type arguments is unchanged, as is invoking an instantiation with a type.
+assert_valid{ t(u:type):=class{}; F():void=t(int){} }
+assert_valid{ t(u:type, v:type):=class{}; F():void=t(int, float){} }
+assert_valid{ t(u:type):=class{}; d := class(t(int)) {} }
+assert_semantic_error(3509){ t(u:type):=class{}; F():void=t(int)(float) }

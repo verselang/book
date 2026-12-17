@@ -1,0 +1,35 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# In the vertical (colon) form of `if`, a `then` or `else` clause may be a braced block on its own lines
+# (grammar: Then := ScanKey "then" Key (KeyBlock | Def); Block := Brace | ...; Brace := Scan '{' List '}').
+# Pretty-printing reproduces that layout.
+
+assert_roundtrip{
+if:
+    a
+then
+{
+    b
+}
+}
+
+assert_roundtrip{
+if:
+    a
+then:
+    b
+else
+{
+    c
+}
+}
+
+# A macro invocation in vertical form followed by a vertical `do` clause (grammar:
+# Invoke := [Specs] (... | Block [[Specs] Do]); Do := ScanKey "do" Key (KeyBlock | Def)).
+assert_roundtrip{
+m:
+    a
+do:
+    b
+}

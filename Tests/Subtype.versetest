@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 C0 := class {}
 C1 := class(C0) {}
@@ -133,7 +134,8 @@ assert_semantic_error(3509, 3509) { C:=class {}; A:=castable_subtype(castable_su
 assert_semantic_error(3509) { C:=class {}; A:=castable_subtype(castable_subtype(C)) }
 assert_semantic_error(3509) { C:=class {}; A:=castable_subtype(subtype(C)) }
 assert_semantic_error(3509) { A:=castable_subtype(type) }
-assert_semantic_error(3509) { C:=class {}; B:type = C; A:=castable_subtype(B) }
+# A range of types is bounded below by `false`, the class with no instances, and above by `any`.
+assert_valid { C:=class {}; B:type = C; A:=castable_subtype(B) }
 
 # Test that subtype requires an argument that isn't a subclass of attribute.
 assert_semantic_error(3502){ C:=class(attribute) {m0:subtype(C)} }
@@ -266,7 +268,7 @@ assert_semantic_error(3509):
         Z:CastableConcrete.class2 = CastableConcrete.Castable[Y, CastableConcrete.class2]
         X = Z
 
-assert_semantic_error(3509):
+assert_valid:
     CastableConcrete := module:
         class1<public> := class {}
         # TODO: Update to t{} once this is supported.
@@ -276,7 +278,7 @@ assert_semantic_error(3509):
         class3<public> := class<concrete>(class1):
             Data:int = 1
     Main()<decides><transacts>:void =
-        X:CastableConcrete.class3 = CastableConcrete.Concrete[CastableConcrete.class3]
+        X:CastableConcrete.class3 = CastableConcrete.Concrete[CastableConcrete.class3]   # class3 is a non-parametric class, so castable
 
 CastableConcrete := module:
     class1<public> := class {}
@@ -319,7 +321,15 @@ assert_digest_generated:
             class1<public> := class{}
             F<public>(t:castable_concrete_subtype(class1)):void = {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        class1<public> := class:
+        F<public>(t:castable_concrete_subtype(class1)):void = external{}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         class1<public> := class:
         F<public>(t:castable_concrete_subtype(class1)):void = external{}

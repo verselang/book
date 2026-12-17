@@ -1,0 +1,16 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    A specifier may be written only once: Effects.versetest establishes 3565
+    (ErrSemantic_InvalidEffectDeclaration) for a repeated effect specifier such as `<reads><reads>`.
+    The same holds for a repeated `<constructor>` on a constructor function (Classes/Constructor.versetest gives
+    the `Name<constructor>(...) := class{...}` form).
+
+assert_semantic_error(3565):
+    c := class{X:int = 0}
+    MakeC<constructor><constructor>()<transacts> := c{}
+
+assert_valid:
+    c := class{X:int = 0}
+    MakeC<constructor>()<transacts> := c{}

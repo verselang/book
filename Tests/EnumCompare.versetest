@@ -1,7 +1,10 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 e := enum:
     E
+    F
+    G
 
 Equal(A:comparable, B:comparable)<computes><decides>:void = (A = B)
 
@@ -16,3 +19,92 @@ assert{ not Equal[e.E, "foo"] }
 assert{ not Equal["foo", e.E] }
 assert{ not Equal['f', e.E] }
 assert{ not Equal[e.E, 'f'] }
+
+EqualEnum(Left:e, Right:e)<computes><decides>:comparable = Left = Right
+NotEqualEnum(Left:e, Right:e)<computes><decides>:comparable = Left <> Right
+
+assert{ Equal[EqualEnum[e.E, e.E], e.E] }
+assert{ Equal[EqualEnum[e.F, e.F], e.F] }
+assert{ not EqualEnum[e.E, e.F] }
+assert{ not EqualEnum[e.F, e.E] }
+assert{ not NotEqualEnum[e.E, e.E] }
+assert{ not NotEqualEnum[e.F, e.F] }
+assert{ Equal[NotEqualEnum[e.E, e.F], e.E] }
+assert{ Equal[NotEqualEnum[e.F, e.E], e.F] }
+assert{ Equal[NotEqualEnum[e.G, e.F], e.G] }
+
+# Explicit coercions must preserve the identity of each enum, not just its numeric value.
+other_e := enum:
+    E
+    F
+
+EqualOtherEnum(Left:e, Right:other_e)<computes><decides>:comparable = comparable(Left) = comparable(Right)
+NotEqualOtherEnum(Left:e, Right:other_e)<computes><decides>:comparable = comparable(Left) <> comparable(Right)
+
+assert{ not EqualOtherEnum[e.E, other_e.E] }
+assert{ not EqualOtherEnum[e.F, other_e.F] }
+assert{ Equal[NotEqualOtherEnum[e.E, other_e.E], e.E] }
+assert{ Equal[NotEqualOtherEnum[e.F, other_e.F], e.F] }
+assert{ not Equal[NotEqualOtherEnum[e.E, other_e.E], other_e.E] }
+
+alias_e := e
+EqualAlias(Left:e, Right:alias_e)<computes><decides>:comparable = Left = Right
+assert{ Equal[EqualAlias[e.F, alias_e.F], e.F] }
+assert{ not EqualAlias[e.E, alias_e.F] }
+
+open_e := enum<open>:
+    E
+    F
+
+EqualOpenEnum(Left:open_e, Right:open_e)<computes><decides>:comparable = Left = Right
+NotEqualOpenEnum(Left:open_e, Right:open_e)<computes><decides>:comparable = Left <> Right
+assert{ Equal[EqualOpenEnum[open_e.F, open_e.F], open_e.F] }
+assert{ not EqualOpenEnum[open_e.E, open_e.F] }
+assert{ Equal[NotEqualOpenEnum[open_e.F, open_e.E], open_e.F] }
+assert{ not NotEqualOpenEnum[open_e.F, open_e.F] }
+
+# A comparable operand keeps the dynamic path, in either position.
+EqualDynamicRight(Left:e, Right:comparable)<computes><decides>:comparable = Left = Right
+EqualDynamicLeft(Left:comparable, Right:e)<computes><decides>:comparable = Left = Right
+NotEqualDynamicRight(Left:e, Right:comparable)<computes><decides>:comparable = Left <> Right
+NotEqualDynamicLeft(Left:comparable, Right:e)<computes><decides>:comparable = Left <> Right
+assert{ Equal[EqualDynamicRight[e.F, e.F], e.F] }
+assert{ Equal[EqualDynamicLeft[e.F, e.F], e.F] }
+assert{ not EqualDynamicRight[e.E, other_e.E] }
+assert{ not EqualDynamicLeft[other_e.E, e.E] }
+assert{ Equal[NotEqualDynamicRight[e.F, other_e.F], e.F] }
+assert{ Equal[NotEqualDynamicLeft[other_e.F, e.F], other_e.F] }
+assert{ not NotEqualDynamicRight[e.F, e.F] }
+assert{ not NotEqualDynamicLeft[e.F, e.F] }
+
+# Both operands are evaluated once, and the left value is captured before the right runs.
+assert:
+    var Calls:int = 0
+    Result := (set Calls += 1; e.F) <> (set Calls += 1; e.E)
+    Calls = 2
+    Equal[Result, e.F]
+
+assert:
+    var Current:e = e.F
+    Result := Current <> (set Current = e.E; e.E)
+    Equal[Result, e.F]
+    Equal[Current, e.E]
+
+assert:
+    var Current:e = e.F
+    Result := Current = (set Current = e.E; e.F)
+    Equal[Result, e.F]
+    Equal[Current, e.E]
+
+assert:
+    var Calls:int = 0
+    Result := (set Calls += 1; e.F) = (set Calls += 1; e.F)
+    Calls = 2
+    Equal[Result, e.F]
+
+assert:
+    var Current:e = e.E
+    not ((set Current = e.F; e.F) = e.E)
+    Equal[Current, e.E]
+    not ((set Current = e.F; e.F) <> e.F)
+    Equal[Current, e.E]

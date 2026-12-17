@@ -1,0 +1,1254 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Concurrency }
+
+
+# ==============================================================================
+# Map insertion sequencing
+# ==============================================================================
+
+# `set M[K] = E` evaluates M and K, then E, and only then inserts or updates K.
+# E runs against the map as it was, so it cannot observe the key being assigned,
+# and a key that E inserts precedes K in iteration order. The map must not
+# change before E's outcome is known, since a failing E is meant to remove K
+# (not implemented yet: a fallible right side is still rejected).
+
+observer := class:
+    var LengthDuring:int = -1
+    var Found:logic = false
+    var Seen:int = -1
+    var Keys:[]string = array{}
+
+# The right side sees the map without the key being assigned.
+assert:
+    O := observer{}
+    var M:[string]int = map{}
+    if (set M["a"] = block:
+        set O.LengthDuring = M.Length
+        if (M["a"]) { set O.Found = true }
+        5
+    ) {}
+    O.LengthDuring = 0 and O.Found = false and M["a"] = 5
+
+# A key inserted by the right side precedes the assigned key.
+assert:
+    O := observer{}
+    var M:[string]int = map{}
+    if (set M["a"] = block:
+        if (set M["b"] = 1) {}
+        5
+    ) {}
+    for (K -> V : M) { set O.Keys += array{K} }
+    O.Keys = array{"b", "a"} and M["a"] = 5 and M["b"] = 1
+
+# An existing key keeps its old value while the right side runs.
+assert:
+    O := observer{}
+    var M:[string]int = map{"a" => 7}
+    if (set M["a"] = block:
+        if (V := M["a"]) { set O.Seen = V }
+        5
+    ) {}
+    O.Seen = 7 and M["a"] = 5
+
+# Only the last level of the left side may insert: a missing outer key fails.
+assert:
+    var MM:[string][string]int = map{}
+    not (set MM["a"]["x"] = 5)
+    MM.Length = 0
+
+# Compound assignment requires the key to exist and inserts nothing.
+assert:
+    var M:[string]int = map{}
+    not (set M["a"] += 1)
+    M.Length = 0
+
+
+# ==============================================================================
+# Assignment results, container moves, and rollback
+# ==============================================================================
+
+# The value of an assignment is the assigned value, whether the var is reached
+# through a container element, a map key, or an accessor (the var takes over the
+# right operand's storage, so the value is a copy).
+assert:
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    var Assigned:[]int = array{}
+    if (A := set Values[0] = array{7, 8}):
+        set Assigned = A
+    Assigned = array{7, 8} and Values = array{array{7, 8}, array{3}}
+
+assert:
+    var M:[int][]int = map{1 => array{1}}
+    var Assigned:[]int = array{}
+    if (A := set M[1] = array{7, 8}):
+        set Assigned = A
+    Assigned = array{7, 8} and M[1] = array{7, 8}
+
+# Exercise recursive MoveValue, rather than only its top-level array/map cases.
+storage_value := struct<computes>:
+    Array:[]int = array{1, 2}
+    Map:[int][]int = map{0 => array{3, 4}}
+    Text:string = "ab"
+    Optional:?[]int = option{array{5, 6}}
+
+Replacement()<computes>:storage_value =
+    storage_value{Array := array{7, 8}, Map := map{0 => array{9, 10}}, Text := "cd", Optional := option{array{11, 12}}}
+
+# Struct members are moved recursively; the assignment's returned value must be an independent snapshot.
+assert:
+    var S:storage_value = storage_value{}
+    Snapshot := set S = Replacement()
+    set S.Array[0] = 100
+    set S.Map[0] += array{13}
+    # Rebind the string: BPVM character writes also alias ordinary string copies, independently of assignment moves.
+    set S.Text = "Xd"
+    set S.Optional = false
+    Snapshot = Replacement()
+    S.Array = array{100, 8} and S.Map[0] = array{9, 10, 13} and S.Text = "Xd" and S.Optional = false
+
+# Optional moves cover unset->set, set->set and set->unset, with a nested struct/container payload.
+# A failed transaction must restore both the presence bit and the old contents.
+assert:
+    var O:?storage_value = false
+    set O = option{storage_value{}}
+    Snapshot := set O = option{Replacement()}
+    Snapshot? = Replacement()
+    if:
+        set O = false
+        set O = option{storage_value{}}
+        false?
+    then:
+        Err("unreachable")
+    O? = Replacement()
+    set O = false
+    not O?
+    Snapshot? = Replacement()
+
+# Native struct assignment must copy unreflected C++ state, including its owned storage.
+# Check a used assignment result and a native value nested inside an option and a generated struct, including rollback.
+native_storage_value := struct<computes>:
+    Value:?mutable_struct = false
+
+assert:
+    N := native_deeply_mutable{}
+    var V:mutable_struct = N.MakeStructWithUnreflectedValue(1)
+    Snapshot := set V = N.MakeStructWithUnreflectedValue(2)
+    V.X = 2 and N.GetUnreflectedValue(V) = 2
+    set V = N.MakeStructWithUnreflectedValue(3)
+    N.GetUnreflectedValue(V) = 3 and N.GetUnreflectedValue(Snapshot) = 2
+    var W:native_storage_value = native_storage_value{}
+    set W = native_storage_value{Value := option{N.MakeStructWithUnreflectedValue(4)}}
+    N.GetUnreflectedValue(W.Value?) = 4
+    # Construct the native return inside the failed transaction: its owned storage must also be safe to collect after rollback.
+    if:
+        set W = native_storage_value{Value := option{N.MakeStructWithUnreflectedValue(5)}}
+        N.GetUnreflectedValue(W.Value?) = 5
+        false?
+    then:
+        Err("unreachable")
+    N.GetUnreflectedValue(W.Value?) = 4
+
+# An accessor assignment returns the assigned value and invokes the setter exactly once.
+# Failed assignments roll back both setter effects and an ordinary struct field (the no-proxy fallback).
+# Rollback happens after the accessor proxy is destroyed, so its temporary buffer must not be in the undo log.
+storage_holder := class:
+    var Value<getter(GetValue)><setter(SetValue)>:[]int = external{}
+    var Stored:[]int = array{1, 2}
+    var Structure:storage_value = storage_value{}
+    var Calls:int = 0
+    GetValue(:accessor)<transacts>:[]int = Stored
+    GetValue(:accessor, I:int)<transacts><decides>:int = Stored[I]
+    SetValue(:accessor, V:[]int)<transacts>:void =
+        set Calls += 1
+        set Stored = V
+    SetValue(:accessor, I:int, V:int)<transacts><decides>:void =
+        set Calls += 1
+        set Stored[I] = V
+
+assert:
+    H := storage_holder{}
+    Snapshot := set H.Value = array{7, 8}
+    H.Calls = 1 and H.Stored = array{7, 8} and Snapshot = array{7, 8}
+    if:
+        set H.Value = array{1, 2}
+        set H.Structure = Replacement()
+        false?
+    then:
+        Err("unreachable")
+    H.Calls = 1 and H.Stored = array{7, 8} and H.Structure = storage_value{}
+
+# Same-shaped replacement of a struct moves its array member's storage too. The pending element assignment
+# refers to the old array on VVM and must reject the changed storage on BPVM.
+ReplaceStructWithHeldElement()<transacts><decides>:void =
+    var S:storage_value = storage_value{}
+    if (set S.Array[0] = block:
+        set S = Replacement()
+        100
+    ) {}
+    S = Replacement()
+verse_vm_only { assert { ReplaceStructWithHeldElement[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceStructWithHeldElement[] } }
+
+# A native struct moves as a whole, so its container members' storage changes
+# with it, as a generated struct's does.
+ReplaceNativeStructWithHeldElement()<transacts><decides>:void =
+    var S:mutable_array_struct = mutable_array_struct{Values := array{1, 2}}
+    if (set S.Values[0] = block:
+        set S = mutable_array_struct{Values := array{3, 4}}
+        100
+    ) {}
+    S.Values = array{3, 4}
+verse_vm_only { assert { ReplaceNativeStructWithHeldElement[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceNativeStructWithHeldElement[] } }
+
+
+# ==============================================================================
+# Suspending operands, cancellation, and reference lifetime
+# ==============================================================================
+
+# A `set` that is not failable may suspend in its left side's object expression
+# or in its right side (an element assignment is failable, and nothing under it
+# may suspend). The operands are evaluated in source order, the left side's
+# object expression before the right side, and the write happens when the right
+# side has resumed. A task cancelled during the right side never writes. Other
+# tasks that run during the suspension see the location's old value, and their
+# own writes to it are overwritten by the assignment's when it completes. The
+# object of the assigned field stays alive across the suspension even when the
+# assignment is the only thing referring to it.
+
+holder := class:
+    var Field:int = 0
+    var Arr:[]int = array{}
+
+# Each event ends in a comma; CoroUtils.Tick adds one more per tick.
+Log(Msg:string):void = CoroUtils.LogEvent(Msg + ",")
+
+Suspend(V:int)<suspends>:int =
+    Log("S{V}")
+    CoroUtils.WaitTicks(1)
+    Log("s{V}")
+    V
+
+Pick(H:holder):holder =
+    Log("L")
+    H
+
+PickLater(H:holder)<suspends>:holder =
+    Log("P")
+    CoroUtils.WaitTicks(1)
+    Log("p")
+    H
+
+# The right side suspends: the object expression runs first, the write after the resumption.
+RightSuspends(H:holder)<suspends>:void =
+    set Pick(H).Field = Suspend(7)
+    Log("F={H.Field}")
+
+# The left side's object expression suspends.
+LeftSuspends(H:holder)<suspends>:void =
+    set PickLater(H).Field = 7
+    Log("F={H.Field}")
+
+# Both sides suspend, left before right.
+BothSuspend(H:holder)<suspends>:void =
+    set PickLater(H).Field = Suspend(9)
+    Log("F={H.Field}")
+
+# The object is the one the left side named before the right side ran, even
+# when the left side starts from a `var` local that the right side rebinds
+# before suspending, and the field is one with accessors.
+RebindBeforeSuspending(A:storage_holder, B:storage_holder)<suspends>:void =
+    var H:storage_holder = A
+    set H.Value = block:
+        set H = B
+        CoroUtils.WaitTicks(1)
+        array{5}
+
+assert:
+    CoroUtils.Reset()
+    A := storage_holder{}
+    B := storage_holder{}
+    spawn { RebindBeforeSuspending(A, B) }
+    CoroUtils.Tick(2)
+    A.Stored = array{5} and A.Calls = 1 and B.Stored = array{1, 2} and B.Calls = 0
+
+# The same without a suspension, when the assignment's value is used.
+RebindUsingResult(A:storage_holder, B:storage_holder)<transacts>:[]int =
+    var H:storage_holder = A
+    set H.Value = block:
+        set H = B
+        array{6}
+
+assert:
+    A := storage_holder{}
+    B := storage_holder{}
+    RebindUsingResult(A, B) = array{6}
+    A.Stored = array{6} and A.Calls = 1 and B.Stored = array{1, 2} and B.Calls = 0
+
+# The object expression also runs first when the left side is typed as an
+# interface, whose field the BPVM reaches through an accessor proxy since any
+# implementing class may define accessors for it.
+field_interface := interface:
+    var Field:int = 0
+
+interface_holder := class(field_interface) {}
+
+PickInterface(H:interface_holder):field_interface =
+    Log("L")
+    H
+
+InterfaceRightSuspends(H:interface_holder)<suspends>:void =
+    set PickInterface(H).Field = Suspend(7)
+    Log("F={H.Field}")
+
+# A container var rebound from a suspending right side while another task appends to it.
+Append(H:holder)<suspends>:void =
+    CoroUtils.WaitTicks(1)
+    set H.Arr += array{9}
+    Log("A{H.Arr.Length}")
+
+ContainerRebound(H:holder)<suspends>:void =
+    set H.Arr = array{1}
+    spawn { Append(H) }
+    set H.Arr = block:
+        CoroUtils.WaitTicks(2)
+        Log("r")
+        array{2, 3}
+    Log("N={H.Arr.Length}")
+
+# Another task writes the field during the suspension; the assignment's value lands last.
+Other(H:holder)<suspends>:void =
+    CoroUtils.WaitTicks(1)
+    set H.Field = 100
+    Log("O")
+
+OverwrittenDuringSuspension(H:holder)<suspends>:void =
+    set H.Field = 1
+    spawn { Other(H) }
+    set H.Field = block:
+        CoroUtils.WaitTicks(2)
+        5
+    Log("F={H.Field}")
+
+# A compound assignment on a local with a suspending right side.
+CompoundLocal()<suspends>:void =
+    var X:int = 1
+    set X += Suspend(5)
+    Log("X={X}")
+
+# Cancellation during the right side drops the write.
+CancelledDuringRight(H:holder)<suspends>:void =
+    race:
+        block:
+            set H.Field = Suspend(7)
+            Log("wrote")
+        block:
+            CoroUtils.WaitTicks(0)
+            Log("won")
+    Log("F={H.Field}")
+
+assert:
+    CoroUtils.Reset()
+    H := holder{}
+    spawn { RightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "L,S7,,s7,F=7,,,"
+
+assert:
+    CoroUtils.Reset()
+    H := holder{}
+    spawn { LeftSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "P,,p,F=7,,,"
+
+assert:
+    CoroUtils.Reset()
+    H := holder{}
+    spawn { BothSuspend(H) }
+    CoroUtils.Tick(4)
+    CoroUtils.GetEventLogString() = "P,,p,S9,,s9,F=9,,,"
+
+assert:
+    CoroUtils.Reset()
+    H := interface_holder{}
+    spawn { InterfaceRightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "L,S7,,s7,F=7,,,"
+
+assert:
+    CoroUtils.Reset()
+    H := holder{}
+    spawn { ContainerRebound(H) }
+    CoroUtils.Tick(4)
+    CoroUtils.GetEventLogString() = ",A2,,r,N=2,,," and H.Arr = array{2, 3}
+
+assert:
+    CoroUtils.Reset()
+    H := holder{}
+    spawn { OverwrittenDuringSuspension(H) }
+    CoroUtils.Tick(4)
+    CoroUtils.GetEventLogString() = ",O,,F=5,,," and H.Field = 5
+
+assert:
+    CoroUtils.Reset()
+    spawn { CompoundLocal() }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "S5,,s5,X=6,,,"
+
+assert:
+    CoroUtils.Reset()
+    H := holder{}
+    spawn { CancelledDuringRight(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "S7,won,F=0,,,," and H.Field = 0
+
+# A struct member of an object's field, assigned and compound-assigned with a
+# suspending right side: the object expression runs first, the write after the
+# resumption.
+member_point := struct<computes>:
+    X:int = 0
+
+member_holder := class:
+    var P:member_point = member_point{}
+
+PickMemberHolder(H:member_holder):member_holder =
+    Log("L")
+    H
+
+MemberRightSuspends(H:member_holder)<suspends>:void =
+    set PickMemberHolder(H).P.X = Suspend(7)
+    Log("X={H.P.X}")
+
+CompoundMemberRightSuspends(H:member_holder)<suspends>:void =
+    set PickMemberHolder(H).P.X += Suspend(5)
+    Log("X={H.P.X}")
+
+assert:
+    CoroUtils.Reset()
+    H := member_holder{}
+    spawn { MemberRightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "L,S7,,s7,X=7,,,"
+
+assert:
+    CoroUtils.Reset()
+    H := member_holder{P := member_point{X := 1}}
+    spawn { CompoundMemberRightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "L,S5,,s5,X=6,,,"
+
+# A field with accessors is assigned through its setter once the right side has
+# resumed.
+AccessorRightSuspends(H:storage_holder)<suspends>:void =
+    set H.Value = block:
+        CoroUtils.WaitTicks(1)
+        array{4, 5}
+
+assert:
+    CoroUtils.Reset()
+    H := storage_holder{}
+    spawn { AccessorRightSuspends(H) }
+    CoroUtils.Tick(2)
+    H.Calls = 1 and H.Stored = array{4, 5}
+
+# On the BPVM, a task's locals are properties of its task object. A task is not
+# expected to be saved while an assignment's right side is suspended, but one
+# that is (RoundTripTaskProperties saves it and loads it back in place) loads
+# with the reference the assignment holds cleared, so the assignment raises the
+# error when it resumes, for a field with accessors too.
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    H := holder{}
+    Task := spawn { RightSuspends(H) }
+    RoundTripTaskProperties(Task)
+    CoroUtils.Tick(3)
+}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    H := storage_holder{}
+    Task := spawn { AccessorRightSuspends(H) }
+    RoundTripTaskProperties(Task)
+    CoroUtils.Tick(2)
+}
+
+# A field whose type is a type parameter is boxed on the BPVM; the reference to
+# the box's data, chained to the field's, is held across the suspension.
+boxed_holder(t:type) := class:
+    var Value:t
+
+BoxedRightSuspends(H:boxed_holder(int))<suspends>:void =
+    set H.Value = Suspend(7)
+    Log("V={H.Value}")
+
+assert:
+    CoroUtils.Reset()
+    H := boxed_holder(int){Value := 0}
+    spawn { BoxedRightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "S7,,s7,V=7,,,"
+
+# The reference can go on from the box's data to a member of it.
+BoxedMemberRightSuspends(H:boxed_holder(member_point))<suspends>:void =
+    set H.Value.X = Suspend(7)
+    Log("X={H.Value.X}")
+
+assert:
+    CoroUtils.Reset()
+    H := boxed_holder(member_point){Value := member_point{}}
+    spawn { BoxedMemberRightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "S7,,s7,X=7,,,"
+
+# A task saved holding only references it no longer uses goes on unaffected:
+# an element assignment through a local clears only the reference it wrote
+# through, and leaves the reference to the outer element in its local, which
+# loads cleared; the task derives new references from its locals.
+ElementAssignmentThenSuspend()<suspends>:void =
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[0][1] = 5) {}
+    CoroUtils.WaitTicks(1)
+    if (set Values[0][0] = 4) {}
+    if (A := Values[0][0], B := Values[0][1]) { Log("{A}{B}") }
+
+assert:
+    CoroUtils.Reset()
+    Task := spawn { ElementAssignmentThenSuspend() }
+    RoundTripTaskProperties(Task)
+    CoroUtils.Tick(2)
+    CoroUtils.GetEventLogString() = ",45,,"
+
+# The data of a box in a local, or in a field of Self, is referred to through
+# the box in the same way.
+LocalBoxedRightSuspends()<suspends>:void =
+    var B:boxed(int) = boxed(int){Data := 0}
+    set B.Data = Suspend(7)
+    Log("B={B.Data}")
+
+self_boxed_holder(t:type) := class:
+    var Value:t
+    AssignLater(V:t)<suspends>:void =
+        set Value = block:
+            CoroUtils.WaitTicks(1)
+            V
+
+assert:
+    CoroUtils.Reset()
+    spawn { LocalBoxedRightSuspends() }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "S7,,s7,B=7,,,"
+
+assert:
+    H := self_boxed_holder(int){Value := 0}
+    spawn { H.AssignLater(7) }
+    CoroUtils.Tick(2)
+    H.Value = 7
+
+# A struct member of a field with accessors is assigned through the setter that
+# takes the member's name, which the reference names when the right side has
+# resumed, as it does for the field itself.
+accessor_point := struct<concrete><computes>:
+    X:int = 0
+
+accessor_point_holder := class:
+    var P<getter(GetP)><setter(SetP)>:accessor_point = external{}
+    var Calls:int = 0
+    var LastMember:[]char = ""
+    var LastValue:int = 0
+    GetP(:accessor)<transacts>:accessor_point = accessor_point{}
+    GetP(:accessor, :[]char)<transacts>:int = 0
+    SetP(:accessor, :accessor_point)<transacts>:void = Err("unexpected accessor call")
+    SetP(:accessor, Member:[]char, Value:int)<transacts>:void =
+        set Calls += 1
+        set LastMember = Member
+        set LastValue = Value
+
+AccessorMemberRightSuspends(H:accessor_point_holder)<suspends>:void =
+    set H.P.X = Suspend(7)
+
+assert:
+    CoroUtils.Reset()
+    H := accessor_point_holder{}
+    spawn { AccessorMemberRightSuspends(H) }
+    CoroUtils.Tick(3)
+    H.Calls = 1 and H.LastMember = "X" and H.LastValue = 7
+
+# Another task replaces the object holding the assigned field while the right
+# side suspends. The assignment names the object its left side evaluated to, so
+# the write lands on the orphaned object after the resumption (through its
+# setter, in the second case), which the assignment alone keeps alive across a
+# garbage collection (RunGCFull resumes after the harness has collected); the
+# replacement is untouched.
+fresh_holder := class:
+    var Field:int = 0
+    var Accessed<getter(GetAccessed)><setter(SetAccessed)>:int = external{}
+    var Stored:int = 0
+    GetAccessed(:accessor)<transacts>:int = Stored
+    SetAccessed(:accessor, V:int)<transacts>:void =
+        CoroUtils.LogEvent("set{V},")
+        set Stored = V
+
+outer := class:
+    var Inner:fresh_holder = fresh_holder{}
+
+CheckLog(Expected:string):void =
+    # When autortfm-retry is enabled, the intentionally non-transactional CoroUtils log changes.
+    if (not IsAutoRTFMRetryEnabled[]):
+        Actual := CoroUtils.GetEventLogString()
+        Actual = Expected or Err("expected '{Expected}', got '{Actual}'")
+
+OrphanFieldAcrossCollection(O:outer)<suspends>:void =
+    set O.Inner.Field = block:
+        RunGCFull()
+        7
+    Log("F={O.Inner.Field}")
+    CheckLog(">F=0,")
+
+OrphanAccessorAcrossCollection(O:outer)<suspends>:void =
+    set O.Inner.Accessed = block:
+        RunGCFull()
+        9
+    Log("A={O.Inner.Accessed}")
+    CheckLog(">set9,A=0,")
+
+assert:
+    CoroUtils.Reset()
+    O := outer{}
+    spawn { OrphanFieldAcrossCollection(O) }
+    set O.Inner = fresh_holder{}
+
+assert:
+    CoroUtils.Reset()
+    O := outer{}
+    spawn { OrphanAccessorAcrossCollection(O) }
+    set O.Inner = fresh_holder{}
+
+
+# ==============================================================================
+# Container reference invalidation and VM differences
+# ==============================================================================
+
+# An assignment to a container element evaluates its left side first and holds
+# the element while the right side runs. On the VVM, a right side that grows the
+# container in place leaves the write visible, and one that rebinds the variable
+# or replaces a container along the way sends the write to the old, unreachable
+# object. The BPVM raises InvalidRef instead once a container the left side goes
+# through has been reallocated or replaced, or has lost the element; growth that
+# fits the existing storage and right sides that leave the containers alone
+# behave as on the VVM. Assigning a container replaces it even when the new
+# value has the same shape. `set A += E` appends in place on both VMs, keeping
+# the identities of A's elements.
+#
+# Known divergences:
+# - An index expression that replaces the container it indexes
+#   (`set Values[0][block: set Values[0] = array{7, 8, 9}; 1] = 200`) writes into
+#   the replacement on the BPVM, which holds no element of that container yet and
+#   cannot tell its replacement from in-place growth; the VVM writes to the array
+#   it read first.
+# - A right side that rebinds or replaces the map a key is assigned in makes the
+#   BPVM insert into the replacement, since it inserts only after the right side
+#   (see the map insertion sequencing section above); the VVM inserts into the
+#   map it read first (the map-replacement `verse_vm_only` asserts below).
+# - A pair that native code removes and re-inserts under the same key while a
+#   reference through it is held. The write belongs on the orphaned old value,
+#   leaving the re-inserted value untouched, but neither VM does that yet: the
+#   VVM re-derives by key and writes into the re-inserted pair (or errs for a
+#   nested native map); the BPVM errs, since the removal rebuilt the map (the
+#   block at the end of the file).
+
+array_holder := class:
+    var Values:[]int = array{}
+
+recorder := class:
+    var Events:[]string = array{}
+    Record(Event:string, Result:int)<transacts>:int =
+        set Events += array{Event}
+        Result
+    RecordHolder(Event:string, Result:array_holder)<transacts>:array_holder =
+        set Events += array{Event}
+        Result
+
+# Each scenario is compiled once; the adjacent VM-specific assertions document the different outcomes.
+
+# The reported case: assigning an array element while its outer array grows.
+GrowOuterArray()<transacts><decides>:void =
+    var Values:[][]int = array{array{111, 222, 333}, array{444, 555}}
+    if (set Values[0] = block:
+        set Values += array{ array{1001}, array{1002}, array{1003}, array{1004}, array{1013}, array{1014}, array{1015}, array{1016} }
+        array{777, 888}
+    ) {}
+    Values = array{array{777, 888}, array{444, 555}, array{1001}, array{1002}, array{1003}, array{1004}, array{1013}, array{1014}, array{1015}, array{1016}}
+verse_vm_only { assert { GrowOuterArray[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowOuterArray[] } }
+
+# The same storage check through a class field.
+GrowClassArray()<transacts><decides>:void =
+    H := array_holder{Values := array{1, 2}}
+    if (set H.Values[0] = block:
+        set H.Values += array{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+        100
+    ) {}
+    H.Values = array{100, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+verse_vm_only { assert { GrowClassArray[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowClassArray[] } }
+
+# An inner array reallocates after both reference steps have been taken.
+GrowInnerArray()<transacts><decides>:void =
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[0][1] = block:
+        if (set Values[0] += array{4, 5, 6, 7, 8, 9, 10, 11}) {}
+        200
+    ) {}
+    Values = array{array{1, 200, 4, 5, 6, 7, 8, 9, 10, 11}, array{3}}
+verse_vm_only { assert { GrowInnerArray[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowInnerArray[] } }
+
+# A field whose type is a type parameter is boxed on the BPVM; a container in the
+# box is reached through the box, which is in the outer array's storage.
+boxed(t:type) := struct<computes>:
+    Data:t
+
+GrowArrayOfBoxedContainers()<transacts><decides>:void =
+    var Boxes:[]boxed([]int) = array{boxed([]int){Data := array{1, 2}}, boxed([]int){Data := array{3}}}
+    if (set Boxes[0].Data[0] = block:
+        set Boxes += array{boxed([]int){Data := array{4}}, boxed([]int){Data := array{5}}, boxed([]int){Data := array{6}}, boxed([]int){Data := array{7}}, boxed([]int){Data := array{8}}, boxed([]int){Data := array{9}}, boxed([]int){Data := array{10}}, boxed([]int){Data := array{11}}}
+        100
+    ) {}
+    Boxes[0].Data = array{100, 2} and Boxes.Length = 10
+verse_vm_only { assert { GrowArrayOfBoxedContainers[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowArrayOfBoxedContainers[] } }
+
+# A box can be in another's data: here a field's box holds a `boxed`, whose
+# member is a box too. The reference to the inner box's data, chained to the
+# outer box's, is held across the suspension.
+NestedBoxRightSuspends(H:boxed_holder(boxed(int)))<suspends>:void =
+    set H.Value.Data = Suspend(7)
+    Log("D={H.Value.Data}")
+
+assert:
+    CoroUtils.Reset()
+    H := boxed_holder(boxed(int)){Value := boxed(int){Data := 0}}
+    spawn { NestedBoxRightSuspends(H) }
+    CoroUtils.Tick(3)
+    CoroUtils.GetEventLogString() = "S7,,s7,D=7,,,"
+
+# A box in an object's own storage, here a member of a struct in a field, is
+# replaced along with the struct. The data is an array, which is larger than a
+# pointer and so is stored outside the box: the replacement's data is
+# elsewhere.
+boxed_array_holder := class:
+    var Boxed:boxed([]int) = boxed([]int){Data := array{1}}
+
+ReplaceStructHoldingBox()<transacts><decides>:void =
+    H := boxed_array_holder{}
+    set H.Boxed.Data = block:
+        set H.Boxed = boxed([]int){Data := array{2}}
+        array{3}
+    H.Boxed.Data = array{2}
+verse_vm_only { assert { ReplaceStructHoldingBox[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceStructHoldingBox[] } }
+
+# The same replacement while the right side is suspended.
+ReplaceStructHoldingBoxLater(H:boxed_array_holder)<suspends>:void =
+    set H.Boxed.Data = block:
+        CoroUtils.WaitTicks(1)
+        array{3}
+    Log("wrote")
+
+verse_vm_only {
+assert:
+    CoroUtils.Reset()
+    H := boxed_array_holder{}
+    spawn { ReplaceStructHoldingBoxLater(H) }
+    set H.Boxed = boxed([]int){Data := array{2}}
+    CoroUtils.Tick(2)
+    CoroUtils.GetEventLogString() = ",wrote,," and H.Boxed.Data = array{2}
+}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    H := boxed_array_holder{}
+    spawn { ReplaceStructHoldingBoxLater(H) }
+    set H.Boxed = boxed([]int){Data := array{2}}
+    CoroUtils.Tick(2)
+}
+
+# The outer array reallocates while a final map insertion is pending.
+GrowArrayHoldingMap()<transacts><decides>:void =
+    var Maps:[][string]int = array{map{"a" => 1}, map{"b" => 2}}
+    if (set Maps[0]["c"] = block:
+        set Maps += array{map{}, map{}, map{}, map{}, map{}, map{}, map{}, map{}}
+        400
+    ) {}
+    Maps.Length = 10 and Maps[0] = map{"a" => 1, "c" => 400}
+verse_vm_only { assert { GrowArrayHoldingMap[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowArrayHoldingMap[] } }
+
+# Array += validates the container holding its LHS after the RHS runs.
+GrowCompoundTargetParent()<transacts><decides>:void =
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[0] += block:
+        set Values += array{array{4}, array{5}, array{6}, array{7}, array{8}, array{9}, array{10}, array{11}}
+        array{500}
+    ) {}
+    Values = array{array{1, 2, 500}, array{3}, array{4}, array{5}, array{6}, array{7}, array{8}, array{9}, array{10}, array{11}}
+verse_vm_only { assert { GrowCompoundTargetParent[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowCompoundTargetParent[] } }
+
+# A string element reference detects growth of the string payload.
+GrowString()<transacts><decides>:void =
+    var S:string = "ab"
+    if (set S[0] = block:
+        set S += "cdefghijklmnopqrstuvwxyz0123456789"
+        'X'
+    ) {}
+    S = "Xbcdefghijklmnopqrstuvwxyz0123456789"
+verse_vm_only { assert { GrowString[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { GrowString[] } }
+
+# Plain map assignment takes the entry reference AFTER the RHS: growth must succeed.
+assert:
+    var M:[string]int = map{"a" => 1}
+    if (set M["a"] = block:
+        if (set M["b"] = 2) {}
+        5
+    ) {}
+    M = map{"a" => 5, "b" => 2}
+
+# Rebinding to an empty array invalidates the element reference.
+ReplaceArrayWithEmpty()<transacts><decides>:void =
+    var Values:[]int = array{1, 2, 3}
+    if (set Values[2] = block:
+        set Values = array{}
+        9
+    ) {}
+    Values = array{}
+verse_vm_only { assert { ReplaceArrayWithEmpty[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceArrayWithEmpty[] } }
+
+# Rebinding to the same shape must still install different storage.
+ReplaceArraySameShape()<transacts><decides>:void =
+    var Values:[]int = array{1, 2, 3}
+    if (set Values[2] = block:
+        set Values = array{4, 5, 6}
+        9
+    ) {}
+    Values = array{4, 5, 6}
+verse_vm_only { assert { ReplaceArraySameShape[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceArraySameShape[] } }
+
+# Same-shaped replacement at an inner level is checked too.
+ReplaceInnerArraySameShape()<transacts><decides>:void =
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[0][1] = block:
+        if (set Values[0] = array{7, 8}) {}
+        200
+    ) {}
+    Values = array{array{7, 8}, array{3}}
+verse_vm_only { assert { ReplaceInnerArraySameShape[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceInnerArraySameShape[] } }
+
+# Same-shaped replacement through a class field.
+ReplaceClassArraySameShape()<transacts><decides>:void =
+    H := array_holder{Values := array{1, 2}}
+    if (set H.Values[0] = block:
+        set H.Values = array{5, 6}
+        100
+    ) {}
+    H.Values = array{5, 6}
+verse_vm_only { assert { ReplaceClassArraySameShape[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReplaceClassArraySameShape[] } }
+
+# A compound assignment's left side is checked in the same way. Without AutoRTFM the error doesn't unwind, so each
+# intrinsic must stop at it before using its left operand.
+CompoundIntReplace()<transacts><decides>:void =
+    var Values:[]int = array{1, 2}
+    if (set Values[0] += block:
+        set Values = array{5, 6, 7}
+        10
+    ) {}
+    Values = array{5, 6, 7}
+verse_vm_only { assert { CompoundIntReplace[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { CompoundIntReplace[] } }
+
+CompoundFloatReplace()<transacts><decides>:void =
+    var Values:[]float = array{1.0, 2.0}
+    if (set Values[0] += block:
+        set Values = array{5.0, 6.0, 7.0}
+        10.0
+    ) {}
+    Values = array{5.0, 6.0, 7.0}
+verse_vm_only { assert { CompoundFloatReplace[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { CompoundFloatReplace[] } }
+
+CompoundStringReplace()<transacts><decides>:void =
+    var Values:[]string = array{"a", "b"}
+    if (set Values[0] += block:
+        set Values = array{"c", "d", "e"}
+        "x"
+    ) {}
+    Values = array{"c", "d", "e"}
+verse_vm_only { assert { CompoundStringReplace[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { CompoundStringReplace[] } }
+
+CompoundArrayReplace()<transacts><decides>:void =
+    var Values:[][]int = array{array{1}, array{2}}
+    if (set Values[0] += block:
+        set Values = array{array{3}, array{4}, array{5}}
+        array{9}
+    ) {}
+    Values = array{array{3}, array{4}, array{5}}
+verse_vm_only { assert { CompoundArrayReplace[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { CompoundArrayReplace[] } }
+
+# Native fixtures make the storage distinction deterministic on both STM implementations.
+# Reserve BEFORE deriving the reference; the native append checks that its no-reallocation contract holds.
+assert:
+    N := native_deeply_mutable{Array := array{1, 2, 3}}
+    N.ReserveArray(16)
+    if (set N.Array[0] = block:
+        N.AppendArrayElement(4, false)
+        9
+    ) {}
+    N.Array = array{9, 2, 3, 4}
+
+# Force a different storage block, rather than depending on allocator slack or the selected += implementation.
+ReallocateNativeArray()<transacts><decides>:void =
+    N := native_deeply_mutable{Array := array{1, 2, 3}}
+    if (set N.Array[0] = block:
+        N.AppendArrayElement(4, true)
+        9
+    ) {}
+    N.Array = array{9, 2, 3, 4}
+verse_vm_only { assert { ReallocateNativeArray[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { ReallocateNativeArray[] } }
+
+# Known divergence: BPVM inserts into the replacement map, VVM into the old map.
+verse_vm_only {
+assert:
+    var M:[string]int = map{}
+    if (set M["a"] = block:
+        set M = map{"a" => 1}
+        5
+    ) {}
+    M = map{"a" => 1}
+
+assert:
+    var Maps:[][string]int = array{map{"a" => 1}, map{"b" => 2}}
+    if (set Maps[0]["c"] = block:
+        if (set Maps[0] = map{"a" => 7}) {}
+        400
+    ) {}
+    Maps = array{map{"a" => 7}, map{"b" => 2}}
+
+}
+
+bp_vm_only {
+# An effectful index of a nested subscript grows the outer array while the
+# outer element's reference is held.
+assert_runtime_error("InvalidRef"):
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[0][block:
+        set Values += array{array{4}, array{5}, array{6}, array{7}, array{8}, array{9}, array{10}, array{11}}
+        1
+    ] = 200) {}
+
+# Uploads from before effects were enforced are checked the same way. (Runtime
+# asserts in an explicit `vpackage` cannot be relocated by
+# `--qualify-identifiers`, hence the todo.)
+auto_qualify_todo{
+vpackage(OldUpload, /OldUpload, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3700):
+    vmodule(OldModule):
+        snippet:
+            assert_runtime_error("InvalidRef"):
+                var Values:[][]int = array{array{111, 222, 333}, array{444, 555}}
+                if (set Values[0] = block:
+                    set Values += array{ array{1001}, array{1002}, array{1003}, array{1004}, array{1013}, array{1014}, array{1015}, array{1016} }
+                    array{777, 888}
+                ) {}
+}
+}
+
+# Effectful operands and right sides that leave the containers alone write as
+# before, in source order, on both VMs.
+assert:
+    R := recorder{}
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[R.Record("A", 0)][R.Record("B", 1)] = R.Record("C", 9)) {}
+    Values = array{array{1, 9}, array{3}} and R.Events = array{"A", "B", "C"}
+
+assert:
+    R := recorder{}
+    H := array_holder{Values := array{1, 2}}
+    if (set H.Values[R.Record("I", 1)] = block:
+        R.Record("R", 0)
+        100
+    ) {}
+    H.Values = array{1, 100} and R.Events = array{"I", "R"}
+
+assert:
+    R := recorder{}
+    var Values:[]int = array{1, 2}
+    if (set Values[R.Record("I", 1)] += R.Record("R", 10)) {}
+    Values = array{1, 12} and R.Events = array{"I", "R"}
+
+# The object whose field the left side starts at is evaluated before the index.
+assert:
+    R := recorder{}
+    H := array_holder{Values := array{1, 2}}
+    if (set R.RecordHolder("L", H).Values[R.Record("I", 1)] = R.Record("R", 100)) {}
+    H.Values = array{1, 100} and R.Events = array{"L", "I", "R"}
+
+assert:
+    R := recorder{}
+    H := array_holder{Values := array{1, 2}}
+    if (set R.RecordHolder("L", H).Values[R.Record("I", 1)] += R.Record("R", 10)) {}
+    H.Values = array{1, 12} and R.Events = array{"L", "I", "R"}
+
+# Growth caused by an index expression happens before that level's element is
+# chased, so the write lands in the grown container on both VMs.
+assert:
+    var Values:[]int = array{1, 2, 3}
+    if (set Values[block:
+        set Values += array{4, 5, 6, 7, 8, 9, 10, 11}
+        0
+    ] = 777) {}
+    Values = array{777, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
+
+assert:
+    var Values:[][]int = array{array{1, 2}, array{3}}
+    if (set Values[0][block:
+        if (set Values[0] += array{4, 5, 6, 7, 8, 9, 10, 11}) {}
+        1
+    ] = 200) {}
+    Values = array{array{1, 200, 4, 5, 6, 7, 8, 9, 10, 11}, array{3}}
+
+# An out-of-range index still fails the assignment.
+assert:
+    R := recorder{}
+    var Values:[]int = array{1, 2, 3}
+    not (set Values[5] = R.Record("C", 9))
+    Values = array{1, 2, 3}
+
+# Native code can remove an element (the Remove* methods of native_deeply_mutable).
+# An array removal keeps the container's storage, so the BPVM checks that the
+# element is still there, not only the storage. A string is copy-on-write and
+# keeps its storage only when it owns its payload alone; a map removal rebuilds
+# the map, which changes its storage.
+
+# The referenced index is past the end after the removal: the VVM fails the
+# assignment and rolls the removal back; the BPVM errs.
+verse_vm_only {
+assert:
+    N := native_deeply_mutable{Array := array{1, 2, 3}}
+    not (set N.Array[2] = block:
+        N.RemoveArrayElement(0)
+        9
+    )
+    N.Array = array{1, 2, 3}
+
+assert:
+    N := native_deeply_mutable{String := "abc"}
+    not (set N.String[2] = block:
+        N.RemoveStringChar(0)
+        'X'
+    )
+    N.String = "abc"
+
+}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{Array := array{1, 2, 3}}
+    if (set N.Array[2] = block:
+        N.RemoveArrayElement(0)
+        9
+    ) {}
+
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{String := "abc"}
+    if (set N.String[2] = block:
+        N.RemoveStringChar(0)
+        'X'
+    ) {}
+
+}
+
+# Removal and append refill the referenced index without changing the storage.
+# This must succeed, not merely allow success, on both VMs and both STM implementations.
+assert:
+    N := native_deeply_mutable{Array := array{1, 2, 3}}
+    N.ReserveArray(16)
+    if (set N.Array[2] = block:
+        N.RemoveArrayElement(0)
+        N.AppendArrayElement(4, false)
+        9
+    ) {}
+    N.Array = array{2, 3, 9}
+
+# The reference names an index, so once a removal has shifted the elements the
+# write lands at that index on both VMs.
+assert:
+    N := native_deeply_mutable{Array := array{1, 2, 3}}
+    if (set N.Array[1] = block:
+        N.RemoveArrayElement(0)
+        9
+    ) {}
+    N.Array = array{2, 9}
+
+# A map key is inserted or updated after the right side runs (see the map
+# insertion sequencing section above), so a key removed there is inserted
+# again, at the end. The VVM may instead treat the removal as invalidating
+# the reference (see NativeDeepMutability.versetest), so both outcomes are allowed.
+assert_success_or_runtime_error:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    if (set N.Map[1] = block:
+        N.RemoveMapKey(1)
+        9
+    ) {}
+    N.Map = map{0 => 3, 2 => 8, 1 => 9}
+
+assert_success_or_runtime_error:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    if (set N.Map[1] = block:
+        N.RemoveMapKey(0)
+        9
+    ) {}
+    N.Map = map{1 => 9, 2 => 8}
+
+# Removing the outer element or key that holds the referenced container, or
+# shifting it, raises the error on both VMs, as does removing any other key of
+# the outer map, which the rebuild relocates.
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{ArrayArray := array{array{1}, array{3, 5, 8}, array{2}}}
+    if (set N.ArrayArray[1][1] = block:
+        N.RemoveArrayArrayElement(0)
+        9
+    ) {}
+
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{ArrayArray := array{array{1}, array{2}, array{3, 5, 8}}}
+    if (set N.ArrayArray[2][1] = block:
+        N.RemoveArrayArrayElement(0)
+        9
+    ) {}
+
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{MapArray := map{0 => array{1}, 1 => array{3, 5, 8}, 2 => array{2}}}
+    if (set N.MapArray[1][1] = block:
+        N.RemoveMapArrayKey(1)
+        9
+    ) {}
+
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{MapArray := map{0 => array{1}, 1 => array{3, 5, 8}, 2 => array{2}}}
+    if (set N.MapArray[1][1] = block:
+        N.RemoveMapArrayKey(0)
+        9
+    ) {}
+
+# The referenced pair is removed and re-inserted under the same key (see the
+# last known divergence above): the write belongs on the orphaned old value.
+# A plain assignment holds no pair across the right side, so the cases are a
+# nested reference and a compound assignment. The BPVM errs in all of them: the
+# rebuilt map has new storage, and the re-inserted key a new position.
+verse_vm_only {
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{MapArray := map{0 => array{1}, 1 => array{3, 5, 8}, 2 => array{2}}}
+    if (set N.MapArray[1][1] = block:
+        N.RemoveMapArrayKey(1)
+        if (set N.MapArray[1] = array{7, 7, 7}) {}
+        9
+    ) {}
+
+# The VVM re-derives the pair by key: the write lands in the re-inserted pair.
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    if (set N.Map[1] += block:
+        N.RemoveMapKey(1)
+        if (set N.Map[1] = 100) {}
+        9
+    ) {}
+    N.Map.Length = 3 and N.Map[1] = 109
+
+# With a different key in the slot, the re-derivation fails and the right side
+# is rolled back.
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    not (set N.Map[1] += block:
+        N.RemoveMapKey(1)
+        if (set N.Map[7] = 100) {}
+        9
+    )
+    N.Map.Length = 3 and N.Map[1] = 5
+}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{MapArray := map{0 => array{1}, 1 => array{3, 5, 8}, 2 => array{2}}}
+    if (set N.MapArray[1][1] = block:
+        N.RemoveMapArrayKey(1)
+        if (set N.MapArray[1] = array{7, 7, 7}) {}
+        9
+    ) {}
+
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    if (set N.Map[1] += block:
+        N.RemoveMapKey(1)
+        if (set N.Map[1] = 100) {}
+        9
+    ) {}
+
+assert_runtime_error("InvalidRef"):
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    if (set N.Map[1] += block:
+        N.RemoveMapKey(1)
+        if (set N.Map[7] = 100) {}
+        9
+    ) {}
+}
+
+# Removing keys before the held pair leaves the rebuilt map with no pair at
+# its position at all. The VVM re-derives the pair by key and writes to it.
+RemoveKeysBeforeHeldPair()<transacts><decides>:void =
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    if (set N.Map[2] += block:
+        N.RemoveMapKey(0)
+        N.RemoveMapKey(1)
+        9
+    ) {}
+    N.Map = map{2 => 17}
+verse_vm_only { assert { RemoveKeysBeforeHeldPair[] } }
+bp_vm_only { assert_runtime_error("InvalidRef") { RemoveKeysBeforeHeldPair[] } }
+
+
+# ==============================================================================
+# `set` outside an assignment
+# ==============================================================================
+
+# Uploads from before 3500 may use `set` outside an assignment, where it
+# evaluates to the location's value. Its left side is derived as an
+# assignment's is: an element that is not there fails, and nothing is written.
+# (Runtime asserts in an explicit `vpackage` cannot be relocated by
+# `--qualify-identifiers`, hence the todo.)
+auto_qualify_todo{
+vpackage(SetOutsideAssignment, /SetOutsideAssignment, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3400):
+    vmodule(SetOutsideAssignmentModule):
+        snippet:
+            assert:
+                var X:int = 3
+                set X
+                Y := set X
+                Y = 3 and X = 3
+
+            assert:
+                var Values:[][]int = array{array{1, 2}, array{3}}
+                V := set Values[0][1]
+                V = 2
+                not (set Values[1][1])
+                Values = array{array{1, 2}, array{3}}
+}

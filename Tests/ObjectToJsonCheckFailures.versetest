@@ -1,0 +1,128 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The failure reports of test_object_to_json_base.Check, which ObjectToJson.versetest only calls
+# with paths and values that match. Check logs one CoroUtils event per failed lookup or mismatch;
+# a field path walks objects by name and arrays by index (ObjectToJson.versetest), so a path that
+# names a missing field, indexes past an array, stops on an array or steps into a scalar finds no
+# value. The messages are the ones the native's Check overloads format.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+json_check_inner := class:
+    Number:int = 3
+
+json_check_object := class(test_object_to_json_base):
+    IntValue:int = 5
+    FloatValue:float = 1.5
+    StringValue:string = "Text"
+    IntArray:[]int = array{1, 2}
+    Inner:json_check_inner = json_check_inner{}
+
+MakeChecked():json_check_object =
+    Obj := json_check_object{}
+    Obj.GenerateJson()
+    Obj
+
+# A matching path logs nothing (as in ObjectToJson.versetest)
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntValue", 5)
+    Obj.Check("FloatValue", 1.5)
+    Obj.Check("StringValue", "Text")
+    Obj.Check("IntArray/1", 2)
+    Obj.Check("Inner/Number", 3)
+    CoroUtils.GetEventLogString() = ""
+
+# A missing field, for each overload
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("Missing", "Text")
+    CoroUtils.GetEventLogString() = "Failed to get string at path (Missing)\n"
+
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("Missing", 1.5)
+    CoroUtils.GetEventLogString() = "Failed to get double at path (Missing)\n"
+
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("Missing", 5)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (Missing)\n"
+
+# A value that differs from the expected one, for each overload
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("StringValue", "Other")
+    CoroUtils.GetEventLogString() = "Did not get expected result for field path StringValue!\nExpected: Other\nResult: Text\n"
+
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntValue", 6)
+    CoroUtils.GetEventLogString() = "Did not get expected result for field path IntValue!\nExpected: 6\nResult: 5\n"
+
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("FloatValue", 2.5)
+    CoroUtils.GetEventLogString() = "Did not get expected result for field path FloatValue!\nExpected: 2.500000\nResult: 1.500000\n"
+
+# A path that steps into a scalar finds nothing
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntValue/Number", 5)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (IntValue/Number)\n"
+
+# A string is not an object path, so a path cannot step into it either
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("StringValue/Length", 4)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (StringValue/Length)\n"
+
+# A path that ends on an array needs an index
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntArray", 1)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (IntArray)\n"
+
+# An index past the end, or one that is not a number, finds nothing, even with more path after it
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntArray/9", 1)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (IntArray/9)\n"
+
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntArray/9/Number", 1)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (IntArray/9/Number)\n"
+
+assert:
+    Obj := MakeChecked()
+    CoroUtils.Reset()
+    Obj.Check("IntArray/First", 1)
+    CoroUtils.GetEventLogString() = "Failed to get integer at path (IntArray/First)\n"
+
+# Without GenerateJson there is no JSON to search; a lookup yields the native's error string
+assert:
+    Obj := json_check_object{}
+    CoroUtils.Reset()
+    Obj.Check("IntValue", "Error: Invalid ObjectJSON!")
+    CoroUtils.GetEventLogString() = ""
+
+# AsJSON serializes the object as a JSON object
+assert:
+    Obj := json_check_object{}
+    Json := Obj.AsJSON()
+    Json[0] = '{'
+    Json[Json.Length - 1] = '}'

@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Overloads must be distinct; types that all accept
+# `false` (`logic`, `?t`, `[]t`, `[k]v`, `true`) are indistinct, and so are types in a subtype
+# relationship. IndistinctOverloads.versetest establishes 3532 for indistinct overloads and the rules
+# for tuples against arrays, maps and options. These cases add:
+# - `logic` against a tuple of two elements: a two-element tuple does not accept `false`, so the
+#   overloads are distinct (both declaration orders);
+# - metatype parameters in a subtype relationship (`subtype(b)` is a subtype of `subtype(a)` when `b`
+#   is a subclass of `a`, and every metatype is a subtype of `type`): indistinct.
+
+assert_valid:
+    a := class {}
+    f(:logic, :a):void={}
+    f(:tuple(a, a), :a):void={}
+
+assert_valid:
+    a := class {}
+    f(:tuple(a, a), :a):void={}
+    f(:logic, :a):void={}
+
+assert_semantic_error(3532):
+    a := class {}
+    b := class(a) {}
+    f(:subtype(a)):void={}
+    f(:subtype(b)):void={}
+
+assert_semantic_error(3532):
+    f(:type):void={}
+    f(:subtype(int)):void={}

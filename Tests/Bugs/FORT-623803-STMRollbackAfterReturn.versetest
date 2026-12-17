@@ -1,17 +1,18 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
-TestArray(Input:[]int)<transacts>:void =
-	var R:[]int = Input
+TestArray(InputValue:[]int)<transacts>:void =
+	var R:[]int = InputValue
 	if:
 		set R[0] = R[0] or Err()
 
-TestGenericArray(Input:[]t where t:type)<transacts>:void =
-	var R:[]t = Input
+TestGenericArray(InputValue:[]t where t:type)<transacts>:void =
+	var R:[]t = InputValue
 	if:
 		set R[0] = R[0] or Err()
 
-TestGenericMap(Input:[int]v where v: type)<transacts>:void =
-	var R:[int]v = Input
+TestGenericMap(InputValue:[int]v where v: type)<transacts>:void =
+	var R:[int]v = InputValue
 	if:
 		set R[0] = R[0] or Err()
 

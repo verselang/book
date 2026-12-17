@@ -1,0 +1,18 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `verse_vm_only`, `bp_vm_only` and `verse_vm_todo` are only expanded in a list of expressions, because they're removed
+# or replaced by any number of expressions. Anywhere else, such as an operand or one side of `:`, they're unknown
+# identifiers or malformed definitions, rather than leaving a node with a missing child.
+assert_semantic_error(3506){ F():int = 1 + verse_vm_only{} }
+assert_semantic_error(3506){ F():int = 1 + bp_vm_only{2} }
+assert_semantic_error(3560, 3549){ F():void = (:verse_vm_only{}) }
+assert_semantic_error(3560){ stub{X:verse_vm_todo{int} = 0} }
+
+# In a block or a parenthesized list they're still expanded.
+assert_valid:
+    F():int =
+        verse_vm_only{}
+        bp_vm_only{}
+        6
+    G():int = (verse_vm_only{1}; bp_vm_only{1})

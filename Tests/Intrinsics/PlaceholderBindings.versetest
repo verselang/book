@@ -1,0 +1,139 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The forms a binding takes besides `X = Value` with a value that is already known: a value that holds placeholders
+# or is itself still waiting, a unification of two containers that binds their elements, and a binding in a branch of
+# a statement-level `if` whose condition waits. Each is a statement of the block that made the placeholder, and no
+# value depends on code that waits on the placeholder it binds. Every expected value is what the same code gives when
+# each placeholder is given its value where it is made. Placeholders unified with each other are in
+# PlaceholderUnification.versetest.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A placeholder bound to a tuple, an array or an option that holds placeholders bound later: code waiting on the
+# container resumes at the first binding and then waits on the element.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    T := MakePlaceholder(tuple(int, int))
+    A := MakePlaceholder([]int)
+    O := MakePlaceholder(?int)
+    Sum := T(0) + T(1)
+    Total := A[0] + A[1] + A.Length
+    Value := O?
+    ValueTwice := Value * 2
+    T = (X, Y)
+    A = array{Y, X}
+    O = option{X}
+    Y = 2
+    X = 1
+    Sum = 3
+    Total = 5
+    ValueTwice = 2
+
+PlaceholderBoundTwice(X:int)<computes>:int = X * 2
+
+# A placeholder bound to a value that is itself still waiting on another placeholder: the result of an operator, the
+# result of a callee and the value of a condition.
+assert:
+    Y := MakePlaceholder(int)
+    A := MakePlaceholder(int)
+    B := MakePlaceholder(int)
+    C := MakePlaceholder(int)
+    Sum := A + B + C
+    A = Y + 1
+    B = PlaceholderBoundTwice(Y)
+    C = (if (Y > 0) then 100 else 200)
+    Y = 2
+    Sum = 107
+
+# Each placeholder is bound to a computation on the one made before it, and the first to a known value last.
+assert:
+    Z := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    X := MakePlaceholder(int)
+    Sum := X + Y + Z
+    X = Y * 2
+    Y = Z * 2
+    Z = 1
+    Sum = 7
+
+# A unification of two tuples binds elementwise: it is `X = 1` and `Y = 2` written as one statement.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    (X, Y) = (1, 2)
+    Sum = 3
+
+# The same for two arrays, and for a tuple inside a tuple beside an element that both sides already know.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    array{X, Y} = array{1, 2}
+    Sum = 3
+
+assert:
+    X := MakePlaceholder(int)
+    S := MakePlaceholder(string)
+    Total := S.Length + X
+    (X, (S, 5)) = (1, ("ab", 5))
+    Total = 3
+
+# Each side holds a placeholder where the other holds a value.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    (X, 2) = (1, Y)
+    Sum = 3
+
+PlaceholderBoundPair(X:int)<computes>:tuple(int, int) = (X, X + 1)
+
+# The tuple of values is the result of a callee: known at once, and still waiting on the callee's own argument.
+assert:
+    A := MakePlaceholder(int)
+    B := MakePlaceholder(int)
+    Sum := A + B
+    (A, B) = PlaceholderBoundPair(4)
+    Sum = 9
+
+assert:
+    Y := MakePlaceholder(int)
+    A := MakePlaceholder(int)
+    B := MakePlaceholder(int)
+    Sum := A + B
+    (A, B) = PlaceholderBoundPair(Y)
+    Y = 4
+    Sum = 9
+
+# A placeholder tuple is bound to a tuple of placeholders, which a second unification of the tuple then binds.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    T := MakePlaceholder(tuple(int, int))
+    Sum := T(0) + T(1)
+    T = (X, Y)
+    T = (1, 2)
+    Sum = 3
+
+# A binding in each branch of a statement-level `if` whose condition waits on another placeholder. A later statement
+# of the same block decides the condition, and the branch it selects then binds.
+assert:
+    Y := MakePlaceholder(int)
+    X := MakePlaceholder(int)
+    Twice := X * 2
+    if (Y > 0) { X = 1 } else { X = 2 }
+    Y = 1
+    Twice = 2
+
+assert:
+    Y := MakePlaceholder(int)
+    X := MakePlaceholder(int)
+    Twice := X * 2
+    if (Y > 0) { X = 1 } else { X = 2 }
+    Y = 0
+    Twice = 4
+}

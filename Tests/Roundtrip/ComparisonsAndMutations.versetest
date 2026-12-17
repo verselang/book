@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Pretty-printing reproduces the source of every comparison operator, compound assignment,
+# `live` mutation and `&` escape (the grammar's Greater, Less, NotEq, Eq, DefOp, Var and Def).
+
+assert_roundtrip{a < b}
+assert_roundtrip{a <= b}
+assert_roundtrip{a > b}
+assert_roundtrip{a >= b}
+assert_roundtrip{a = b}
+assert_roundtrip{a <> b}
+
+assert_roundtrip{set a = b}
+assert_roundtrip{set a += b}
+assert_roundtrip{set a -= b}
+assert_roundtrip{set a *= b}
+assert_roundtrip{set a /= b}
+
+# Var := ("var" ... [Space "live"] | "set" [Space "live"] | ... | "live") Key Space Choice
+assert_roundtrip{var live a:int = b}
+assert_roundtrip{set live a = b}
+assert_roundtrip{live a:int = b}
+
+# Def := ... | ('&' | "..") Space Def
+assert_roundtrip{&a}

@@ -1,0 +1,82 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The arms of a `case` over a union are tested in order, and payload
+# patterns may be value constraints. Union.versetest establishes value patterns and that an arm that
+# repeats an earlier payload case of the same variant is 3616 (ErrSemantic_UnreachableCases).
+# Union/DuplicatePayloadExpressions.versetest and Union/DuplicatePayloadLiterals.versetest cover
+# arithmetic, calls, enumerators and chars; here the repeated payload is a float literal, a tuple
+# element, an `if`, a block with a local definition, a call with a named argument, a `logic{}`
+# comparison, an option and an array. Unions are VVM only.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+verse_vm_only
+{
+assert_semantic_error(3616):
+    u := union{ F : float, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.F(1.5) => 1
+            u.F(1.5) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    T : tuple(int, int) = (1, 2)
+    Pick(U:u):int =
+        case(U):
+            u.N(T(0)) => 1
+            u.N(T(0)) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    B : logic = true
+    Pick(U:u):int =
+        case(U):
+            u.N(if (B?) then 1 else 2) => 1
+            u.N(if (B?) then 1 else 2) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.N(block{X := 1; X}) => 1
+            u.N(block{X := 1; X}) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    G(?A:int = 0)<computes>:int = A
+    Pick(U:u):int =
+        case(U):
+            u.N(G(?A := 1)) => 1
+            u.N(G(?A := 1)) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ L : logic, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.L(logic{1 = 1}) => 1
+            u.L(logic{1 = 1}) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ O : ?int, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.O(option{1}) => 1
+            u.O(option{1}) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ A : []int, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.A(array{1, 2}) => 1
+            u.A(array{1, 2}) => 2
+            _ => 0
+}

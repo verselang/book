@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 bp_vm_only{
 # FAILURE - no arguments and only case-differences
@@ -176,33 +177,29 @@ assert_link_error(9200):
 
 
 ###################
-# These next tests are strange cases. The errors are ultimately because of the same
-# FName aliasing, but they manifest as symbol-not-found errors. This happens because
-# the second function's binding data (ParamProperty) isn't initialized properly in
-# FindOrGenerateFunctionFromFunction(). This will eventually fail codegen, but it'll
-# also mask the aliasing error above. This will all have to be sorted out if we address
-# the larger issue.
+# Functions with matching parameter types that differ only in case (or return type)
+# are rejected directly by FName collision validation before bytecode generation.
 
 # FAILURE - Function differ in case
-assert_link_error(9000, 9000):
+assert_link_error(9200):
     cc<public> := class:
         Function(Value:int):int = Value
         FUNCTION(Value:int):int = 420
 
 # FAILURE - Function differs by return type only
-assert_link_error(9000, 9000):
+assert_link_error(9200):
     cc<public> := class:
         Function(Value:int):int = Value
         FUNCTION(Value:int):float = 42.0
 
 # FAILURE - Function differ in case
-assert_link_error(9000, 9000):
+assert_link_error(9200):
     mm := module:
         Function(Value:int):int = Value
         FUNCTION(Value:int):int = 420
 
 # FAILURE - Function differs by return type only
-assert_link_error(9000, 9000):
+assert_link_error(9200):
     mm := module:
         Function(Value:int):int = Value
         FUNCTION(Value:int):float = 42.0
@@ -399,4 +396,161 @@ vpackage(P0, /A, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3999):
                 Value = 13 or Err()
             assert:
                 spawn{Test()}
+} #auto_qualify_todo
+
+bp_vm_only{
+# Field collisions via StrCrc32 case variants in class, struct, module, and inheritance (>= 4410)
+assert_link_error(9200):
+    c_crc_fields := class:
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:int = 1
+        AaaaaaAaaAAaaaaaAaaaAAAaAAaAAaAAAa:float = 2.0
+
+assert_link_error(9200):
+    s_crc_fields := struct<computes>:
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:int = 1
+        AaaaaaAaaAAaaaaaAaaaAAAaAAaAAaAAAa:float = 2.0
+
+assert_link_error(9200):
+    m_crc_fields := module:
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:int = 1
+        AaaaaaAaaAAaaaaaAaaaAAAaAAaAAaAAAa:float = 2.0
+
+assert_link_error(9200):
+    base_crc := class:
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:int = 1
+    sub_crc := class(base_crc):
+        AaaaaaAaaAAaaaaaAaaaAAAaAAaAAaAAAa:float = 2.0
+
+# Field collisions via unmangled reserved prefixes (RetVal, _Self, __verse_0x)
+assert_link_error(9200):
+    c_retval_prefix := class:
+        RetValField:int = 1
+        RETVALFIELD:float = 2.0
+
+assert_link_error(9200):
+    s_retval_prefix := struct<computes>:
+        RetValField:int = 1
+        RETVALFIELD:float = 2.0
+
+assert_link_error(9200):
+    c_mangled_prefix := class:
+        __verse_0x692B2551_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:int = 1
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:float = 2.0
+
+# Distinct CRCs with case-only differences remain valid
+assert_link_valid():
+    c_distinct_crc := class:
+        Foo:int = 1
+        foo:float = 2.0
+    s_distinct_crc := struct<computes>:
+        Foo:int = 1
+        foo:float = 2.0
+
+# Valid overrides of inherited data members remain valid
+assert_link_valid():
+    base_override_ok := class:
+        X:int = 1
+    sub_override_ok := class(base_override_ok):
+        X<override>:int = 2
+
+# Abstract/concrete same-class case-colliding methods report once per colliding method regardless of order
+assert_link_error(9200):
+    c_abstract_first := class<abstract>:
+        Foo():int
+        FOO():float = 1.0
+
+assert_link_error(9200):
+    c_concrete_first := class<abstract>:
+        Foo():float = 1.0
+        FOO():int
+
+assert_link_error(9200, 9200):
+    c_mixed_three := class<abstract>:
+        Foo():int
+        FOO():int = 1
+        fOO():int = 2
+
+# Cross-hierarchy method collisions: superclass, super + interface, two interfaces, and empty child
+assert_link_error(9200):
+    c_super_async := class:
+        Foo(Value:int)<suspends>:void = {}
+    d_super_async := class(c_super_async):
+        foo(Value:int)<suspends>:void = {}
+
+assert_link_error(9200):
+    base_with_foo := class:
+        Foo()<suspends>:int = 1
+    iface_with_foo := interface:
+        foo()<suspends>:float = 2.0
+    sub_override_and_iface := class(base_with_foo, iface_with_foo):
+        Foo<override>()<suspends>:int = 3
+
+assert_link_error(9200):
+    base_no_own := class:
+        Foo()<suspends>:int = 1
+    iface_no_own := interface:
+        foo()<suspends>:float = 2.0
+    sub_no_own := class(base_no_own, iface_no_own) {}
+
+assert_link_error(9200):
+    iface_one := interface:
+        Foo()<suspends>:int = 1
+    iface_two := interface:
+        foo()<suspends>:float = 2.0
+    impl_two_ifaces := class(iface_one, iface_two) {}
+
+assert_link_error(9200):
+    iface_super := interface:
+        Foo()<suspends>:int = 1
+    iface_sub := interface:
+        foo()<suspends>:float = 2.0
+    base_impl := class(iface_super) {}
+    sub_impl := class(base_impl, iface_sub) {}
+
+# SOL-9082 coerced-override chains remain valid in both class declaration orders
+assert_link_valid():
+    sol9082_a1(t:type) := class:
+        _Init<public>(X:t)<suspends>:void = {}
+    sol9082_b1 := class(sol9082_a1(tuple())):
+        _Init<override>()<suspends>:void = {}
+    sol9082_c1 := class(sol9082_b1):
+        _Init<override>()<suspends>:void = {}
+
+assert_link_valid():
+    sol9082_a2(t:type) := class:
+        _Init<public>(X:t)<suspends>:void = {}
+    sol9082_c2 := class(sol9082_b2):
+        _Init<override>()<suspends>:void = {}
+    sol9082_b2 := class(sol9082_a2(tuple())):
+        _Init<override>()<suspends>:void = {}
+
+# Diamond interface inheritance and multi-level override chains sharing one base prototype remain valid
+assert_link_valid():
+    diamond_root := interface:
+        Foo():int = 0
+        Bar()<suspends>:int = 0
+    diamond_left := interface(diamond_root) {}
+    diamond_right := interface(diamond_root) {}
+    chain_0 := class(diamond_left, diamond_right):
+        Foo<override>():int = 1
+        Bar<override>()<suspends>:int = 1
+    chain_1 := class(chain_0):
+        Foo<override>():int = 2
+        Bar<override>()<suspends>:int = 2
+    chain_2 := class(chain_1):
+        Foo<override>():int = 3
+        Bar<override>()<suspends>:int = 3
+} #bp_vm_only
+
+# Pre-4410 packages preserve legacy behavior
+auto_qualify_todo{
+vpackage(PPre4410, /Pre4410C04, ?UploadedAtFNVersion:=4400):
+    vmodule(M):
+        snippet:
+            c_legacy_retval := class:
+                RetValField:int = 1
+                RETVALFIELD:int = 2
+            assert:
+                Obj := c_legacy_retval{}
+                Obj.RetValField = 2 or Obj.RetValField = 1
 } #auto_qualify_todo

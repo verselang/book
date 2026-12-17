@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    A float refinement clause compares the refined definition with a bound; `Inf` may be written on
+    either side (WhereConstrainedFloats.versetest uses `Inf > _X`). When `Inf` is compared with
+    something other than the refined definition the clause constrains nothing, and an unsupported
+    clause is 3502 (Where/NonComparison.versetest, WhereConstrainedInts.versetest).
+
+assert_semantic_error(3502):
+    t := type{_X:float where Inf > 1.0}
+
+assert_valid:
+    t := type{_X:float where Inf > _X}

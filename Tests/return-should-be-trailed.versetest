@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -11,7 +12,7 @@ box := class:
 Bar(Box:box)<transacts>:int = Box.X
 
 Foo(Box:box)<suspends>:int =
-    await{Box.X}
+    await{Box.X > 0}
     var X:int = 1234
     if (Bar(Box); 1=1) { set X = 0 }
     X = 0 or Err()

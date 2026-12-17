@@ -1,0 +1,97 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestUFunctionMarshalling }
+
+# What the BPVM checks and visits in a dynamically typed (`any` or `comparable`) value: the objects it
+# holds, wherever they are nested.
+#
+# `MakeNull(t)` (VerseTestScriptCmd.native.verse) makes the null object reference that no Verse expression
+# can make. Reading a null object is a runtime error ("Internal"), as Tests/Bugs/FORT-721882-CallingFunctionWithNullObject.versetest
+# shows for a field; here the null object is inside an array, a map, a tuple or a struct held by an `any` field,
+# and reading the field checks every object the value holds.
+#
+# `TestForEachSubobject` visits the objects a dynamically typed value holds, counted as in
+# Tests/Bugs/FORT-1033995-ReinstancingCrashInForEachSubobject.versetest: a value with no object in it has none.
+#
+# MakeNull and TestForEachSubobject are BPVM-only, as in those two tests.
+
+validity_object := class<unique>:
+    Method():void={}
+
+validity_struct := struct:
+    Object:validity_object
+
+any_holder := class:
+    Value:any
+
+subobject_visitor := class:
+    var VisitedSubobjects:int = 0
+    OnSubobject(Subobject:any):void=
+        set VisitedSubobjects += 1
+
+CountSubobjects(Value:any):int=
+    Visitor := subobject_visitor{}
+    TestForEachSubobject(Value, Visitor.OnSubobject)
+    return Visitor.VisitedSubobjects
+
+validity_target := class:
+    var Stored:?comparable = false
+    Store(X:comparable)<transacts>:void =
+        set Stored = option{X}
+
+bp_vm_only {
+NullObject:validity_object = MakeNull(validity_object)
+
+# A dynamically typed value is read only when every object it holds is set.
+assert_runtime_error("Internal"):
+    H := any_holder{Value := array{validity_object{}, NullObject}}
+    CountSubobjects(H.Value) = 0
+assert_runtime_error("Internal"):
+    H := any_holder{Value := map{1 => validity_object{}, 2 => NullObject}}
+    CountSubobjects(H.Value) = 0
+assert_runtime_error("Internal"):
+    H := any_holder{Value := (1, NullObject)}
+    CountSubobjects(H.Value) = 0
+assert_runtime_error("Internal"):
+    H := any_holder{Value := validity_struct{Object := NullObject}}
+    CountSubobjects(H.Value) = 0
+
+# The same containers holding only set objects are read, and hold their objects.
+assert:
+    H := any_holder{Value := array{validity_object{}, validity_object{}}}
+    CountSubobjects(H.Value) = 2
+assert:
+    H := any_holder{Value := (1, validity_object{})}
+    CountSubobjects(H.Value) = 1
+assert:
+    H := any_holder{Value := validity_struct{Object := validity_object{}}}
+    CountSubobjects(H.Value) = 1
+
+# Characters hold no objects.
+assert:
+    CountSubobjects('a') = 0
+    CountSubobjects(0u0063) = 0
+    CountSubobjects(array{'a', 'b'}) = 0
+
+# An `any` nested in an `any` (the text form `any(<type>(<value>))`, TestUFunctionMarshalling/DynamicNested.versetest)
+# holds the objects of the value inside it.
+assert:
+    T := validity_target{}
+    CallUFunctionByName(T, "Store any(object(/Script/CoreUObject.Default__Object))") = ""
+    CountSubobjects(T.Stored?) = 1
+assert:
+    T := validity_target{}
+    CallUFunctionByName(T, "Store any(int64(5))") = ""
+    CountSubobjects(T.Stored?) = 0
+
+# An option of an object is a `comparable` map key: options of the same object are equal and find the same
+# entry: map lookup is by an equal key, and options and `<unique>` objects are comparable.
+#
+assert:
+    O := validity_object{}
+    M:[comparable]int = map{option{O} => 1, option{validity_object{}} => 2}
+    M[option{O}] = 1
+    not M[option{validity_object{}}]
+}

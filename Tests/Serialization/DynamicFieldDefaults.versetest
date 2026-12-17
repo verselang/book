@@ -1,0 +1,92 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+# Roundtrips of `comparable` fields that have container defaults, with delta serialization on.
+# SerializeAndDeserialize (TestSerialization.native.verse) roundtrips an instance of a subclass of
+# serializable_class, and Comparable.versetest establishes that every comparable value kind used here
+# survives the roundtrip in every serialization mode. With delta serialization a field is compared with
+# its default; this file checks that the roundtrip still gives back the instance's own value when it
+# equals the default, when it differs from the default but has the default's type, and when it has
+# another type. Dynamically typed values are compared by component
+# (Comparable/Dynamic.versetest).
+
+dynamic_defaults := class(serializable_class):
+    Float:comparable = 1.5
+    Option:comparable = option{1}
+    Array:comparable = array{1, 2}
+    Map:comparable = map{1 => "a", 2 => "b"}
+    Tuple:comparable = (1, "a")
+    Nested:comparable = array{option{map{1 => (2, 3.0)}}}
+
+SameValues(A:dynamic_defaults, B:dynamic_defaults)<transacts><decides>:void =
+    A.Float = B.Float
+    A.Option = B.Option
+    A.Array = B.Array
+    A.Map = B.Map
+    A.Tuple = B.Tuple
+    A.Nested = B.Nested
+
+RoundTrips(Instance:dynamic_defaults)<transacts><decides>:void =
+    for (Mode : array{serialization_mode.VersionedBinary, serialization_mode.UnversionedBinary, serialization_mode.Text}):
+        SameValues[Instance, SerializeAndDeserialize(Instance, dynamic_defaults, ?Mode:=Mode, ?EnableDeltaSerialization:=true)]
+
+# Every field equals its default.
+assert:
+    RoundTrips[dynamic_defaults{}]
+
+# Every field has its default's type and another value.
+assert:
+    Changed := dynamic_defaults:
+        Float := 2.5
+        Option := option{2}
+        Array := array{1, 3}
+        Map := map{1 => "a", 2 => "c"}
+        Tuple := (1, "b")
+        Nested := array{option{map{1 => (2, 4.0)}}}
+    RoundTrips[Changed]
+
+# Containers of another size than the default.
+assert:
+    Resized := dynamic_defaults:
+        Array := array{1, 2, 3}
+        Map := map{1 => "a"}
+        Nested := array{option{map{3 => (2, 3.0)}}}
+    RoundTrips[Resized]
+
+# Values of another type than the default.
+assert:
+    Retyped := dynamic_defaults:
+        Float := 2
+        Option := "x"
+        Array := map{1 => 2}
+        Map := false
+        Tuple := array{1, 2}
+    RoundTrips[Retyped]
+# A struct value in a `comparable` field. The serialized data refers to the struct type, which is
+# passed in the imports, as Option.versetest passes the objects an instance refers to.
+dynamic_point := struct:
+    X:int = 0
+
+struct_holder := class(serializable_class):
+    Struct:comparable = dynamic_point{X := 1}
+
+assert:
+    Instance := struct_holder{Struct := dynamic_point{X := 2}}
+    Out := SerializeAndDeserialize(Instance, struct_holder, ?Imports:=array{any(dynamic_point)})
+    Out.Struct = Instance.Struct
+
+assert:
+    Instance := struct_holder{Struct := array{dynamic_point{X := 2}, dynamic_point{}}}
+    Out := SerializeAndDeserialize(Instance, struct_holder, ?Imports:=array{any(dynamic_point)}, ?EnableDeltaSerialization:=true)
+    Out.Struct = Instance.Struct
+# An array whose elements have different types is an array of `comparable`, so its elements are
+# themselves dynamically typed.
+mixed_holder := class(serializable_class):
+    Mixed:comparable = false
+
+assert:
+    Instance := mixed_holder{Mixed := array{1, "x", 2.5}}
+    for (Mode : array{serialization_mode.VersionedBinary, serialization_mode.UnversionedBinary, serialization_mode.Text}):
+        SerializeAndDeserialize(Instance, mixed_holder, ?Mode:=Mode).Mixed = Instance.Mixed

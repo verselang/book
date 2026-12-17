@@ -1,0 +1,69 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestUFunctionMarshalling }
+
+# The failure results of the TestUFunctionMarshalling natives. Their declarations say they return an
+# empty string on success and an error message otherwise; TestUFunctionMarshalling.versetest covers
+# the successes. Here every call is one that cannot succeed, so each must return a message.
+
+error_target := class<computes>:
+    M0():void =
+        CoroUtils.LogEvent("M0;")
+
+# Module-toplevel objects are UObjects (TestUFunctionMarshalling.versetest)
+ErrorTarget:error_target = error_target{}
+
+ModuleFunction():void = {}
+
+verse_vm_only {
+# No method of the class has the display name `Missing`
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    not CallUFunctionByName(ErrorTarget, "Missing") = ""
+    CoroUtils.GetEventLogString() = ""
+
+# A value that is not a function
+assert:
+    not CallMethodValue(1, "") = ""
+
+# A function that is not a method has no object to call it on
+assert:
+    not CallMethodValue(ModuleFunction, "") = ""
+
+# An instance that is not module-toplevel and has no native ancestor is not a UObject, and the call
+# fails. Under the harness flag --uobject-probability the VVM makes some such instances UObjects
+# (verse.UObjectProbablity, OpNewObject in VVMInterpreter.cpp), and then the call is the success
+# case below, so the outcome depends on IsUObject. With the default flags the instance is never a
+# UObject and the failure is asserted.
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    Local:error_target = error_target{}
+    if (IsUObject[Local]):
+        CallMethodValue(Local.M0, "") = ""
+        CoroUtils.GetEventLogString() = "M0;"
+    else:
+        not CallMethodValue(Local.M0, "") = ""
+        CoroUtils.GetEventLogString() = ""
+
+# With the default flags the instance is a VObject (GlobalVariables.versetest checks the same way)
+assert:
+    if (GetCVarUObjectProbability() = 0.0):
+        Local:error_target = error_target{}
+        not IsUObject[Local]
+
+# The success case still works alongside the failures
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    CallMethodValue(ErrorTarget.M0, "") = ""
+    CoroUtils.GetEventLogString() = "M0;"
+}
+
+bp_vm_only {
+# CallMethodValue resolves the method through the VerseVM, so on the BPVM it always fails
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    not CallMethodValue(ErrorTarget.M0, "") = ""
+    CoroUtils.GetEventLogString() = ""
+}

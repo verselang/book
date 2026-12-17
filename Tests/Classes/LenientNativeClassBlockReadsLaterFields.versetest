@@ -1,0 +1,48 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A class block of a Verse class derived from a native (UObject) class that reads fields declared after it.
+# With UObject leniency the block runs before those fields are initialized (on the VVM with
+# verse.UObjectLeniency=true, class fields and blocks are evaluated together), so each read
+# waits until the field is set: a Verse-typed field (an object, a function value) and `var` fields resolve through
+# the native constructor wrapper's placeholders (VVMInterpreter.cpp UnifyField and InitializeVar, the
+# FVerseProperty cases on a UObject). Without leniency the block runs after every field. Either way the block
+# sees each field's value, as Tests/LenientClassConstruction.versetest (`a_test`, a block reading a later field
+# and setting a later `var`; `lenient_native_method_self_test` for native_uobject) establishes; the expected
+# values follow from the defaults below.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+lnb_item := class:
+    N:int = 7
+
+LnbDouble(X:int)<transacts>:int = 2 * X
+
+lnb_reader := class(native_uobject):
+    block:
+        set SeenInt = I
+        set SeenItem = Item.N
+        set SeenFn = Fn(4)
+        set SeenVar = V
+        set SeenVarItem = VItem.N
+        set SeenStr = S
+    I:int = 3
+    S:string = "abc"
+    Item:lnb_item = lnb_item{}
+    Fn:type{_(:int)<transacts>:int} = LnbDouble
+    var V:int = 5
+    var VItem:lnb_item = lnb_item{N := 9}
+    var SeenInt:int = 0
+    var SeenItem:int = 0
+    var SeenFn:int = 0
+    var SeenVar:int = 0
+    var SeenVarItem:int = 0
+    var SeenStr:string = ""
+
+assert:
+    R := lnb_reader{}
+    R.SeenInt = 3
+    R.SeenItem = 7
+    R.SeenFn = 8
+    R.SeenVar = 5
+    R.SeenVarItem = 9
+    R.SeenStr = "abc"

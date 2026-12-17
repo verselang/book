@@ -1,0 +1,22 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A named parameter with a default in a function type keeps its name in the digest, and its default
+# value becomes `external {}`, as default values of fields and data do. DigestGeneration.versetest
+# establishes both forms ("Named parameters in function types keep their names"; `= external {}`);
+# DefaultNamed.versetest establishes function types with defaulted named parameters.
+
+assert_digest_generated
+{
+    vpackage(P0, /Qux, ?Scope := PublicAPI):
+        snippet:
+            Foo<public>(Bar:type{_(?Baz:int = 1):void}):void = {}
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Qux
+        Foo<public>(Bar:type{_(?Baz:int = external {}):void}):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Qux
+        Foo<public>(Bar:type{_(?Baz:int = external {}):void}):void = external {}
+}

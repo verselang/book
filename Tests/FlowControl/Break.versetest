@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Validate that the break macro must be used without any macro clauses.
 assert_valid               { f():void={ loop {break            } } }
@@ -182,6 +183,15 @@ assert_semantic_error(3658, 3513):
             # break not in code block
             if (@ignore_unreachable break):
                 42
+
+
+# break across a for loop means the loop can produce false
+assert_semantic_error(3510):
+    F():int =
+        loop:
+            for (I := 1..3):
+                break
+            return 3
 
 
 ############################################

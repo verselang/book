@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# verse_vm_only{...} and bp_vm_only{...} hold code that is compiled only for
+# one VM. An empty one holds no code, so it adds
+# nothing on either VM and the surrounding definition stays valid.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert_valid:
+    F():void =
+        verse_vm_only{}
+        bp_vm_only{}
+
+G():int =
+    verse_vm_only{}
+    bp_vm_only{}
+    3
+
+assert:
+    G() = 3

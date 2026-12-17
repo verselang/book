@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # -----------------------------------------------------------------------
 # Valid declarations: @deprecated and @deprecated{Message := "..."} on each supported scope
@@ -255,7 +256,7 @@ assert_semantic_error(3695):
             m := module:
                 F<public>():?c = false
 
-# A deprecated override does not shield the base's cutoff
+# Overriding a discontinued definition at or above its cutoff is an error like any other use
 assert_semantic_error(3695):
     vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2500):
         snippet:
@@ -263,7 +264,6 @@ assert_semantic_error(3695):
                 @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
                 F<public>():void = {}
             child_class := class(base_class):
-                @deprecated{Message := "Use H instead.", DiscontinuedAtFNVersion := 2000}
                 F<override>():void = {}
 
 # -----------------------------------------------------------------------
@@ -482,17 +482,189 @@ assert_valid:
         Caller<public>():void = Helper()
 
 # -----------------------------------------------------------------------
-# Overriding deprecated functions/members: warn only when override is not deprecated
+# @deprecated on a `using` acknowledges importing a deprecated module
+# -----------------------------------------------------------------------
+
+# The acknowledged `using` does not warn.
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
+
+# The acknowledgment covers the `using` only: a use of the module's members still warns.
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module:
+                Helper<public>():void = {}
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
+            F():void = Helper()
+
+# A deprecated definition may use the acknowledged module's members, as it may use any deprecated definition.
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module:
+                Helper<public>():void = {}
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
+            @deprecated{Message := "Use NewF instead."}
+            F():void = Helper()
+
+# The identifier form of `using` and the message form of the attribute are acknowledged the same way.
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+            @deprecated{Message := "Acknowledged."}
+            using{DeprecatedModule}
+
+# The acknowledgment covers every segment the `using` names, so a dotted path through a deprecated module is silent.
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            Outer<public> := module:
+                Inner<public> := module{}
+            @deprecated
+            using{Outer.Inner}
+
+# The acknowledgment covers the import, so a deprecated value referenced in the attributes of the `using` still warns.
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            Old<public> := module:
+                Reason<public>:string = "Use NewModule instead."
+            @deprecated{Message := Reason}
+            using{Old}
+
+# `deprecated` is an @attribute, so the <specifier> form is rejected on a `using` as it is on a definition, and the import still warns.
+assert_semantic_error(3604, 2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            Old<public> := module{}
+            using{Old}<deprecated>
+
+# The attributes are checked even when the `using` does not resolve.
+assert_semantic_error(3587, 3604):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            using{/Verse.org/Native}
+            @doc("Not an acknowledgment.")
+            using{/Verse.org/A/Missing}
+
+# Acknowledging one deprecated module does not silence another `using`.
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+            @deprecated{Message := "Use NewOther instead."}
+            OtherModule<public> := module{}
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
+            using{/Verse.org/A/OtherModule}
+
+# @deprecated on a `using` of a module that is not deprecated warns.
+assert_semantic_error(2309):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            LiveModule<public> := module{}
+            @deprecated
+            using{/Verse.org/A/LiveModule}
+
+# Other attributes are still not allowed on a `using`, and the unacknowledged deprecated `using` warns.
+assert_semantic_error(3604, 2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            using{/Verse.org/Native}
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+            @doc("Not an acknowledgment.")
+            using{/Verse.org/A/DeprecatedModule}
+
+# A creator package cannot acknowledge a deprecation: `deprecated` is epic_internal, and the `using` still warns.
+assert_semantic_error(2009, 3593):
+    vpackage(P0, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module:
+                Helper<public>():void = {}
+    vpackage(P1, /Creator, ?Scope:=PublicUser, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
+
+# -----------------------------------------------------------------------
+# Overriding deprecated functions/members: the override inherits the deprecation. A user package hears that it
+# overrides a deprecated definition, an API package (the default scope of a bare snippet) implements its own
+# deprecated members without a warning.
 # -----------------------------------------------------------------------
 
 assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void = {}
+            child_class := class(base_class):
+                F<override>():void = {}
+
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use Y instead."}
+                X<public>:int = 0
+            child_class := class(base_class):
+                X<override>:int = 1
+
+# An override inside a deprecated class is deprecated with it
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void = {}
+            @deprecated{Message := "Use other_class instead."}
+            child_class := class(base_class):
+                F<override>():void = {}
+
+# So is an override inside a deprecated module, body included
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use H instead."}
+                G<public>():void = {}
+                @deprecated{Message := "Use K instead."}
+                F<public>():void = {}
+            @deprecated{Message := "Use NewModule instead."}
+            OldModule := module:
+                child_class := class(base_class):
+                    F<override>():void = { G() }
+
+assert_valid:
     base_class := class:
         @deprecated{Message := "Use G instead."}
         F<public>():void = {}
     child_class := class(base_class):
         F<override>():void = {}
 
-assert_valid:
+# -----------------------------------------------------------------------
+# @deprecated on an override is an error (3706): like accessibility, the marker belongs on the overridden definition
+# -----------------------------------------------------------------------
+
+assert_semantic_error(3706):
     base_class := class:
         @deprecated{Message := "Use G instead."}
         F<public>():void = {}
@@ -500,23 +672,15 @@ assert_valid:
         @deprecated{Message := "Use H instead."}
         F<override>():void = {}
 
-# Bare @deprecated on the override also suppresses the warning
-assert_valid:
+# Whether or not the overridden definition is deprecated
+assert_semantic_error(3706):
     base_class := class:
-        @deprecated{Message := "Use G instead."}
         F<public>():void = {}
     child_class := class(base_class):
         @deprecated
         F<override>():void = {}
 
-assert_semantic_error(2009):
-    base_class := class:
-        @deprecated{Message := "Use Y instead."}
-        X<public>:int = 0
-    child_class := class(base_class):
-        X<override>:int = 1
-
-assert_valid:
+assert_semantic_error(3706):
     base_class := class:
         @deprecated{Message := "Use Y instead."}
         X<public>:int = 0
@@ -524,11 +688,178 @@ assert_valid:
         @deprecated{Message := "Use Z instead."}
         X<override>:int = 1
 
+assert_semantic_error(3706):
+    interface1 := interface:
+        F<public>():void
+    class1 := class(interface1):
+        @deprecated{Message := "Use H instead."}
+        F<override>():void = {}
+
+# A cutoff is a marker like any other. The package sits below the cutoff so the override itself is not a discontinued use.
+assert_semantic_error(3706):
+    vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
+                F<public>():void = {}
+            child_class := class(base_class):
+                @deprecated{Message := "Use H instead.", DiscontinuedAtFNVersion := 2000}
+                F<override>():void = {}
+
+# Every override in a chain
+assert_semantic_error(3706, 3706):
+    base_class := class:
+        F<public>():void = {}
+    mid_class := class(base_class):
+        @deprecated{Message := "Use H instead."}
+        F<override>():void = {}
+    leaf_class := class(mid_class):
+        @deprecated{Message := "Use H instead."}
+        F<override>():void = {}
+
+# The class of the override may carry the marker, the override may not
+assert_semantic_error(3706):
+    base_class := class:
+        F<public>():void = {}
+    @deprecated{Message := "Use other_class instead."}
+    child_class := class(base_class):
+        @deprecated{Message := "Use H instead."}
+        F<override>():void = {}
+
+# The marker on an override never governed its body: the base decides, so a live base leaves the body live
+assert_semantic_error(3706, 2009):
+    base_class := class:
+        @deprecated{Message := "Use H instead."}
+        G<public>():void = {}
+        F<public>():void = {}
+    child_class := class(base_class):
+        @deprecated{Message := "Use K instead."}
+        F<override>():void = { G() }
+
+# A digest is compiled by every consumer and is not checked
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI, ?Role:=External):
+        snippet:
+            base_class<public> := class:
+                F<public>():void = external {}
+            child_class<public> := class(base_class):
+                @deprecated{Message := "Use H instead."}
+                F<override>():void = external {}
+
+# Nor when a source package derives from the digest class, which links the digest's overrides under the source package
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI, ?Role:=External):
+        snippet:
+            base_class<public> := class:
+                F<public>():void = external {}
+            child_class<public> := class(base_class):
+                @deprecated{Message := "Use H instead."}
+                F<override>():void = external {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            my_class := class(child_class):
+                F<override>():void = {}
+
+# -----------------------------------------------------------------------
+# The body of an override of a deprecated definition is deprecated with it: references to other deprecated
+# definitions inside it do not warn, in user and API packages alike. The body of a live override still warns.
+# -----------------------------------------------------------------------
+
+# User package: one warning at the override line, none for the calls in the body
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewHelper instead."}
+            Helper():void = {}
+            base_class := class:
+                @deprecated{Message := "Use H instead."}
+                G<public>():void = {}
+                @deprecated{Message := "Use K instead."}
+                F<public>():void = {}
+            child_class := class(base_class):
+                F<override>():void = { G(); Helper() }
+
+# User package: the body of a live override warns at the call
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use H instead."}
+                G<public>():void = {}
+                F<public>():void = {}
+            child_class := class(base_class):
+                F<override>():void = { G() }
+
+# Creator package overriding Epic API: one warning at the override line, none for the call in the body
+assert_semantic_error(2009):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use H instead."}
+                G<public>():void = {}
+                @deprecated{Message := "Use K instead."}
+                F<public>():void = {}
+    vpackage(P1, /Creator, ?Scope:=PublicUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            my_class := class(base_class):
+                F<override>():void = { G() }
+
+# Creator package: the body of a live override warns at the call
+assert_semantic_error(2009):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use H instead."}
+                G<public>():void = {}
+                F<public>():void = {}
+    vpackage(P1, /Creator, ?Scope:=PublicUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            my_class := class(base_class):
+                F<override>():void = { G() }
+
+# API package: nothing warns
+assert_valid:
+    @deprecated{Message := "Use NewHelper instead."}
+    Helper():void = {}
+    base_class := class:
+        @deprecated{Message := "Use H instead."}
+        G<public>():void = {}
+        @deprecated{Message := "Use K instead."}
+        F<public>():void = {}
+    child_class := class(base_class):
+        F<override>():void = { G(); Helper() }
+
+# API package: the body of a live override warns at the call
+assert_semantic_error(2009):
+    base_class := class:
+        @deprecated{Message := "Use H instead."}
+        G<public>():void = {}
+        F<public>():void = {}
+    child_class := class(base_class):
+        F<override>():void = { G() }
+
+# Suppression covers the warning alone: a discontinued definition is an error inside the override body too
+assert_semantic_error(2009, 3695):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2500):
+        snippet:
+            base_class := class:
+                @deprecated{Message := "Use H instead.", DiscontinuedAtFNVersion := 2000}
+                G<public>():void = {}
+                @deprecated{Message := "Use K instead."}
+                F<public>():void = {}
+            child_class := class(base_class):
+                F<override>():void = { G() }
+
 # -----------------------------------------------------------------------
 # use-of-deprecated-definitions and use-of-discontinued-definitions metadata.
 # Mirrors the use-of-experimental-definitions checks in experimental.versetest.
-# The telemetry walk records every reference to a @deprecated definition in a
-# user-scope package; warning/error suppression is irrelevant to the tracker.
+# The telemetry walk records every reference from a user-scope package to a @deprecated
+# Epic API definition; warning/error suppression is irrelevant to the tracker, and a user
+# package's own @deprecated definitions are not Epic API.
 # -----------------------------------------------------------------------
 
 # No @deprecated references -> no metadata
@@ -545,14 +876,73 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDe
             @deprecated{Message := "Use NewX instead."}
             X:int = 1
 
-# Reference from a deprecated caller suppresses the warning but is still tracked
-assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+# A user package's own @deprecated definition is not Epic API, so a reference to it is not tracked
+assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=false):
     vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
         snippet:
             @deprecated{Message := "Use NewX instead."}
             X:int = 1
             @deprecated{Message := "Use G instead."}
             F():int = X
+
+# Reference from a deprecated caller suppresses the warning but is still tracked
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewX instead."}
+            X<public>:int = 1
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use G instead."}
+            F():int = X
+
+# A call through an API override resolves to the deprecated definition it overrides, which carries the only marker
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void = {}
+            child_class<public> := class(base_class):
+                F<override>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use H instead."}
+            Use(C:child_class):void = C.F()
+
+# The same through the user package's own override
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use G instead."}
+                F<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            my_class := class(base_class):
+                F<override>():void = {}
+            @deprecated{Message := "Use H instead."}
+            Use(C:my_class):void = C.F()
+
+# A suppressed call inside an override body is still tracked. The override is of a live definition so the body
+# call is the only deprecated reference.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            base_class<public> := class:
+                @deprecated{Message := "Use H instead."}
+                G<public>():void = {}
+                F<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
+            @deprecated{Message := "Use other_class instead."}
+            my_class := class(base_class):
+                F<override>():void = { G() }
 
 # Cross-package reference from a deprecated caller
 assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
@@ -567,37 +957,49 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDef
 
 # The bucket follows ?CurrentFNVersion, not the package's pin
 assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use d instead.", DiscontinuedAtFNVersion := 2000}
-            c := class<computes>{}
+            c<public> := class<computes>{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use NewX instead.", DiscontinuedAtFNVersion := 2000}
             X:?c=false
 
 # Below the cutoff the same definition is just deprecated
 assert_valid(?CurrentFNVersion:=1000, ?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use d instead.", DiscontinuedAtFNVersion := 2000}
-            c := class<computes>{}
+            c<public> := class<computes>{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use NewX instead.", DiscontinuedAtFNVersion := 2000}
             X:?c=false
 
 # Exactly at the cutoff already counts as discontinued (the comparison is >=)
 assert_valid(?CurrentFNVersion:=2000, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use d instead.", DiscontinuedAtFNVersion := 2000}
-            c := class<computes>{}
+            c<public> := class<computes>{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use NewX instead.", DiscontinuedAtFNVersion := 2000}
             X:?c=false
 
 # No DiscontinuedAtFNVersion means no cutoff to reach, however high the current release is.
 assert_valid(?CurrentFNVersion:=999999, ?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2500):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use d instead."}
-            c := class<computes>{}
+            c<public> := class<computes>{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2500, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use NewX instead."}
             X:?c=false
 
@@ -612,6 +1014,67 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDe
         snippet:
             @deprecated{Message := "Use G instead."}
             F(:A.class1):void = {}
+
+# A `using` of a deprecated module is a tracked use on its own, with no member referenced. The
+# acknowledgment silences the warning only.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
+
+# The identifier form of `using` is tracked the same way.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated
+            using{A.DeprecatedModule}
+
+# An `import` of a deprecated module is tracked the same way. An alias cannot carry @deprecated,
+# so the import sits in a deprecated module of its own to not warn.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            DeprecatedModule<public> := module{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated{Message := "Use NewHolder instead."}
+            Holder := module:
+                Alias := import(/Verse.org/A/DeprecatedModule)
+
+# A `using` of a module that is not deprecated is not tracked.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            OtherModule<public> := module{}
+            using{/Verse.org/A/OtherModule}
+
+# Nor is an `import` of one.
+assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=false):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            OtherModule<public> := module{}
+            Alias := import(/Verse.org/A/OtherModule)
+
+# The bucket of a `using` follows the module's cutoff like any other use.
+assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewModule instead.", DiscontinuedAtFNVersion := 2000}
+            DeprecatedModule<public> := module{}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            @deprecated
+            using{/Verse.org/A/DeprecatedModule}
 
 # -----------------------------------------------------------------------
 # Propagation through non-module containers.
@@ -628,11 +1091,14 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDe
 
 # Method call on an instance of a @deprecated class is recorded.
 assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use class2 instead."}
-            class1 := class:
+            class1<public> := class:
                 Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead."}
             F():void =
                 C1 := class1{}
@@ -640,11 +1106,14 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDef
 
 # Field access on a @deprecated struct is recorded.
 assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use struct2 instead."}
-            struct1 := struct:
+            struct1<public> := struct:
                 x<public>:int = 0
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead."}
             F():int =
                 Inst := struct1{x := 1}
@@ -652,10 +1121,13 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDef
 
 # Enumerator reference of a @deprecated enum is recorded.
 assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use enum2 instead."}
-            enum1 := enum{Apple, Banana}
+            enum1<public> := enum{Apple, Banana}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use Y instead."}
             X:enum1 = enum1.Apple
 
@@ -663,24 +1135,30 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDef
 # propagates to its descendants. (Verse doesn't yet allow nested class
 # definitions per V3502, so this exercises module-in-module nesting.)
 assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use outer2 instead."}
-            outer := module:
+            outer<public> := module:
                 inner<public> := module:
                     Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead."}
             F():void = outer.inner.Foo()
 
 # Propagation does NOT flow upward: a class with one @deprecated member is not
 # itself deprecated, so references to other members do not record telemetry.
 assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
-            class1 := class:
+            class1<public> := class:
                 @deprecated{Message := "Use Bar instead."}
                 Foo<public>():void = {}
                 Bar<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             F():void =
                 C1 := class1{}
                 C1.Bar()
@@ -688,11 +1166,14 @@ assert_valid(?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDe
 # Members of a @deprecated class at/above DiscontinuedAtFNVersion route to the
 # discontinued bucket, matching the inline-attribute cases above.
 assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use class2 instead.", DiscontinuedAtFNVersion := 2000}
-            class1 := class:
+            class1<public> := class:
                 Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
             F():void =
                 C1 := class1{}
@@ -702,12 +1183,15 @@ assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?
 
 # The container's earlier cutoff governs its member, even though the member has a marker of its own.
 assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use class2 instead.", DiscontinuedAtFNVersion := 2000}
-            class1 := class:
+            class1<public> := class:
                 @deprecated{Message := "Use Bar instead.", DiscontinuedAtFNVersion := 3000}
                 Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
             F():void =
                 C1 := class1{}
@@ -715,12 +1199,15 @@ assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?
 
 # A member marker without a cutoff does not shield the member from its container's cutoff.
 assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use class2 instead.", DiscontinuedAtFNVersion := 2000}
-            class1 := class:
+            class1<public> := class:
                 @deprecated{Message := "Use Bar instead."}
                 Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
             F():void =
                 C1 := class1{}
@@ -728,12 +1215,15 @@ assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?
 
 # The member's earlier cutoff makes it discontinued while its container is still just deprecated
 assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use class2 instead.", DiscontinuedAtFNVersion := 3000}
-            class1 := class:
+            class1<public> := class:
                 @deprecated{Message := "Use Bar instead.", DiscontinuedAtFNVersion := 2000}
                 Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead.", DiscontinuedAtFNVersion := 2000}
             F():void =
                 C1 := class1{}
@@ -741,13 +1231,16 @@ assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=true, ?E
 
 # Transitive: the outermost module's cutoff reaches a member two levels down that sets a later one.
 assert_valid(?CurrentFNVersion:=2500, ?ExpectUseOfDeprecatedDefinition:=false, ?ExpectUseOfDiscontinuedDefinition:=true):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use outer2 instead.", DiscontinuedAtFNVersion := 2000}
-            outer := module:
+            outer<public> := module:
                 inner<public> := module:
                     @deprecated{Message := "Use Bar instead.", DiscontinuedAtFNVersion := 3000}
                     Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1000, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead."}
             F():void = outer.inner.Foo()
 
@@ -827,15 +1320,17 @@ assert_semantic_error(3695, 3695, 3695):
 
 # Override of a method in a @deprecated base class. Three V2009 warnings fire, one per use site:
 #  1. `class(Base)` - the inheritance reference uses Base directly.
-#  2. `Foo<override>()` - the override declaration sees Base.Foo as deprecated by propagation.
+#  2. `Foo<override>()` - the override declaration sees Base.Foo as deprecated by propagation (user packages only).
 #  3. `D.Foo()` - the call's accessibility root is Base.Foo, so the call site is a use too.
 assert_semantic_error(2009, 2009, 2009):
-    @deprecated{Message := "Use NewBase instead."}
-    Base := class:
-        Foo<public>():void = {}
-    Derived := class(Base):
-        Foo<override>():void = {}
-    F(D:Derived):void = D.Foo()
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewBase instead."}
+            Base := class:
+                Foo<public>():void = {}
+            Derived := class(Base):
+                Foo<override>():void = {}
+            F(D:Derived):void = D.Foo()
 
 # Propagation also works through parametric class instantiations. The visitor surfaces the
 # instantiation (e.g. parametric_class(int)); GetDefinitionAccessibilityRoot() walks to the
@@ -853,10 +1348,13 @@ assert_semantic_error(2009):
 # (parametric) class prototype that carries @deprecated. F is itself @deprecated to
 # suppress the V2009 warnings so this test focuses on telemetry routing.
 assert_valid(?ExpectUseOfDeprecatedDefinition:=true, ?ExpectUseOfDiscontinuedDefinition:=false):
-    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
         snippet:
             @deprecated{Message := "Use parametric_class2 instead."}
-            parametric_class(t:type) := class:
+            parametric_class<public>(t:type) := class:
                 Foo<public>():void = {}
+    vpackage(P1, /Verse.org/B, ?Scope:=InternalUser, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/A }
             @deprecated{Message := "Use G instead."}
             F(C:parametric_class(int)):void = C.Foo()

@@ -1,0 +1,35 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Native construction of a class whose dynamically typed fields (`any`, `comparable`) default to a
+# <native> struct value and to a native object. Duplication.versetest
+# establishes that duplication_test_module.NativeConstruct gives an object whose fields hold their default
+# values; native struct values are compared field by field,
+# and the Structs section of Tests/Intrinsics/ToDiagnostic.versetest uses the same test library struct.
+# Two objects constructed from the same class hold equal copies of the default.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+ns_default_inner := class(duplication_test_inner_base):
+    var X<override>:int = 10
+
+ns_default_outer := class(duplication_test_outer_base):
+    Inner<override>:duplication_test_inner_base := ns_default_inner{}
+    AnyStruct:any = tuple_struct{Elem0 := 1, Elem1 := 2.0}
+    CmpStruct:comparable = tuple_struct{Elem0 := 3, Elem1 := 4.0}
+    AnyNative:any = tiny_native_class{X := 5}
+
+assert:
+    D0 := duplication_test_module.NativeConstruct(ns_default_outer)
+    O0 := ns_default_outer[D0]
+    O0.CmpStruct = tuple_struct{Elem0 := 3, Elem1 := 4.0}
+    O0.Inner.X = 10
+
+assert:
+    D0 := duplication_test_module.NativeConstruct(ns_default_outer)
+    D1 := duplication_test_module.NativeConstruct(ns_default_outer)
+    D1 <> D0
+    O0 := ns_default_outer[D0]
+    O1 := ns_default_outer[D1]
+    O1.CmpStruct = O0.CmpStruct
+    ToDiagnostic(O1.AnyStruct).String = "(/Verse.org/Tests/VerseTestScriptCmd:)tuple_struct\{Elem0 := 1, Elem1 := 2.0\}"

@@ -1,0 +1,155 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Lenient execution, reached through MakePlaceholder, where the VerseVM does not yet give what the same code gives
+# when each binding directly follows its MakePlaceholder call. Each case is kept under verse_vm_todo, with the
+# requirement it fails and what happens today; the cases beside it that pass are in the Placeholder*.versetest files.
+# Three more such cases stay with the loops and conditions they belong to, in
+# FlowControl/PlaceholderForFilters.versetest and FlowControl/PlaceholderVarRollback.versetest.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+PlaceholderIsPositive(X:int)<transacts><decides>:void = X > 0
+
+PlaceholderForCount()<transacts>:int =
+    var I:int = 0
+    for (K := 1..4):
+        set I += 1
+    I
+
+# Control: a `for` that counts in a `var`, started while a condition before it still waits and holds back the effects
+# after it.
+assert:
+    Y := MakePlaceholder(int)
+    A := if (PlaceholderIsPositive[Y]) then 1 else 2
+    R := PlaceholderForCount()
+    Y = 1
+    A = 1
+    R = 4
+
+verse_vm_todo {
+PlaceholderLoopCount()<transacts>:int =
+    var I:int = 0
+    loop:
+        if (I >= 4):
+            break
+        set I += 1
+    I
+
+# The same with a `loop` whose `break` condition reads the `var`. It currently never ends, allocating until memory
+# runs out.
+assert:
+    Y := MakePlaceholder(int)
+    A := if (PlaceholderIsPositive[Y]) then 1 else 2
+    R := PlaceholderLoopCount()
+    Y = 1
+    A = 1
+    R = 4
+
+# A condition that makes no writes, holding an operation that waits for its left operand and then for its right one, is
+# decided once both are bound. It is currently never decided, which is fatal when the assert returns. It is decided
+# when the right operand is bound first, or when the condition also writes.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := if (X < Y) then 1 else 2
+    X = 1
+    Y = 2
+    R = 1
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := if (X = Y) then 1 else 2
+    X = 1
+    Y = 1
+    R = 1
+
+assert:
+    A := MakePlaceholder([]int)
+    I := MakePlaceholder(int)
+    R := if (E := A[I]) then E else -1
+    A = array{7, 8}
+    I = 1
+    R = 8
+
+# Comparing containers with a nested placeholder waits for it. Both comparisons currently decide at once, as if the
+# placeholder were equal, and never revisit it.
+assert:
+    P := MakePlaceholder(int)
+    R := if (array{1, P} = array{1, 2}) then 1 else 2
+    P = 3
+    R = 2
+
+assert:
+    Q := MakePlaceholder(int)
+    S := if (array{1, Q} <> array{1, 2}) then 1 else 2
+    Q = 3
+    S = 1
+
+PlaceholderLateBranchWrite(X:int, Y:int)<transacts>:int =
+    var V:int = 0
+    if (X > 0):
+        if:
+            set V += 100
+            Y > 0
+    V
+
+# A condition that writes, reached in a branch that itself ran late, and that then fails late, rolls back its writes
+# and lets the effects after it run. It currently leaves them waiting, which is fatal when the assert returns. They
+# run when the condition succeeds, or is decided by the time the branch runs.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    R := PlaceholderLateBranchWrite(X, Y)
+    X = 1
+    Y = 0
+    R = 0
+
+PlaceholderSumOfPair(A:int, B:int)<computes>:int = A + B
+
+# A placeholder tuple passed as the whole argument list of a function with several parameters is taken apart once it
+# is bound. This currently crashes the VM.
+assert:
+    P := MakePlaceholder(tuple(int, int))
+    R := PlaceholderSumOfPair(P)
+    P = (10, 20)
+    R = 30
+
+PlaceholderOneIfPositive(X:int)<transacts>:int =
+    if (X > 0):
+        return 1
+    0
+
+# An explicit `return` in a branch that runs late gives the function's result, in place of the value of the code after
+# the `if`. This currently crashes the VM. The result is right when the condition fails, and when every branch returns.
+# No formal model of the language has `return`, so this expectation rests only on agreeing with the same code run with
+# the value known up front.
+assert:
+    X := MakePlaceholder(int)
+    R := PlaceholderOneIfPositive(X)
+    X = 1
+    R = 1
+
+placeholder_resume_cell := class:
+    var Contents:int = 0
+
+PlaceholderResumeThenLog(C:placeholder_resume_cell, P:int)<suspends>:void =
+    await{C.Contents > 0}
+    CoroUtils.LogEvent("p{P},")
+
+# A write resumes a task whose next effect waits on a placeholder: that effect happens once the placeholder is bound,
+# before the effects that follow the binding. Resuming the task is currently fatal. No formal model of the language
+# has tasks, so this expectation rests only on agreeing with the same code run with the value known up front.
+assert:
+    CoroUtils.Reset()
+    C := placeholder_resume_cell{}
+    P := MakePlaceholder(int)
+    spawn{PlaceholderResumeThenLog(C, P)}
+    set C.Contents = 1
+    P = 2
+    CoroUtils.LogEvent("after,")
+    CoroUtils.GetEventLogString() = "p2,after,"
+} # verse_vm_todo
+}

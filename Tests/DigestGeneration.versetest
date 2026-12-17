@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Basic digest generation tests.
 assert_digest_generated
@@ -11,13 +12,25 @@ assert_digest_generated
                     FieldB():void = {}
                     FieldC<public>:int = 42
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
             Class<public> := class:
                 FieldA<public>():void = external {}
 
+                FieldC<public>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            Class<public> := class:
+                FieldA<public>():void = external {}
+                FieldB():void = external {}
                 FieldC<public>:int = external {}
 }
 
@@ -39,7 +52,10 @@ assert_digest_generated
                     FieldE():void = {}
                     FieldF<public>:int = 42
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
@@ -54,6 +70,21 @@ assert_digest_generated
                 FieldD<public>():void = external{}
 
                 FieldF<public>:int = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            (/A/Module:)Class<public> := class:
+                FieldA<public>():void = external{}
+                FieldB():void = external{}
+                FieldC<public>:int = external{}
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            (/A/Module2:)Class<public> := class:
+                FieldD<public>():void = external{}
+                FieldE():void = external{}
+                FieldF<public>:int = external{}
 }
 
 # Basic test of public/epic_internal digests.
@@ -67,26 +98,70 @@ assert_digest_generated
                     FieldB():void = {}
                     FieldC<epic_internal>():void = {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
             Class<public> := class:
                 FieldA<public>():void = external{}
 
-    expected_digest(Package := P0, ?Variant := PublicAndEpicInternal):
+    expected_digest(Package := P0):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
             Class<public> := class:
                 FieldA<public>():void = external{}
-
+                FieldB():void = external{}
                 FieldC<epic_internal>():void = external{}
 }
 
-# TODO: A non-visible interface field should not generate an overridden field definition in the digest,
-# but today, we make them show up anyway because the asset manifest today relies on this implementation detail for
-# generating `scoped` definitions regardless that are preserved to the final asset digest.
+# An attribute argument naming an attribute field that is stripped from a filtered digest is dropped too, since
+# naming the field there would make the digest fail to compile.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI):
+        snippet:
+            Module<public> := module:
+                @attribscope_data
+                attr<public> := class<computes>(attribute):
+                    Shown<public>:logic = false
+                    Hidden<epic_internal>:logic = false
+
+                Class<public> := class:
+                    @attr{Shown := true, Hidden := true}
+                    Field<protected>:int = 0
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                Shown<public>:logic = external {}
+
+            Class<public> := class:
+                @attr {Shown := true}
+                Field<protected>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            attr<public> := class<computes>(attribute):
+                Shown<public>:logic = external {}
+
+                Hidden<epic_internal>:logic = external {}
+
+            Class<public> := class:
+                @attr {Shown := true; Hidden := true}
+                Field<protected>:int = external {}
+}
+
+# A non-visible interface field should not generate an overridden field definition in the filtered digest.
 assert_digest_generated
 {
     vpackage(P0, /A):
@@ -99,13 +174,24 @@ assert_digest_generated
                     FieldA<override>():void = {}
                     FieldB<public>():void = {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
             Class<public> := class:
-                FieldA<override>():void = external{}
+                FieldB<public>():void = external{}
 
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            Interface := interface:
+                FieldA<scoped {/A}>():void = external{}
+            Class<public> := class(Interface):
+                FieldA<override>():void = external{}
                 FieldB<public>():void = external{}
 }
 
@@ -123,13 +209,24 @@ assert_digest_generated
                     FieldA<override>:int = 84
                     FieldB<override>():int = 100
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
             Class<public> := class:
-                FieldA<override>:int = external{}
 
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            Interface := interface:
+                FieldA<public>:int = external{}
+                FieldB<public>():int = external{}
+            Class<public> := class(Interface):
+                FieldA<override>:int = external{}
                 FieldB<override>():int = external{}
 }
 
@@ -146,22 +243,24 @@ assert_digest_generated
                 Class<epic_internal> := class(SubInterface):
                     Method<override>():float = { return 0.0 }
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
 
-    expected_digest(Package := P0, ?Variant := PublicAndEpicInternal):
+    expected_digest(Package := P0):
         # Verse path: /A
         # Module import path: /A/Module
         Module<public> := module:
             Interface<epic_internal>(t:type) := interface:
-
                 (/A/Module/Interface:)Module_Interface_Variance<private>():tuple(t) = external {}
-
+                Method():t
             SubInterface<epic_internal> := interface(Interface(float)):
-
             Class<epic_internal> := class(SubInterface):
+                Method<override>():float = external {}
 }
 
 # Test that using an alias to act as the accessibility specifier works.
@@ -178,12 +277,12 @@ assert_digest_generated
 #                 Class<alias_scope> := class(SubInterface):
 #                     Method<override>():float = { return 0.0 }
 
-#     expected_digest(Package := P0, ?Variant := PublicOnly):
+#     expected_filtered_digest(Package := P0, Scope := /A):
 #         # Module import path: /A/ModuleTest
 #         ModuleTest<public> := module:
 
 #     # TODO: In the future, we want `Interface`/`SubInterface`/`Class` to show `alias_scope` instead of `epic_internal`.
-#     expected_digest(Package := P0, ?Variant := PublicAndEpicInternal):
+#     expected_digest(Package := P0):
 #         # Module import path: /A/ModuleTest
 
 #         ModuleTest<public> := module:
@@ -213,12 +312,12 @@ assert_digest_generated
 #                 Class<alias_scope> := class(SubInterface):
 #                     Method<override>():float = { return 0.0 }
 
-#     expected_digest(Package := P0, ?Variant := PublicOnly):
+#     expected_filtered_digest(Package := P0, Scope := /A):
 #         # Module import path: /A/ModuleTest
 #         ModuleTest<public> := module:
 
 #     # TODO: In the future, we want `Interface`/`SubInterface`/`Class` to show `alias_scope` instead of `epic_internal`.
-#     expected_digest(Package := P0, ?Variant := PublicAndEpicInternal):
+#     expected_digest(Package := P0):
 #         # Module import path: /A/ModuleTest
 
 #         ModuleTest<public> := module:
@@ -241,7 +340,14 @@ assert_digest_generated
         snippet:
             class1<public>(t:type) := class{}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+
+    expected_digest(Package := P0):
         # Verse path: /A
         class1<public>(t:type) := class:
 }
@@ -254,10 +360,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 Data<private>:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance<private>():tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>():tuple(t) = external{}
+            Data<private>:?t = external{}
 }
 
 # Contravariant requirement
@@ -268,10 +383,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 Method<private>(:t):void = {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance<private>(:t):tuple() = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>(:t):tuple() = external{}
+            Method<private>(__dupe___unnamed_parameter_2:t):void = external{}
 }
 
 # Covariant and contravariant requirement
@@ -282,10 +406,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 Method<private>(X:t):t = X
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance<private>(:t):tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>(:t):tuple(t) = external{}
+            Method<private>(X:t):t = external{}
 }
 
 # Multiple variance requirements
@@ -297,10 +430,20 @@ assert_digest_generated
                 Method<private>(X:t):t = X
                 Data<private>:?u = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type, u:type) := class:
             (/A/class1:)class1_Variance<private>(:t):tuple(t, u) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type, u:type) := class:
+            (/A/class1:)class1_Variance<private>(:t):tuple(t, u) = external{}
+            Method<private>(X:t):t = external{}
+            Data<private>:?u = external{}
 }
 
 # Nested variance (only immediate parametric types should be used).
@@ -314,13 +457,51 @@ assert_digest_generated
                 Data1<private>:class1(u) = class1(u){}
                 Data2<private>:class1(int) = class1(int){}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance<private>():tuple(t) = external{}
         class2<public>(u:type) := class:
             (/A/class2:)class2_Variance<private>():tuple(u) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>():tuple(t) = external{}
+            Data<private>:?t = external{}
+        class2<public>(u:type) := class:
+            (/A/class2:)class2_Variance<private>():tuple(u) = external{}
+            Data1<private>:class1(u) = external{}
+            Data2<private>:class1(int) = external{}
 }
+
+# Uses of an instantiation of a parametric class with a named type parameter keep the name
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                c<public>(?t:type) := class{}
+                Use<public>(X:c(?t := int)):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            c<public>(?t:type) := class:
+            Use<public>(X:c(?t := int)):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            c<public>(?t:type) := class:
+            Use<public>(X:c(?t := int)):void = external {}
 
 # Var variance requirements
 assert_digest_generated
@@ -330,10 +511,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 var Data<private>:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+            var Data<private>:?t = external{}
 }
 
 assert_digest_generated
@@ -343,10 +533,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 var Data<private>:?tuple(t, t) = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+            var Data<private>:?tuple(t, t) = external{}
 }
 
 assert_digest_generated
@@ -356,10 +555,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 var Data<private>:?type{_(:t):void} = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+            var Data<private>:?type {_(:t):void} = external{}
 }
 
 assert_digest_generated
@@ -369,10 +577,19 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 var Data<private>:?type{_(:t):t} = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+            var Data<private>:?type {_(:t):t} = external{}
 }
 
 assert_digest_generated
@@ -383,10 +600,20 @@ assert_digest_generated
                 var Data1<private>:?t = false
                 var Data2<private>:?u = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type, u:type) := class:
             var (/A/class1:)class1_VarVariance<private>:?tuple(t, u) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type, u:type) := class:
+            var (/A/class1:)class1_VarVariance<private>:?tuple(t, u) = external{}
+            var Data1<private>:?t = external{}
+            var Data2<private>:?u = external{}
 }
 
 assert_digest_generated
@@ -397,11 +624,22 @@ assert_digest_generated
                 Data1<private>:?t = false
                 var Data2<private>:?u = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type, u:type) := class:
             (/A/class1:)class1_Variance<private>():tuple(t) = external{}
             var (/A/class1:)class1_VarVariance<private>:?tuple(u) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type, u:type) := class:
+            (/A/class1:)class1_Variance<private>():tuple(t) = external{}
+            var (/A/class1:)class1_VarVariance<private>:?tuple(u) = external{}
+            Data1<private>:?t = external{}
+            var Data2<private>:?u = external{}
 }
 
 assert_digest_generated
@@ -412,11 +650,22 @@ assert_digest_generated
                 Data1<private>:?t = false
                 var Data2<private>:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance<private>():tuple(t) = external{}
             var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>():tuple(t) = external{}
+            var (/A/class1:)class1_VarVariance<private>:?tuple(t) = external{}
+            Data1<private>:?t = external{}
+            var Data2<private>:?t = external{}
 }
 
 # Variance and subclasses
@@ -428,13 +677,26 @@ assert_digest_generated
                 Data:?t = false
             class2<public>(t:type) := class(class1(t)) {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         using {/Verse.org/Native}
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance<private>():tuple(t) = external{}
         class2<public>(t:type) := class(class1(t)):
             @available{MinUploadedAtFNVersion:=4210}
+            (/A/class2:)class2_Variance_Inherited<private>():tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>():tuple(t) = external{}
+            Data:?t = external{}
+        class2<public>(t:type) := class(class1(t)):
+            @available {MinUploadedAtFNVersion := 4210}
             (/A/class2:)class2_Variance_Inherited<private>():tuple(t) = external{}
 }
 
@@ -453,12 +715,23 @@ assert_digest_generated
             class2<public>(t:type) := class(class1(t)):
                 Data:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             class2_Variance<public>:int = external{}
         class2<public>(t:type) := class(class1(t)):
             (/A/class2:)class2_Variance0<private>():tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            class2_Variance<public>:int = external{}
+        class2<public>(t:type) := class(class1(t)):
+            (/A/class2:)class2_Variance0<private>():tuple(t) = external{}
+            Data:?t = external{}
 }
 
 assert_digest_generated
@@ -470,7 +743,18 @@ assert_digest_generated
             Module<public> := module:
                 Class<public> := class{}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion:=1337}
+        # Module import path: /A/Module
+        Module<public> := module:
+            Class<public> := class:
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion:=1337}
@@ -492,7 +776,23 @@ assert_digest_generated
             Module2<public> := module:
                 Class<public> := class{}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion:=1337}
+        # Module import path: /A/Module
+        Module<public> := module:
+            (/A/Module:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1338}
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            (/A/Module2:)Class<public> := class:
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion:=1337}
@@ -521,7 +821,24 @@ assert_digest_generated
             Module2<public> := module:
                 Class2<public> := (Module:)Class
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion:=1337}
+        # Module import path: /A/Module
+        Module<public> := module:
+            Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1338}
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            using {/A}
+            Class2<public> := (/A:)Module.Class
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion:=1337}
@@ -555,7 +872,28 @@ assert_digest_generated
                 using { /A/Module2 }
                 Foo<public>(C1:(/A/Module:)Class, C2:(/A/Module2:)Class):void := {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        # Module import path: /A/Module
+        Module<public> := module:
+            (/A/Module:)Class<public> := class:
+
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            (/A/Module2:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1339}
+        # Module import path: /A/Module3
+        Module3<public> := module:
+            using { /A/Module2 }
+            using { /A/Module }
+            Foo<public>(C1:(/A/Module:)Class, C2:(/A/Module2:)Class):void = external {}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         # Module import path: /A/Module
@@ -594,7 +932,29 @@ assert_digest_generated
                 using { /A/Module2 }
                 Foo<public>(C1:(/A/Module:)Class, C2:(/A/Module2:)Class):void := {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        # Module import path: /A/Module
+        Module<public> := module:
+            (/A/Module:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1338}
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            (/A/Module2:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1339}
+        # Module import path: /A/Module3
+        Module3<public> := module:
+            using { /A }
+            using { /A/Module }
+            Foo<public>(C1:(/A/Module:)Class, C2:(/A:)Module2.Class):void = external {}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         # Module import path: /A/Module
@@ -635,7 +995,29 @@ assert_digest_generated
                 using { /A/Module2 }
                 Foo<public>(C1:(/A/Module:)Class, C2:(/A/Module2:)Class):void := {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion:=1337}
+        # Module import path: /A/Module
+        Module<public> := module:
+            (/A/Module:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1338}
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            (/A/Module2:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1339}
+        # Module import path: /A/Module3
+        Module3<public> := module:
+            using { /A }
+            Foo<public>(C1:(/A:)Module.Class, C2:(/A:)Module2.Class):void = external {}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion:=1337}
@@ -678,7 +1060,36 @@ assert_digest_generated
                 using { /A/Module2/InnerModule }
                 Foo<public>(C1:(/A/Module/InnerModule:)Class, C2:(/A/Module2/InnerModule:)Class):void := {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        # Module import path: /A/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+            @available{MinUploadedAtFNVersion:=1337}
+            # Module import path: /A/Module/InnerModule
+            (/A/Module:)InnerModule<public> := module:
+                (/A/Module/InnerModule:)Class<public> := class:
+
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            using {/Verse.org/Native}
+            @available{MinUploadedAtFNVersion:=1338}
+            # Module import path: /A/Module2/InnerModule
+            (/A/Module2:)InnerModule<public> := module:
+                (/A/Module2/InnerModule:)Class<public> := class:
+
+        @available {MinUploadedAtFNVersion := 1339}
+        # Module import path: /A/Module3
+        Module3<public> := module:
+            using {/A/Module2 }
+            using {/A/Module }
+            Foo<public>(C1:(/A/Module:)InnerModule.Class, C2:(/A/Module2:)InnerModule.Class):void = external {}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         # Module import path: /A/Module
@@ -728,7 +1139,33 @@ assert_digest_generated
                 using { /A/Module2/InnerModule }
                 Foo<public>(C1:(/A/Module/InnerModule:)Class, C2:(/A/Module2/InnerModule:)Class):void := {}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion:=1337}
+        # Module import path: /A/Module
+        Module<public> := module:
+        # Module import path: /A/Module/InnerModule
+            (/A/Module:)InnerModule<public> := module:
+                (/A/Module/InnerModule:)Class<public> := class:
+
+        @available{MinUploadedAtFNVersion:=1338}
+        # Module import path: /A/Module2
+        Module2<public> := module:
+            # Module import path: /A/Module2/InnerModule
+            (/A/Module2:)InnerModule<public> := module:
+                (/A/Module2/InnerModule:)Class<public> := class:
+
+        @available {MinUploadedAtFNVersion := 1339}
+        # Module import path: /A/Module3
+        Module3<public> := module:
+            using {/A}
+            Foo<public>(C1:(/A:)Module.InnerModule.Class, C2:(/A:)Module2.InnerModule.Class):void = external {}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion:=1337}
@@ -762,7 +1199,23 @@ assert_digest_generated
             class2<public>(t:type) := class(class1(t)):
                 Data2<public>:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance<private>():tuple(t) = external {}
+            Data<public>:?t = external {}
+
+        class2<public>(t:type) := class(class1(t)):
+            @available {MinUploadedAtFNVersion := 4210}
+            (/A/class2:)class2_Variance_Inherited<private>():tuple(t) = external {}
+            (/A/class2:)class2_Variance<private>():tuple(t) = external {}
+            Data2<public>:?t = external {}    
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/Verse.org/Native}
         class1<public>(t:type) := class:
@@ -785,10 +1238,20 @@ assert_digest_generated
                 Data:?t = false
                 class1_Variance:int = 0
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance0<private>():tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance0<private>():tuple(t) = external{}
+            Data:?t = external{}
+            class1_Variance:int = external{}
 }
 
 assert_digest_generated
@@ -799,11 +1262,21 @@ assert_digest_generated
             class1<public>(t:type) := class:
                 Data:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1_Variance<public>:int = external{}
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance0<private>():tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1_Variance<public>:int = external{}
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance0<private>():tuple(t) = external{}
+            Data:?t = external{}
 }
 
 # "Variance" and "Variance0" name taken
@@ -816,10 +1289,21 @@ assert_digest_generated
                 class1_Variance:int = 0
                 class1_Variance0:int = 0
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         class1<public>(t:type) := class:
             (/A/class1:)class1_Variance1<private>():tuple(t) = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        class1<public>(t:type) := class:
+            (/A/class1:)class1_Variance1<private>():tuple(t) = external{}
+            Data:?t = external{}
+            class1_Variance:int = external{}
+            class1_Variance0:int = external{}
 }
 
 # `struct` do not need to have `Variance`, as they cannot have hidden data.
@@ -830,7 +1314,15 @@ assert_digest_generated
             struct1<public>(t:type) := struct:
                 Data:?t = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        struct1<public>(t:type) := struct:
+            Data:?t = external{}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         struct1<public>(t:type) := struct:
             Data:?t = external{}
@@ -844,10 +1336,19 @@ assert_digest_generated
             interface1<public>(t:type) := interface:
                 Data<private>:?(t -> void) = false
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         interface1<public>(t:type) := interface:
             (/A/interface1:)interface1_Variance<private>(:t):tuple() = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        interface1<public>(t:type) := interface:
+            (/A/interface1:)interface1_Variance<private>(:t):tuple() = external{}
+            Data<private>:?type {_(:t):void} = external{}
 }
 
 # Inheriting variance constraints from a non-public interface.
@@ -859,10 +1360,23 @@ assert_digest_generated
                 Data<private>:?t = false
             public_interface<public>(t:type) := interface(internal_interface(t)){}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /A
         using {/Verse.org/Native}
         public_interface<public>(t:type) := interface:
+            @available {MinUploadedAtFNVersion := 4210}
+            (/A/public_interface:)public_interface_Variance_Inherited<private>():tuple(t) = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        using {/Verse.org/Native}
+        internal_interface(t:type) := interface:
+            (/A/internal_interface:)internal_interface_Variance<private>():tuple(t) = external {}
+            Data<private>:?t = external {}
+        public_interface<public>(t:type) := interface(internal_interface(t)):
             @available {MinUploadedAtFNVersion := 4210}
             (/A/public_interface:)public_interface_Variance_Inherited<private>():tuple(t) = external {}
 }
@@ -879,7 +1393,10 @@ assert_digest_generated
                     @doc("Enum value doc")
                     First
 
-    expected_digest(Package := P1, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
@@ -889,6 +1406,16 @@ assert_digest_generated
             test_enum<public> := enum:
                 # Enum value doc
                 First
+
+    expected_digest(Package := P1):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+            @available{MinUploadedAtFNVersion := 1337}
+            @doc("Enum type doc")
+            test_enum<public> := enum:
+                First<doc("Enum value doc")>
 }
 
 assert_digest_generated
@@ -903,7 +1430,10 @@ assert_digest_generated
                     @doc("Enum value doc")
                     First
 
-    expected_digest(Package := P1, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion := 1337}
@@ -913,6 +1443,17 @@ assert_digest_generated
             test_enum<public> := enum:
                 # Enum value doc
                 First
+
+    expected_digest(Package := P1):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion := 1337}
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+            @doc("Enum type doc")
+            test_enum<public> := enum:
+                First<doc("Enum value doc")>
 }
 
 assert_digest_generated
@@ -928,7 +1469,10 @@ assert_digest_generated
                     @doc("Enum value doc")
                     First
 
-    expected_digest(Package := P1, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
         using {/Verse.org/Native}
         @available{MinUploadedAtFNVersion := 1337}
@@ -940,6 +1484,18 @@ assert_digest_generated
             test_enum<public> := enum:
                 # Enum value doc
                 First
+
+    expected_digest(Package := P1):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        @available{MinUploadedAtFNVersion := 1337}
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+            @available{MinUploadedAtFNVersion:=1338}
+            @doc("Enum type doc")
+            test_enum<public> := enum:
+                First<doc("Enum value doc")>
 }
 
 assert_digest_generated
@@ -962,7 +1518,10 @@ assert_digest_generated
                     @doc("Enum value doc")
                     First
 
-    expected_digest(Package := P1, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
         using {/Verse.org/Native}
         @available {MinUploadedAtFNVersion := 1337}
@@ -983,6 +1542,26 @@ assert_digest_generated
             (/Verse.org/Test/Module2:)test_enum<public> := enum:
                 # Enum value doc
                 First
+
+    expected_digest(Package := P1):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/Native}
+        @available {MinUploadedAtFNVersion := 1337}
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            using {/Verse.org/Native}
+            @available {MinUploadedAtFNVersion := 1338}
+            @doc("Enum type doc")
+            (/Verse.org/Test/Module:)test_enum<public> := enum:
+                First<doc("Enum value doc")>
+
+        # Module import path: /Verse.org/Test/Module2
+        Module2<public> := module:
+            using {/Verse.org/Native}
+            @available {MinUploadedAtFNVersion := 1338}
+            @doc("Enum type doc")
+            (/Verse.org/Test/Module2:)test_enum<public> := enum:
+                First<doc("Enum value doc")>
 }
 
 # Override of a data member from a class in an @available-gated module should use
@@ -1004,7 +1583,27 @@ assert_digest_generated
             Child<public> := class(Module.Base):
                 Field<override>:int = 1
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        using {/A}
+        using {/Verse.org/Native}
+        # Module import path: /A/Unrelated
+        Unrelated<public> := module:
+            Field<public>:int = external{}
+
+        @available{MinUploadedAtFNVersion:=1337}
+        # Module import path: /A/Module
+        Module<public> := module:
+            Base<public> := class:
+                (/A/Module/Base:)Field<public>:int = external{}
+
+        Child<public> := class((/A:)Module.Base):
+            ((/A:)Module.Base:)Field<override>:int = external{}
+
+    expected_digest(Package := P0):
         # Verse path: /A
         using {/A}
         using {/Verse.org/Native}
@@ -1041,13 +1640,369 @@ assert_digest_generated
 
             MakeLocalizableValue<epic_internal>(V:llm_string):localizable_llm_string = localizable_llm_string{Value:=V.Value}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Verse
+
+    expected_digest(Package := P0):
         # Verse path: /Verse.org/Verse
         localizable_value<epic_internal> := class:
-
         llm_string<epic_internal> := class:
-
+            Value<epic_internal>:string
+        MakeLLMString<epic_internal>(String:string):llm_string = external{}
         localizable_llm_string<epic_internal> := class(localizable_value):
-
+            Value<epic_internal>:string
         MakeLocalizableValue<epic_internal>(V:llm_string):localizable_llm_string = external{}
+}
+
+# A public class in a PublicAPI package may derive from a public class that lives in an InternalAPI package. The
+# public digest can't name that base class, so the superclass is publified past it; the members overriding it have
+# to be culled too, otherwise the digest fails to compile because the <override> has nothing to override.
+assert_digest_generated
+{
+    vpackage(InternalApiLibrary, /Verse.org/InternalApi, ?Scope := InternalAPI):
+        snippet:
+            base_template<public> := class:
+                FieldA<public>:int = 1
+                FieldB<public>():void = {}
+
+    vpackage(P0, /Verse.org/Test, ?Scope := PublicAPI, ?Dependencies := (InternalApiLibrary)):
+        snippet:
+            using { /Verse.org/InternalApi }
+            derived_template<public> := class<concrete>(base_template):
+                FieldA<override>:int = 2
+                FieldB<override>():void = {}
+                FieldC<public>:int = 3
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        derived_template<public> := class<concrete>:
+            FieldC<public>:int = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        using {/Verse.org/InternalApi}
+        derived_template<public> := class<concrete>(base_template):
+            FieldA<override>:int = external{}
+            FieldB<override>():void = external{}
+            FieldC<public>:int = external{}
+}
+
+
+# Named parameters in function types keep their names.
+assert_digest_generated
+{
+    vpackage(P0, /Qux, ?Scope := PublicAPI):
+        snippet:
+            Foo<public>(Bar:type{_(?Baz:int):void}):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Qux
+        Foo<public>(Bar:type{_(?Baz:int):void}):void = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /Qux
+        Foo<public>(Bar:type{_(?Baz:int):void}):void = external{}
+}
+
+# References to definitions in a module limited by @available are fully qualified.
+assert_digest_generated
+{
+    vpackage(P0, /Foo, ?Scope := InternalUser):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 1337}
+            Bar<public> := module:
+                baz<public> := int
+
+    vpackage(P1, /Qux, ?Scope := InternalUser, ?Dependencies := (P0)):
+        snippet:
+            using { /Foo/Bar }
+            quux<public> := class:
+                Corge<public>(X:baz):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
+        # Verse path: /Qux
+        using {/Foo}
+        quux<public> := class:
+            Corge<public>(X:(/Foo:)Bar.baz):void = external{}
+
+    expected_digest(Package := P1):
+        # Verse path: /Qux
+        using {/Foo}
+        quux<public> := class:
+            Corge<public>(X:(/Foo:)Bar.baz):void = external{}
+}
+
+# `subtype(false)` is written as declared.  `false` is the class with no instances, so the type
+# literal `false` satisfies every constraint, but the range `subtype(false)` is not given them.
+assert_digest_generated
+{
+    vpackage(P0, /A):
+        snippet:
+            F<public>(X:subtype(false)):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        F<public>(X:subtype(false)):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        F<public>(X:subtype(false)):void = external {}
+}
+
+# The bound of a constrained subtype is written as declared, here through a
+# type alias.
+assert_digest_generated
+{
+    vpackage(P0, /A):
+        snippet:
+            base<public> := class:
+            my_base<public> := base
+            F<public>(T:concrete_subtype(my_base)):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /A
+        base<public> := class:
+        my_base<public> := base
+        F<public>(T:concrete_subtype(my_base)):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        base<public> := class:
+        my_base<public> := base
+        F<public>(T:concrete_subtype(my_base)):void = external {}
+}
+
+# A `using` of a deprecated module is emitted with @deprecated, so compiling the digest does not warn.
+assert_digest_generated
+{
+    vpackage(P0, /Foo, ?Scope := InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewBar instead."}
+            Bar<public> := module:
+                baz<public> := int
+
+    vpackage(P1, /Qux, ?Scope := InternalUser, ?Dependencies := (P0)):
+        snippet:
+            @deprecated
+            using { /Foo/Bar }
+            quux<public> := class:
+                @deprecated{Message := "Use NewCorge instead."}
+                Corge<public>(X:baz):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
+        # Verse path: /Qux
+        @deprecated
+        using {/Foo/Bar}
+        quux<public> := class:
+            @deprecated {Message := "Use NewCorge instead."}
+            Corge<public>(X:baz):void = external {}
+
+    expected_digest(Package := P1):
+        # Verse path: /Qux
+        @deprecated
+        using {/Foo/Bar}
+        quux<public> := class:
+            @deprecated {Message := "Use NewCorge instead."}
+            Corge<public>(X:baz):void = external {}
+}
+
+# A parameter named like a module-level definition elsewhere in the program is
+# qualified with `local`, in case digest amalgamation makes that definition
+# visible, but only where the language version has `local` qualifiers.  A
+# digest of an older package does without, as its source does.
+assert_digest_generated
+{
+    vpackage(P0, /Foo):
+        snippet:
+            Character<public> := class:
+
+    vpackage(P1, /Qux, ?Dependencies := (P0)):
+        snippet:
+            F<public>(Character:int):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
+        # Verse path: /Qux
+        F<public>((local:)Character:int):void = external {}
+
+    expected_digest(Package := P1):
+        # Verse path: /Qux
+        F<public>((local:)Character:int):void = external {}
+}
+
+assert_digest_generated
+{
+    vpackage(P0, /Foo):
+        snippet:
+            Character<public> := class:
+
+    vpackage(P1, /Qux, ?Dependencies := (P0), ?VerseVersion := 0):
+        snippet:
+            F<public>(Character:int):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
+        # Verse path: /Qux
+        F<public>(Character:int):void = external {}
+
+    expected_digest(Package := P1):
+        # Verse path: /Qux
+        F<public>(Character:int):void = external {}
+}
+
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/StringArrayAttribute, ?Scope := PublicAPI):
+        snippet:
+            @attribscope_data
+            string_array_attribute<public> := class<computes>(attribute):
+                Values<public>:[]string = array{}
+                Chars<public>:[]char = array{}
+
+            C<public> := class:
+                @string_array_attribute{Values := array{"A", "B"}, Chars := array{'x', 'y'}}
+                X<public>:int = 0
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/StringArrayAttribute
+        @attribscope_data
+        string_array_attribute<public> := class<computes>(attribute):
+            Values<public>:[]string = external{}
+            Chars<public>:[]char = external{}
+        C<public> := class:
+            @string_array_attribute {Values := array {"A", "B"}; Chars := "xy"}
+            X<public>:int = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/StringArrayAttribute
+        @attribscope_data
+        string_array_attribute<public> := class<computes>(attribute):
+            Values<public>:[]string = external{}
+            Chars<public>:[]char = external{}
+        C<public> := class:
+            @string_array_attribute {Values := array {"A", "B"}; Chars := "xy"}
+            X<public>:int = external{}
+}
+
+assert_digest_generated
+{
+    vpackage(P0, /A, ?Scope := InternalUser):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion:=1337}
+            Progression<public> := module:
+                filter<public>(t:type) := class<abstract>{}
+                handle<public> := class{}
+                any_filter<public> := filter(false)
+                MakeHandle<public>():handle = handle{}
+                DefaultCount<public>:int = 1
+
+    vpackage(P1, /B, ?Scope := InternalUser, ?Dependencies := (P0)):
+        snippet:
+            using { /A/Progression }
+            Tests<public> := module:
+                user<public> := class:
+                    Register(Filter:any_filter):?handle = false
+                    MakeIt():handle = MakeHandle()
+                    Count:int = DefaultCount
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P1, Scope := /user@fortnite.com):
+        # Verse path: /B
+        # Module import path: /B/Tests
+        Tests<public> := module:
+            user<public> := class:
+
+    expected_digest(Package := P1):
+        # Verse path: /B
+        # Module import path: /B/Tests
+        Tests<public> := module:
+            using {/A}
+            user<public> := class:
+                Register(Filter:(/A:)Progression.any_filter):?(/A:)Progression.handle = external{}
+                MakeIt():(/A:)Progression.handle = external{}
+                Count:int = external{}
+}
+
+assert_digest_generated
+{
+    vpackage(P0, /A, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                public_class<public> := class:
+                    PublicField<public>:int = 0
+                    ProtectedField<protected>:int = 0
+                    PrivateField<private>:int = 0
+                    InternalField<internal>:int = 0
+                internal_class<internal> := class:
+                    Field<public>:int = 0
+                epic_internal_class<epic_internal> := class:
+                    Field<public>:int = 0
+                scoped_class<scoped{/A}> := class:
+                    Field<public>:int = 0
+                PublicFunction<public>():void = {}
+                DefaultFunction():void = {}
+            InternalModule := module:
+                Hidden<public>():void = {}
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            public_class<public> := class:
+                PublicField<public>:int = external{}
+                ProtectedField<protected>:int = external{}
+            PublicFunction<public>():void = external{}
+
+    expected_digest(Package := P0):
+        # Verse path: /A
+        # Module import path: /A/Module
+        Module<public> := module:
+            public_class<public> := class:
+                PublicField<public>:int = external{}
+                ProtectedField<protected>:int = external{}
+                PrivateField<private>:int = external{}
+                InternalField<internal>:int = external{}
+            internal_class<internal> := class:
+                Field<public>:int = external{}
+            epic_internal_class<epic_internal> := class:
+                Field<public>:int = external{}
+            scoped_class<scoped {/A}> := class:
+                Field<public>:int = external{}
+            PublicFunction<public>():void = external{}
+            DefaultFunction():void = external{}
+        # Module import path: /A/InternalModule
+        InternalModule := module:
+            Hidden<public>():void = external{}
 }

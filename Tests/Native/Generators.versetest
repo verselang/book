@@ -1,0 +1,70 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Drives the TestGenerators natives that generators.versetest does not call: the array-returning
+# GetIntegerArray, the second integer generator, the base and empty-child object generators and
+# the empty-input branches of First and GetTestValueFromAnyGenerator.
+
+using { /Verse.org/Tests/VerseTestScriptCmd } # For TestGenerators
+
+assert:
+    TestGenerators.GetIntegerArray() = array{1, 2, 3, 4}
+
+assert:
+    var Total:int = 0
+    for (Item : TestGenerators.GetAnotherIntegerGenerator()):
+        set Total += Item
+    Total = 11 + 22 + 33 + 44
+
+assert:
+    TestGenerators.First(TestGenerators.GetAnotherIntegerGenerator()) ?= 11
+
+assert:
+    TestGenerators.Last(TestGenerators.GetAnotherIntegerGenerator()) ?= 44
+
+# First of an empty generator fails, like Last of one (generators.versetest)
+assert:
+    TestGenerators.First(TestGenerators.GetEmptyIntegerGenerator()) = false
+
+assert:
+    TestGenerators.First(TestGenerators.GetEmptyTestEmptyChildGenerator()) = false
+
+# GetTestValueFromAnyGenerator returns -1.0 for an empty generator and the square root of the
+# element count otherwise (generators.versetest pins the non-empty case)
+assert:
+    TestGenerators.GetTestValueFromAnyGenerator(TestGenerators.GetEmptyIntegerGenerator()) = -1.0
+
+GeneratorToArray(Arg:generator(t) where t:type):[]t = for (X:Arg) {X}
+
+assert:
+    GeneratorToArray(TestGenerators.GetEmptyIntegerGenerator()).Length = 0
+
+# The base generator yields three objects whose Value is their index
+assert:
+    var Sum:int = 0
+    var Count:int = 0
+    for (Obj : TestGenerators.GetTestBaseGenerator()):
+        set Sum += Obj.Value
+        set Count += 1
+    Count = 3
+    Sum = 0 + 1 + 2
+
+assert:
+    Obj:TestGenerators.TestBase = TestGenerators.Last(TestGenerators.GetTestBaseGenerator())?
+    Obj.Value = 2
+
+# The empty-child generator yields three objects whose Value is ten times their index
+assert:
+    Objects:[]TestGenerators.TestEmptyChild = GeneratorToArray(TestGenerators.GetTestEmptyChildGenerator())
+    Objects.Length = 3
+    Objects[0].Value = 0
+    Objects[1].Value = 10
+    Objects[2].Value = 20
+
+# generator(TestEmptyChild) converts to generator(TestBase) (generators.versetest assert_valid)
+assert:
+    Bases:generator(TestGenerators.TestBase) = TestGenerators.GetTestEmptyChildGenerator()
+    var Sum:int = 0
+    for (Obj : Bases):
+        set Sum += Obj.Value
+    Sum = 30

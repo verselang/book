@@ -1,0 +1,1121 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+
+# ==============================================================================
+# In-place map growth rebases active undo-log entries
+# ==============================================================================
+
+# Mutating an existing map entry and then growing the map in place before the
+# enclosing failure context rolls back must restore the original entry's value
+# on the reallocated buffer, for scalar, string, and array values.
+assert:
+    var M:[int]int = map{0 => 1}
+    if:
+        set M[0] = 7
+        for (I := 1..64):
+            if (set M[I] = I) {}
+        M[-1] = 0
+    M = map{0 => 1}
+
+assert:
+    var M:[int]string = map{0 => "init"}
+    if:
+        set M[0] = "changed"
+        for (I := 1..64):
+            if (set M[I] = "v{I}") {}
+        M[-1] = ""
+    M = map{0 => "init"}
+
+assert:
+    var M:[int][]int = map{0 => array{1, 2}}
+    if:
+        set M[0] = array{9}
+        for (I := 1..64):
+            if (set M[I] = array{I}) {}
+        M[-1] = array{}
+    M = map{0 => array{1, 2}}
+
+# Compound assignment on an existing map entry followed by growth.
+assert:
+    var M:[int]int = map{0 => 10}
+    if:
+        set M[0] += 5
+        for (I := 1..64):
+            if (set M[I] = I) {}
+        false?
+    M = map{0 => 10}
+
+# Nested map: mutating and inserting into an inner map and then reallocating the
+# outer map rebases both PropertyWrite and MapPropertyAdd pointers to the inner
+# FScriptMap header.
+assert:
+    var MM:[int][int]int = map{0 => map{0 => 1}}
+    if:
+        set MM[0][0] = 99
+        set MM[0][5] = 55
+        for (I := 1..64):
+            if (set MM[I] = map{I => I}) {}
+        MM[-1][0] = 0
+    MM = map{0 => map{0 => 1}}
+
+# Nested array inside map: mutating an element, appending via +=, and then
+# reallocating the outer map rebases the inner FScriptArray header's undo entry.
+assert:
+    var MA:[int][]int = map{0 => array{10, 20}}
+    if:
+        set MA[0][0] = 99
+        set MA[0] += array{30, 40, 50, 60, 70, 80, 90, 100}
+        for (I := 1..64):
+            if (set MA[I] = array{I}) {}
+        false?
+    MA = map{0 => array{10, 20}}
+
+# Sparse free-list holes at index 0: an inner failing transaction inserts key 0
+# into an empty map and rolls it back (leaving slot 0 unallocated on sparse
+# sets), then the outer transaction inserts key 1, mutates it, and grows the
+# map across multiple reallocations before rolling back.
+assert:
+    var M:[int]int = map{}
+    if:
+        if:
+            set M[0] = 100
+            false?
+        set M[1] = 10
+        if:
+            set M[1] = 20
+            for (I := 2..64):
+                if (set M[I] = I) {}
+            false?
+        M = map{1 => 10}
+        false?
+    M = map{}
+
+# Non-POD map keys (strings and tuples) on MapPropertyAdd across pooled node
+# reuse and nested rollbacks.
+assert:
+    var SM:[string]int = map{"keep" => 1}
+    var TM:[tuple(int, string)]int = map{(0, "zero") => 1}
+    for (Pass := 1..8):
+        if:
+            set SM["keep"] = Pass
+            for (I := 1..32):
+                if (set SM["temp_{Pass}_{I}_long_key_exceeding_24_bytes"] = I) {}
+            set TM[(0, "zero")] = Pass
+            for (I := 1..32):
+                if (set TM[(I, "tuple_key_{I}")] = I) {}
+            false?
+    SM = map{"keep" => 1} and TM = map{(0, "zero") => 1}
+
+# Cross-frame map growth: a helper function reallocates an object's map while
+# the caller holds earlier undo entries into that map across the helper's Frame.
+map_holder := class:
+    var M:[int]int = map{0 => 1}
+    var MM:[int][int]int = map{0 => map{0 => 1}}
+
+GrowHolder(H:map_holder)<transacts>:void =
+    for (I := 1..64):
+        if (set H.M[I] = I) {}
+        if (set H.MM[I] = map{I => I}) {}
+
+assert:
+    H := map_holder{}
+    if:
+        set H.M[0] = 77
+        set H.MM[0][5] = 55
+        GrowHolder(H)
+        false?
+    H.M = map{0 => 1} and H.MM = map{0 => map{0 => 1}}
+
+# Nested transaction commit (StmLevel > 1) across a helper Frame followed by
+# outer rollback: a helper starts inside an outer failure context, opens and
+# commits its own inner failure context across another helper Frame, and then
+# fails in the outer failure context.
+MutateBeforeAndAfterInnerFrame(H:map_holder)<transacts>:void =
+    if (set H.M[0] = 66) {}
+    if:
+        set H.M[0] = 88
+        set H.MM[0][9] = 99
+        GrowHolder(H)
+
+assert:
+    H := map_holder{}
+    if:
+        MutateBeforeAndAfterInnerFrame(H)
+        false?
+    H.M = map{0 => 1} and H.MM = map{0 => map{0 => 1}}
+
+# Reading an element from a local `var` container inside a returning helper goes
+# through `RefCall` directly (without `EmitLValueReference`'s `Addressof`) and
+# must not write to `StmList`.
+ReadLocalMapAndArrayInHelper()<transacts>:int =
+    var LocalMap:[int]int = map{0 => 40}
+    var LocalArr:[]int = array{2}
+    var LocalStr:string = "ok"
+    if (V := LocalMap[0], E := LocalArr[0], C := LocalStr[0], C = 'o'):
+        return V + E
+    0
+
+assert:
+    if:
+        ReadLocalMapAndArrayInHelper() = 42
+        false?
+
+# `StmRebase` stop boundaries: mutating and growing a map, overwriting the whole
+# map (or an outer struct containing it), and then mutating and growing the new
+# map across reallocations must rebase only entries after the overwrite while
+# preserving the older pre-overwrite entries for full rollback.
+assert:
+    var M:[int][]int = map{0 => array{1, 2}}
+    if:
+        set M[0][0] = 50
+        for (I := 1..32):
+            if (set M[I] = array{I}) {}
+        set M = map{0 => array{9, 8}}
+        set M[0][1] = 70
+        for (I := 1..64):
+            if (set M[I] = array{I * 10}) {}
+        M[0] = array{9, 70}
+        false?
+    M = map{0 => array{1, 2}}
+
+# `RemainingAddsForMap == 0` stop boundary: starting from an empty map, an outer
+# transaction writes unrelated composite state, inserts keys 0..64 into the map
+# while mutating `M[0]` before growth, and then rolls back.
+assert:
+    var Earlier:[]int = array{4, 5}
+    var M:[int][]int = map{}
+    if:
+        set Earlier[0] = 44
+        set M[0] = array{10, 20}
+        set M[0][1] = 99
+        for (I := 1..64):
+            if (set M[I] = array{I}) {}
+        false?
+    Earlier = array{4, 5} and M = map{}
+
+
+# ==============================================================================
+# Overwriting composite and boxed values moves inner buffers into the undo log
+# ==============================================================================
+
+composite_inner := struct<computes>:
+    Arr:[]int = array{1, 2}
+    Map:[int]int = map{0 => 10}
+    Text:string = "hello"
+    Opt:?[]int = option{array{3, 4}}
+
+composite_outer := struct<computes>:
+    Inner:composite_inner = composite_inner{}
+    Count:int = 0
+
+# Mutating elements inside a struct's array, map, and string, then overwriting
+# the outer struct before rolling back.
+assert:
+    var S:composite_outer = composite_outer{}
+    if:
+        set S.Inner.Arr[0] = 99
+        set S.Inner.Map[0] = 88
+        set S.Inner.Map[5] = 55
+        set S.Inner.Text[0] = 'J'
+        set S.Inner.Opt = option{array{77}}
+        set S = composite_outer{
+            Inner := composite_inner{
+                Arr := array{9, 9, 9},
+                Map := map{1 => 2},
+                Text := "world",
+                Opt := false
+            },
+            Count := 42
+        }
+        false?
+    S = composite_outer{}
+
+# Replacing an optional container/struct across set->set, set->unset, and
+# unset->set inside a struct/array before rolling back.
+assert:
+    var OA:[]?[]int = array{option{array{1, 2, 3}}}
+    var OS:?composite_inner = option{composite_inner{}}
+    if:
+        set OA[0] = option{array{99}}
+        set OA = array{false}
+        set OS = option{composite_inner{Arr := array{88}, Map := map{2 => 22}}}
+        set OS = false
+        false?
+    OA = array{option{array{1, 2, 3}}} and OS? = composite_inner{}
+
+# Array of arrays and array of structs: mutating an inner element and then
+# replacing the outer array element or the whole outer array before rolling back.
+assert:
+    var AA:[][]int = array{array{1, 2}, array{3, 4}}
+    if:
+        set AA[0][1] = 99
+        set AA[0] = array{7, 8, 9}
+        set AA = array{array{0}}
+        false?
+    AA = array{array{1, 2}, array{3, 4}}
+
+# Parametric box (FVerseDynamicProperty): mutating an array, map, or struct
+# inside a boxed field/local and then overwriting the box before rolling back.
+param_box(t:type) := class:
+    var Value:t
+
+assert:
+    B := param_box([]int){Value := array{10, 20}}
+    BM := param_box([int]int){Value := map{1 => 2}}
+    BS := param_box(composite_inner){Value := composite_inner{}}
+    if:
+        set B.Value[0] = 99
+        set B.Value = array{5, 6, 7}
+        set BM.Value[1] = 88
+        set BM.Value[9] = 90
+        set BM.Value = map{}
+        set BS.Value.Arr[0] = 77
+        set BS.Value = composite_inner{Arr := array{0}}
+        false?
+    B.Value = array{10, 20} and BM.Value = map{1 => 2} and BS.Value = composite_inner{}
+
+# `StmRebase` stopping at a `PropertyWrite` on an outer struct that contains the
+# map: mutating and growing `S.Inner.Map`, replacing `S` whole, and then
+# mutating and growing the replacement's `S.Inner.Map` before rolling back.
+assert:
+    var S:composite_outer = composite_outer{}
+    if:
+        set S.Inner.Map[0] = 111
+        set S.Inner.Map[5] = 555
+        for (I := 10..40):
+            if (set S.Inner.Map[I] = I) {}
+        set S = composite_outer{
+            Inner := composite_inner{Map := map{0 => 222}},
+            Count := 7
+        }
+        set S.Inner.Map[0] = 333
+        for (I := 1..64):
+            if (set S.Inner.Map[I] = I * 2) {}
+        S.Inner.Map[0] = 333
+        false?
+    S = composite_outer{}
+
+# 3-level map + composite struct + parametric box: mutating array, map, and
+# string members inside a map of structs and inside a map of parametric boxes,
+# reallocating the outer maps in place, overwriting slot 0, and rolling back.
+assert:
+    var MS:[int]composite_outer = map{0 => composite_outer{}}
+    B0 := param_box(composite_inner){Value := composite_inner{}}
+    var MB:[int]param_box(composite_inner) = map{0 => B0}
+    if:
+        set MS[0].Inner.Arr[0] = 99
+        set MS[0].Inner.Map[0] = 88
+        set MS[0].Inner.Map[9] = 90
+        set MS[0].Inner.Text[0] = 'K'
+        set MB[0].Value.Arr[1] = 77
+        set MB[0].Value.Map[4] = 44
+        set MB[0].Value.Text[1] = 'Q'
+        for (I := 1..64):
+            if (set MS[I] = composite_outer{Count := I}) {}
+            if (set MB[I] = param_box(composite_inner){Value := composite_inner{}}) {}
+        set MS[0] = composite_outer{
+            Inner := composite_inner{Arr := array{0}, Map := map{}, Text := "z"},
+            Count := 99
+        }
+        set MB[0].Value = composite_inner{Arr := array{0}, Map := map{}, Text := "z"}
+        false?
+    MS = map{0 => composite_outer{}} and B0.Value = composite_inner{}
+
+# Archetype instantiation overriding a composite `var` field across a chained
+# `<constructor>`: `MakeArchetypeVarBase` initializes `Arr` and `Map` via its
+# own `DeferredMemberWrites`, and then `archetype_var_sub` overwrites `Arr` and
+# `Map` via a second `DeferredMemberWrites` inside the same failing transaction.
+archetype_var_base := class:
+    var Arr:[]int = array{1, 2}
+    var Map:[int]int = map{0 => 10}
+
+MakeArchetypeVarBase<constructor>(Seed:int)<transacts><decides> := archetype_var_base:
+    let:
+        Pos := Seed > 0
+    Arr := array{Pos, Pos + 1}
+    Map := map{0 => Pos}
+
+archetype_var_sub := class(archetype_var_base):
+    Extra:int = 0
+
+assert:
+    var ProbeRan:logic = false
+    if:
+        Sub := archetype_var_sub:
+            Arr := array{7, 8, 9}
+            Map := map{1 => 2}
+            Extra := 2
+            MakeArchetypeVarBase<constructor>[3]
+        set Sub.Arr[0] = 77
+        set Sub.Map[1] = 22
+        set ProbeRan = true
+        Sub.Arr = array{77, 8, 9} and Sub.Map = map{1 => 22}
+        false?
+    not ProbeRan?
+
+
+# ==============================================================================
+# Frame-local pruning on return and loop-local var re-initialization
+# ==============================================================================
+
+obj_container := class:
+    var Arr:[]int = array{1, 2}
+    var Map:[int]int = map{0 => 10}
+    var Count:int = 5
+
+# A helper called inside an outer failing transaction mutates nested containers,
+# structs, maps, strings, and compound-assigned elements in its own stack frame
+# AND mutates an object reached through a local reference. Returning must prune
+# every stack-local undo entry without pruning the object's undo entries.
+MutateLocalsAndObject(Target:obj_container)<transacts>:int =
+    var LocalArr:[][]int = array{array{1, 2}, array{3}}
+    var LocalMap:[int][int]int = map{0 => map{0 => 1}}
+    var LocalStruct:composite_outer = composite_outer{}
+    var LocalStr:string = "abcd"
+    LocalRef := Target
+    if:
+        set LocalArr[0][0] = 99
+        set LocalArr[0][1] += 10
+        set LocalArr[0] += array{4, 5}
+        set LocalMap[0][0] = 77
+        set LocalMap[0][0] += 1
+        set LocalMap[0][2] = 22
+        set LocalStruct.Inner.Arr[0] = 55
+        set LocalStruct.Inner.Arr[1] += 20
+        set LocalStruct.Inner.Map[3] = 33
+        set LocalStruct.Inner.Text[0] = 'Z'
+        set LocalStr[1] = 'X'
+        set LocalStr += "ef"
+        set LocalRef.Arr[0] = 999
+        set LocalRef.Arr[1] += 100
+        set LocalRef.Map[0] = 888
+        set LocalRef.Map[7] = 777
+        set LocalRef.Count += 10
+    LocalArr[0][0] or 0
+
+assert:
+    Obj := obj_container{}
+    if:
+        MutateLocalsAndObject(Obj) = 99
+        Obj.Arr = array{999, 102}
+        Obj.Map = map{0 => 888, 7 => 777}
+        Obj.Count = 15
+        false?
+    Obj.Arr = array{1, 2} and Obj.Map = map{0 => 10} and Obj.Count = 5
+
+# A local container/struct/map/string/box `var` declared inside a `for` or `loop`
+# reuses one UFunction slot across iterations; mutating in iteration K and
+# re-initializing in iteration K+1 before an enclosing rollback restores the
+# outer state.
+assert:
+    var Seen:int = 0
+    if:
+        for (I := 1..6):
+            var L:[]int = array{I, I + 1}
+            var LM:[int]int = map{0 => I}
+            var LS:composite_inner = composite_inner{}
+            var Str:string = if (I = 1) then "abcdef" else "wx"
+            if:
+                set L[0] = I * 10
+                set LM[0] = I * 20
+                set LM[I] = I
+                set LS.Arr[0] = I * 30
+                set Str[if (I = 1) then 4 else 0] = 'I'
+            set Seen += L[0] or 0
+        false?
+    Seen = 0
+
+# A struct wrapping only a fixed-length string literal or a native C++ struct
+# inside a loop `var` must also save the previous iteration's storage.
+string_only_struct := struct<computes>:
+    Label:string = "abcdef"
+
+assert:
+    N := native_deeply_mutable{}
+    if:
+        for (I := 1..4):
+            var Wrapped:string_only_struct = if (I = 1) then string_only_struct{} else string_only_struct{Label := "wx"}
+            var NativeVal:mutable_struct = N.MakeStructWithUnreflectedValue(I)
+            if:
+                set Wrapped.Label[if (I = 1) then 4 else 0] = 'Q'
+                set NativeVal = N.MakeStructWithUnreflectedValue(I + 100)
+        false?
+
+assert:
+    var Iter:int = 0
+    if:
+        loop:
+            set Iter += 1
+            var L:[][]int = array{array{Iter, Iter + 1}}
+            if (set L[0][0] = 999) {}
+            # Also exercise CExprDataDefinition when its result is consumed.
+            InitCopy := (var CopyL:[]int = array{Iter, Iter + 2})
+            if (set CopyL[0] = 888) {}
+            if (InitCopy <> array{Iter, Iter + 2}):
+                Err("InitCopy aliased CopyL")
+            if (Iter >= 5):
+                break
+        false?
+    Iter = 0
+
+
+# ==============================================================================
+# Copy-on-write string element writes, CachedHash, proxies, and self-append
+# ==============================================================================
+
+# `set S[I] = C` must detach shared COW buffers, invalidate CachedHash, and
+# leave snapshots taken either before or after the write untouched on rollback.
+assert:
+    SnapBefore := "abcd"
+    var S:string = SnapBefore
+    var SnapDuring:string = ""
+    if:
+        set S[0] = 'X'
+        set SnapDuring = S
+        S = "Xbcd" and SnapBefore = "abcd" and SnapDuring = "Xbcd"
+        if:
+            set S[1] = 'Y'
+            S = "XYcd" and SnapDuring = "Xbcd"
+            false?
+        S = "Xbcd" and SnapDuring = "Xbcd"
+        false?
+    S = "abcd" and SnapBefore = "abcd" and SnapDuring = ""
+
+# StringCharWrite inside a map value that reallocates and then gets overwritten:
+# StmRebase shifts StringCharWrite._String, and LIFO rollback restores the
+# pre-overwrite string buffer before StringCharWrite restores the original char.
+assert:
+    var MS:[int]string = map{0 => "abcd"}
+    if:
+        set MS[0][1] = 'X'
+        for (I := 1..64):
+            if (set MS[I] = "v{I}") {}
+        set MS[0] = "replaced"
+        false?
+    MS = map{0 => "abcd"}
+
+# Repeated character writes inside an STM transaction update an unshared string
+# in place via StringCharWrite and leave prior snapshots unchanged on rollback.
+assert:
+    SharedLit := "abcd"
+    var UniqueStr:string = SharedLit
+    if (set UniqueStr[0] = 'X') {}
+    UniqueStr = "Xbcd" and SharedLit = "abcd"
+    if:
+        for (Pass := 1..25):
+            if (set UniqueStr[1] = 'Y', set UniqueStr[2] = 'Z') {}
+        false?
+    UniqueStr = "Xbcd" and SharedLit = "abcd"
+
+# Refilling a map after rolling back a large batch of appended entries stays
+# fast and preserves order and rollback semantics across trailing sparse holes.
+assert:
+    var RefillMap:[int]int = map{0 => 99}
+    if:
+        for (I := 1..256):
+            if (set RefillMap[I] = I) {}
+        false?
+    if:
+        set RefillMap[0] = 77
+        for (I := 1..256):
+            if (set RefillMap[I] = I * 2) {}
+        false?
+    RefillMap = map{0 => 99}
+
+# Outside any failure context (StmLevel == 0), `set S[I] = C` detaches a shared
+# string and updates CachedHash so map lookups see the mutated string key.
+assert:
+    Shared := "hello"
+    WarmHashMap := map{Shared => 1}
+    WarmHashMap["hello"] = 1
+    var Key:string = Shared
+    if (set Key[0] = 'j') {}
+    Shared = "hello" and Key = "jello"
+    Lookup := map{"jello" => 42}
+    Lookup[Key] = 42
+
+# Self-append `set A += A` and `set S += S` both outside and inside failure
+# contexts (with rollback and commit), growing past initial slack.
+assert:
+    var A:[]int = array{1, 2, 3}
+    set A += A
+    set A += A
+    A = array{1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3}
+    if:
+        set A += A
+        A.Length = 24
+        false?
+    A = array{1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3}
+
+assert:
+    var S:string = "abc"
+    set S += S
+    set S += S
+    S = "abcabcabcabc"
+    if:
+        set S += S
+        S = "abcabcabcabcabcabcabcabc"
+        false?
+    S = "abcabcabcabc"
+
+# Compound assignment on accessor-backed class vars (and deep accessor elements)
+# inside a failing transaction must not save the temporary CVerseClassVarProxy
+# scratch buffer in StmList.
+proxy_compound_target := class:
+    var IntVal<getter(GetInt)><setter(SetInt)>:int = external{}
+    var FloatVal<getter(GetFloat)><setter(SetFloat)>:float = external{}
+    var TextVal<getter(GetText)><setter(SetText)>:string = external{}
+    var ArrVal<getter(GetArr)><setter(SetArr)>:[]int = external{}
+
+    var IntData:int = 10
+    var FloatData:float = 2.5
+    var TextData:string = "hi"
+    var ArrData:[]int = array{1, 2}
+
+    GetInt(:accessor)<transacts>:int = IntData
+    SetInt(:accessor, V:int)<transacts>:void = set IntData = V
+
+    GetFloat(:accessor)<transacts>:float = FloatData
+    SetFloat(:accessor, V:float)<transacts>:void = set FloatData = V
+
+    GetText(:accessor)<transacts>:string = TextData
+    SetText(:accessor, V:string)<transacts>:void = set TextData = V
+    GetText(:accessor, I:int)<transacts><decides>:char = TextData[I]
+    SetText(:accessor, I:int, V:char)<transacts><decides>:void = set TextData[I] = V
+
+    GetArr(:accessor)<transacts>:[]int = ArrData
+    SetArr(:accessor, V:[]int)<transacts>:void = set ArrData = V
+    GetArr(:accessor, I:int)<transacts><decides>:int = ArrData[I]
+    SetArr(:accessor, I:int, V:int)<transacts><decides>:void = set ArrData[I] = V
+
+assert:
+    P := proxy_compound_target{}
+    if:
+        set P.IntVal += 5
+        set P.FloatVal *= 2.0
+        set P.TextVal += "!"
+        set P.ArrVal += array{3, 4}
+        set P.ArrVal[0] += 100
+        P.IntVal = 15 and P.FloatVal = 5.0 and P.TextVal = "hi!" and P.ArrVal = array{101, 2, 3, 4}
+        false?
+    P.IntVal = 10 and P.FloatVal = 2.5 and P.TextVal = "hi" and P.ArrVal = array{1, 2}
+
+
+# ==============================================================================
+# Non-`if:` failure contexts (`or`, `not`, `option{...}`, `for` filters),
+# `defer` blocks on local containers, and `StmRollbackAll` on runtime errors
+# ==============================================================================
+
+# `or`, `not`, and `option{...}` failure contexts rolling back combined map
+# growth, composite struct overwrites, and `StringCharWrite`.
+FailAfterCombinedWrites(H:map_holder, Target:obj_container)<transacts><decides>:int =
+    set H.M[0] = 77
+    GrowHolder(H)
+    set Target.Arr[0] = 99
+    set Target.Arr = array{8}
+    false?
+    1
+
+assert:
+    H := map_holder{}
+    Obj := obj_container{}
+    var InlineMap:[int]string = map{0 => "init"}
+    var InlineStruct:composite_outer = composite_outer{}
+    Fallback := FailAfterCombinedWrites[H, Obj] or 2
+    InlineFallback := option:
+        block:
+            set InlineMap[0][0] = 'Z'
+            for (I := 1..64):
+                if (set InlineMap[I] = "v{I}") {}
+            set InlineMap[0] = "overwritten"
+            set InlineStruct.Inner.Arr[0] = 99
+            set InlineStruct = composite_outer{Inner := composite_inner{Arr := array{8}}, Count := 3}
+            false?
+            10
+    Fallback = 2 and not InlineFallback?
+    H.M = map{0 => 1} and H.MM = map{0 => map{0 => 1}} and Obj.Arr = array{1, 2}
+    InlineMap = map{0 => "init"} and InlineStruct = composite_outer{}
+
+assert:
+    var M:[int][]int = map{0 => array{1, 2}}
+    var Str:string = "abcd"
+    not block:
+        set M[0][1] = 77
+        for (I := 1..64):
+            if (set M[I] = array{I}) {}
+        set Str[2] = 'X'
+        false?
+    Opt := option:
+        block:
+            set M[0][0] = 88
+            set M = map{1 => array{9}}
+            set Str[0] = 'Q'
+            false?
+    not Opt? and M = map{0 => array{1, 2}} and Str = "abcd"
+
+# `for` filter failure rolling back iteration K (after mutating a loop-local
+# composite `var` and growing an outer map) and continuing to iteration K+1,
+# followed by an outer rollback of the committed iterations.
+assert:
+    var OuterMap:[int]int = map{0 => 1}
+    var OuterText:string = "abcd"
+    if:
+        Produced := for:
+            I := 1..6
+            block:
+                var FilterLocal:composite_inner = composite_inner{}
+                if:
+                    set FilterLocal.Arr[0] = I * 10
+                    set FilterLocal.Text[0] = 'F'
+                    set OuterMap[0] = I * 100
+                    for (K := 1..20):
+                        if (set OuterMap[I * 100 + K] = K) {}
+                    set OuterText[0] = 'T'
+                Mod[I, 2] = 0
+        do:
+            I
+        Produced = array{2, 4, 6}
+        OuterMap[0] = 600 and OuterText = "Tbcd"
+        false?
+    OuterMap = map{0 => 1} and OuterText = "abcd"
+
+# A `defer` block inside a returning helper mutating both frame-local containers
+# and an object's map as a scope exits before `StmLeaveFrame` and outer rollback.
+MutateInDeferAndReturn(H:map_holder)<transacts>:int =
+    var LocalMap:[int][]int = map{0 => array{1, 2}}
+    var LocalStr:string = "defer"
+    block:
+        defer:
+            if:
+                set LocalMap[0][0] = 99
+                for (I := 1..32):
+                    if (set LocalMap[I] = array{I}) {}
+                set LocalStr[0] = 'D'
+                set H.M[0] = 55
+                for (I := 1..48):
+                    if (set H.M[I] = I) {}
+        if (set H.MM[0][3] = 33) {}
+    LocalMap[0][0] or 0
+
+assert:
+    H := map_holder{}
+    if:
+        MutateInDeferAndReturn(H) = 99
+        H.M[0] = 55 and H.MM[0][3] = 33
+        false?
+    H.M = map{0 => 1} and H.MM = map{0 => map{0 => 1}}
+
+# Runtime error (`StmRollbackAll`) across helper-frame local mutations, in-place
+# map reallocation (`StmRebase`), composite overwrites, and `StringCharWrite`.
+assert_runtime_error("ErrorRequested"):
+    H := map_holder{}
+    Obj := obj_container{}
+    var S:composite_outer = composite_outer{}
+    var Str:string = "abcd"
+    if:
+        MutateLocalsAndObject(Obj) = 99
+        set H.M[0] = 77
+        GrowHolder(H)
+        set S.Inner.Arr[0] = 88
+        set S = composite_outer{Inner := composite_inner{Arr := array{9}}, Count := 4}
+        set Str[1] = 'X'
+        Err("abort after combined writes")
+
+# Side-effecting RHS in `set A += block { ... }` and `set S += block { ... }`
+# rebinding `A` or `S` during RHS evaluation inside a failing transaction.
+assert:
+    var A:[]int = array{1, 2}
+    var S:string = "ab"
+    if:
+        set A[0] = 10
+        set A += block:
+            set A = array{3, 4, 5}
+            array{6, 7}
+        set S[0] = 'X'
+        set S += block:
+            set S = "cd"
+            "ef"
+        A = array{3, 4, 5, 6, 7} and S = "cdef"
+        false?
+    A = array{1, 2} and S = "ab"
+
+# Persistent `weak_map` nested map reallocation + rollback: mutating an existing
+# persistent entry, inserting new persistent keys across reallocations, and
+# rolling back an inner transaction before committing the outer one.
+persist_missing_record<public> := struct<persistable><computes>:
+    Count<public>:int = 0
+    Items<public>:[]int = array{1, 2}
+
+var StmPersistentProbe<public>:weak_map(persistent_key, persist_missing_record) = map{}
+
+CommitWithNestedFailedPersistentRefCall(MissingKey:persistent_key, PresentKey:persistent_key):void =
+    if:
+        not (set StmPersistentProbe[MissingKey].Count = 5)
+        set StmPersistentProbe[PresentKey].Count = 9
+
+assert:
+    MissingKey := Persistence.GetOrCreateKey(9901)
+    PresentKey := Persistence.GetOrCreateKey(9902)
+    MissingKey.SetValid(true)
+    for (I := 9910..9950):
+        TempKey := Persistence.GetOrCreateKey(I)
+        TempKey.SetValid(true)
+    Persistence.Joined["StmPersistentProbe", PresentKey, persist_missing_record{Count := 1}]
+    CommitWithNestedFailedPersistentRefCall(MissingKey, PresentKey)
+    if:
+        if:
+            set StmPersistentProbe[PresentKey].Items[0] = 99
+            for (I := 9910..9950):
+                TempKey := Persistence.GetOrCreateKey(I)
+                if (set StmPersistentProbe[TempKey] = persist_missing_record{Count := I}) {}
+            false?
+        StmPersistentProbe[PresentKey].Items = array{1, 2}
+        set StmPersistentProbe[PresentKey].Count = 9
+    StmPersistentProbe[PresentKey].Count = 9
+    StmPersistentProbe[PresentKey].Items = array{1, 2}
+    not StmPersistentProbe[MissingKey]
+    for (I := 9910..9950):
+        TempKey := Persistence.GetOrCreateKey(I)
+        not StmPersistentProbe[TempKey]
+        TempKey.SetValid(false)
+    MissingKey.SetValid(false)
+
+# Self-append whose result is immediately rebound back onto the same `var`.
+assert:
+    var SelfRet1:[]int = array{1, 2}
+    var SelfRet2:[]int = array{1, 2}
+    var SelfStr1:string = "ab"
+    var SelfStr2:string = "ab"
+    set SelfRet1 = (set SelfRet1 += SelfRet1)
+    set SelfStr1 = (set SelfStr1 += SelfStr1)
+    if:
+        set SelfRet2 = (set SelfRet2 += SelfRet2)
+        set SelfStr2 = (set SelfStr2 += SelfStr2)
+        SelfRet2.Length = 4
+    SelfRet1 = array{1, 2, 1, 2} and SelfRet2 = array{1, 2, 1, 2}
+    SelfStr1 = "abab" and SelfStr2 = "abab"
+
+# Nested persistent `weak_map` with an invalidated outer reference on BPVM
+# (VerseVM silently drops writes to replaced containers; see `PropertyReference.h`).
+var StmPersistentNestedProbe<public>:weak_map(persistent_key, [int][]int) = map{}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    PresentKey := Persistence.GetOrCreateKey(9920)
+    Persistence.Joined["StmPersistentNestedProbe", PresentKey, map{0 => array{1, 2}}]
+    if:
+        set StmPersistentNestedProbe[PresentKey][0][0] = block:
+            if (set StmPersistentNestedProbe[PresentKey] = map{1 => array{9}}) {}
+            77
+}
+
+# Runtime error during RHS evaluation of `set A += ...` unwinds without
+# mutating `A`, and archetype `var` overrides via `WriteClassVar` (`int` `var`
+# eligible for custom accessors) move/restore cleanly across chained
+# `<constructor>` calls and aborts inside the override expression.
+accessor_var_base := class:
+    var Value:int = 1
+
+MakeAccessorVarBase<constructor>(Seed:int)<transacts><decides> := accessor_var_base:
+    let:
+        Pos := Seed > 0
+    Value := Pos + 10
+
+accessor_var_sub := class(accessor_var_base):
+    Extra:int = 0
+
+assert_runtime_error("ErrorRequested"):
+    var Arr:[]int = array{1, 2}
+    if:
+        set Arr[0] = 10
+        set Arr += block:
+            Err("abort inside array ConcatEquals RHS")
+            array{3, 4}
+
+assert_runtime_error("ErrorRequested"):
+    if:
+        Sub := accessor_var_sub:
+            Value := block:
+                Err("abort inside archetype var override")
+                99
+            Extra := 1
+        Sub.Value = 99
+
+assert:
+    var ProbeRan:logic = false
+    if:
+        Sub := accessor_var_sub:
+            Value := 77
+            Extra := 2
+            MakeAccessorVarBase<constructor>[5]
+        set ProbeRan = true
+        Sub.Value = 77
+        false?
+    not ProbeRan?
+
+# Indexed character writes on a class string `var` (routed through
+# `CallClassVarProxySetter`) detach copy-on-write buffers before mutating, both
+# on commit and when rolling back alongside a local map sharing the initial
+# string.
+string_field_holder := class:
+    var S:string = "abcd"
+
+assert:
+    H := string_field_holder{}
+    CopyBefore := H.S
+    if (set H.S[0] = 'Z') {}
+    H.S = "Zbcd" and CopyBefore = "abcd"
+
+assert:
+    H := string_field_holder{}
+    var M:[int]string = map{0 => H.S}
+    if:
+        set H.S[0] = 'Z'
+        set M[0][1] = 'Y'
+        for (I := 1..64):
+            if (set M[I] = "v{I}") {}
+        set M[0] += M[0]
+        H.S = "Zbcd" and M[0] = "aYcdaYcd"
+        false?
+    H.S = "abcd" and M = map{0 => "abcd"}
+
+# Runtime error while evaluating a map key operand aborts without inserting a
+# default-initialized key after `StmRollbackAll`.
+assert_runtime_error("ErrorRequested"):
+    var M:[int]int = map{1 => 10}
+    if:
+        set M[block { Err("abort inside map key"); 0 }] = 99
+
+# Runtime error while evaluating the RHS of a custom-accessor `set` (both fused
+# `SetClassVarViaAccessors` outside a failure context and `CallClassVarProxySetter`
+# inside one) unwinds without invoking a deleted `CVerseClassVarProxy`.
+assert_runtime_error("ErrorRequested"):
+    P := proxy_compound_target{}
+    set P.IntVal = block:
+        Err("abort inside fused accessor setter RHS")
+        42
+
+assert_runtime_error("ErrorRequested"):
+    P := proxy_compound_target{}
+    if:
+        set P.IntVal = 15
+        set P.IntVal = block:
+            Err("abort inside failure-context accessor setter RHS")
+            42
+        P.IntVal = 42
+
+# Re-typing a parametric box in place through a class method (`array_box(t)`)
+# after mutating an element from a concrete site (`array_box(int)`): the method
+# views `Contents` as `[]any` (`DataOfDynamicallyTypedValue` / `RefDataOfDynamicallyTypedValue`),
+# whereas the caller views it as `[]int`, so re-typing moves the prior boxed
+# array into `StmList` before freeing.
+array_box(t:type) := class:
+    var Contents:[]t = array{}
+    Len()<transacts>:int = Contents.Length
+    SetAtZero(V:t)<transacts><decides>:void =
+        set Contents[0] = V
+
+assert:
+    B1 := array_box(int){Contents := array{10, 20}}
+    B2 := array_box(int){Contents := array{30, 40}}
+    if:
+        set B1.Contents[0] = 99
+        B1.Len() = 2
+        set B2.Contents[1] = 88
+        B2.SetAtZero[77]
+        false?
+    B1.Contents = array{10, 20} and B2.Contents = array{30, 40}
+
+# Rvalue read conversion (`DataOfDynamicallyTypedValue`) on a boxed struct inside
+# a local array or outer local box inside a returning helper frame must not
+# leave a dangling undo entry in `StmList` when the outer transaction rolls back.
+boxed_struct(t:type) := struct<computes>:
+    Data:t
+
+MakeGenericBoxedStruct(X:[]t where t:type)<computes>:boxed_struct([]t) =
+    boxed_struct([]t){Data := X}
+
+ReadLocalBoxedStructHelper()<transacts>:int =
+    var LocalBoxes:[]boxed_struct([]int) = array{MakeGenericBoxedStruct(array{11, 22})}
+    var NestedBox:boxed_struct(boxed_struct([]int)) = boxed_struct(boxed_struct([]int)){
+        Data := MakeGenericBoxedStruct(array{33, 44})
+    }
+    First := if (V := LocalBoxes[0].Data[0]) then V else 0
+    Second := if (W := NestedBox.Data.Data[1]) then W else 0
+    First + Second
+
+assert:
+    var ProbeResult:int = 0
+    if:
+        set ProbeResult = ReadLocalBoxedStructHelper()
+        ProbeResult = 55
+        false?
+    ProbeResult = 0 and ReadLocalBoxedStructHelper() = 55
+
+# Runtime error inside the index expression of array/string `Call` on a proxy or
+# inner container unwinds without reading a freed container or deleted proxy.
+assert_runtime_error("ErrorRequested"):
+    P := proxy_compound_target{}
+    if:
+        P.ArrVal[block { Err("abort inside proxy array index"); 0 }] = 1
+
+assert_runtime_error("ErrorRequested"):
+    P := proxy_compound_target{}
+    if:
+        P.TextVal[block { Err("abort inside proxy string index"); 0 }] = 'h'
+
+# Runtime error while evaluating an operand of string `.Length`, string `RefCall`,
+# dynamic `=` / `<>`, dynamic unboxing, `FitsInPlayerMap`, or `map{...}` literal
+# construction unwinds cleanly instead of dereferencing a null operand property.
+UnboxComparable(X:t where t:subtype(comparable))<transacts>:t = X
+AbortStrOperand()<transacts>:string =
+    Err("abort inside string operand")
+    "abc"
+AbortMapOperand()<transacts>:[int]int =
+    Err("abort inside dynamic equal operand")
+    map{1 => 2}
+AbortIntOperand()<transacts>:int =
+    Err("abort inside int operand")
+    1
+
+class_var_string_holder := class:
+    var Text:string = "abc"
+    var Nested:[int]string = map{0 => "abc"}
+
+NullStringHolder()<transacts>:class_var_string_holder =
+    Err("abort inside string holder context")
+    class_var_string_holder{}
+
+assert_runtime_error("ErrorRequested"):
+    NullStringHolder().Text.Length = 3
+
+assert_runtime_error("ErrorRequested"):
+    if:
+        set NullStringHolder().Text[0] = 'x'
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    var S:[int]string = map{0 => "abc"}
+    if:
+        set S[0][0] = block:
+            set S = map{1 => "z"}
+            'x'
+}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    var MS:[int]string = map{0 => "abc"}
+    if:
+        set MS[0] += block:
+            set MS = map{1 => "z"}
+            "d"
+}
+
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    var MS:[int]string = map{0 => "abc"}
+    if:
+        (block:
+            var M:[int]string = map{0 => "abc"}
+            if:
+                (set M[0] += block { set M = map{1 => "z"}; "d" }).Length = 4
+            "abc"
+        ).Length = 3
+}
+
+assert_runtime_error("ErrorRequested"):
+    B := param_box(string){Value := "abc"}
+    (block { Err("abort before unboxed string length"); B }).Value.Length = 3
+
+assert_runtime_error("ErrorRequested"):
+    B := param_box([int]string){Value := map{0 => "abc"}}
+    if:
+        (block { Err("abort before unboxed map equal"); B }).Value = map{0 => "abc"}
+
+assert_runtime_error("ErrorRequested"):
+    if:
+        NullStringHolder().Nested = map{0 => "abc"}
+
+assert_runtime_error("ErrorRequested"):
+    if:
+        NullStringHolder().Nested <> map{0 => "xyz"}
+
+assert_runtime_error("ErrorRequested"):
+    UnboxComparable(AbortStrOperand()) = "abc"
+
+assert_runtime_error("ErrorRequested"):
+    if:
+        FitsInPlayerMap[AbortIntOperand()] = 1
+
+assert_runtime_error("ErrorRequested"):
+    var M:[int]int = map{0 => 10}
+    set M = map{1 => block { Err("abort inside map literal value"); 20 }}
+
+# Loop-local `var` of a parametric struct instantiated with a non-container type
+# whose boxed `FDynamicallyTypedValue` allocates on the heap (`big_pair_struct`
+# and `tuple(int, int)`): re-entering the loop must move the prior iteration's
+# box into `StmList` before overwriting the slot.
+big_pair_struct := struct<computes>:
+    A:int = 1
+    B:int = 2
+
+assert:
+    var Witness:int = 0
+    if:
+        for (I := 1..6):
+            var StructBox:boxed_struct(big_pair_struct) = boxed_struct(big_pair_struct){
+                Data := big_pair_struct{A := I, B := I + 1}
+            }
+            var TupleBox:boxed_struct(tuple(int, int)) = boxed_struct(tuple(int, int)){
+                Data := (I, I + 1)
+            }
+            set StructBox.Data.A = 999
+            set TupleBox.Data = (888, 777)
+            set Witness += StructBox.Data.A
+        false?
+    Witness = 0
+
+# Runtime error inside a custom accessor's getter or setter body while an STM
+# failure context is active: `StmRollbackAll` already deletes the proxy via its
+# `OnRollback` callback, so the caller must not delete the freed proxy again.
+proxy_body_abort_target := class:
+    var IntVal<getter(GetInt)><setter(SetInt)>:int = external{}
+    var IntData:int = 10
+
+    GetInt(:accessor)<transacts>:int =
+        Err("abort inside accessor getter body")
+        IntData
+
+    SetInt(:accessor, V:int)<transacts>:void =
+        Err("abort inside accessor setter body")
+        set IntData = V
+
+CallFusedAbortSetter(P:proxy_body_abort_target)<transacts>:void =
+    set P.IntVal = 42
+
+assert_runtime_error("ErrorRequested"):
+    P := proxy_body_abort_target{}
+    if:
+        set P.IntVal = 42
+        P.IntVal = 42
+
+assert_runtime_error("ErrorRequested"):
+    P := proxy_body_abort_target{}
+    if:
+        P.IntVal = 10
+
+assert_runtime_error("ErrorRequested"):
+    P := proxy_body_abort_target{}
+    if:
+        CallFusedAbortSetter(P)
+        false?
+
+assert_runtime_error("ErrorRequested"):
+    if:
+        P := proxy_body_abort_target{IntVal := 42}
+        P.IntData = 42
+
+

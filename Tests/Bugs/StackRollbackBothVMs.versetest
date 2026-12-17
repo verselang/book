@@ -1,0 +1,24 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The scenario of Bugs/StackRollback.versetest, which runs only on the VerseVM, run on both VMs: a write to a native's
+# stack variable made inside a failed `if` condition is rolled back, so WithStackInt returns its initial 0.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+WriteThenFail()<transacts>:void =
+    if (StackRollback.WriteStackInt(42), false?) {}
+
+WriteThenSucceed()<transacts>:void =
+    StackRollback.WriteStackInt(42)
+
+# The rollback of the native's write is AutoRTFM's. With the AutoRTFM runtime off (`--autortfm-runtime=disabled`)
+# the BPVM runs its legacy STM bodies, which roll back a native's writes only when the native records them through
+# the Verse::Stm API; WriteStackInt records nothing, so the 42 stays.
+# FunctionReport.versetest expects the same of native side effects in that mode.
+assert:
+    StackRollback.WithStackInt(WriteThenFail) = (if (IsAutoRTFMEnabled[]) then 0 else 42)
+
+# TestStackRollback.native.verse: WithStackInt "calls F, then returns the int" that WriteStackInt writes to.
+assert:
+    StackRollback.WithStackInt(WriteThenSucceed) = 42

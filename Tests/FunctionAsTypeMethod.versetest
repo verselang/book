@@ -1,0 +1,42 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    FunctionAsType.versetest (VVM only) establishes that a `<closed>` function can be used as the
+    type of a definition, `X:F = V`, which binds `X` to `F(V)`. The function may also be a method of
+    a class instance reached through a local parameter, with or without a default value; the type
+    then depends on that parameter. The default value may call through a module alias
+    (`Alias := import(Path)`, Modules/Import.versetest).
+
+verse_vm_only {
+function_as_type_method_c := class:
+    M(X:int)<closed><computes>:int = X + 1
+
+FunctionAsTypeMethodDefault(?C:function_as_type_method_c = function_as_type_method_c{}):int =
+    X:C.M = 1
+    X
+
+FunctionAsTypeMethodParam(C:function_as_type_method_c):int =
+    X:C.M = 1
+    X
+
+FunctionAsTypeMethodLib<public> := module:
+    lib_c<public> := class:
+        M<public>(X:int)<closed><computes>:int = X + 2
+    MakeLibC<public>()<transacts>:lib_c = lib_c{}
+
+FunctionAsTypeMethodAlias := import(/Verse.org/VerseTests/FunctionAsTypeMethodLib)
+
+FunctionAsTypeMethodAliasDefault(?C:FunctionAsTypeMethodLib.lib_c = FunctionAsTypeMethodAlias.MakeLibC()):int =
+    X:C.M = 1
+    X
+
+assert:
+    FunctionAsTypeMethodDefault() = 2
+
+assert:
+    FunctionAsTypeMethodParam(function_as_type_method_c{}) = 2
+
+assert:
+    FunctionAsTypeMethodAliasDefault() = 3
+}

@@ -1,0 +1,22 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# NestedNamedTupleParameters.versetest defines a Verse SumFourArray and checks that the native
+# TestNestedNamedTupleParameters.SumFourArray agrees with it for a non-empty array. With an empty array the Verse
+# definition has no first element to add and returns X+Y; the native replica must agree.
+
+SumFourArray(A:int, (U:[]int, ?X:int=1, ?Y:int=1)):int =
+    if(Result:=U[0]):
+        return Result+X+Y
+    return X+Y
+
+assert:
+    SumFourArray(1, array{}) = 2
+
+assert:
+    TestNestedNamedTupleParameters.SumFourArray(1, array{}) = SumFourArray(1, array{})
+
+assert:
+    TestNestedNamedTupleParameters.SumFourArray(1, (array{}, ?X:=3, ?Y:=4)) = SumFourArray(1, (array{}, ?X:=3, ?Y:=4))

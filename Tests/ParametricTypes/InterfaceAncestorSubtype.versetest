@@ -1,0 +1,35 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The variance of a type parameter is inferred
+# from its uses, and a parameter used in a return position is covariant. `int` is not a subtype of
+# `float` or `string`, so `i(int)` is not a subtype of `i(float)` or `i(string)`. A class reaches
+# `i(int)` here only through interfaces that extend it,
+# so the check walks the ancestors; initializing a variable of the unrelated instantiation is 3509
+# (ErrSemantic_IncompatibleArgument).
+
+assert_semantic_error(3509):
+    i(t:type) := interface{ Get():t }
+    j := interface(i(int)){}
+    c := class(j){ Get<override>():int = 1 }
+    Main():void =
+        X:i(float) = c{}
+
+assert_semantic_error(3509):
+    i(t:type) := interface{ Get():t }
+    j := interface(i(int)){}
+    k := interface(j){}
+    c := class(k){ Get<override>():int = 1 }
+    Main():void =
+        X:i(string) = c{}
+
+# Control: the instantiation the class does implement.
+ParametricInterfaceAncestor := module:
+    i<public>(t:type) := interface{ Get<public>():t }
+    j<public> := interface(i(int)){}
+    k<public> := interface(j){}
+    c<public> := class(k){ Get<override>():int = 7 }
+
+assert:
+    X:ParametricInterfaceAncestor.i(int) = ParametricInterfaceAncestor.c{}
+    X.Get() = 7

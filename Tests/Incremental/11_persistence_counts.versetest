@@ -1,0 +1,157 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Fixture 11 - persistent weak-map counts are correct in incremental compiles.
+
+# A package's weak maps outlive the build that compiled them.
+incremental_compilation
+{
+    # Phase 1: cold build - P0 compiles and declares two weak maps
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA1<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+
+    # Phase 2: no source change - P0 is skipped, and the registry still reports both of its weak maps
+    build_packages{}
+    expected_rebuild_set := array{ }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+
+    # Phase 3: a cold process boot drops the registry, so the recompile has to repopulate it
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+}
+
+# Recompiling one package must neither drop nor duplicate another's contribution.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                F<public>():int = 1
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                keyB<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalB0<public>:weak_map(keyB, int) = map{}
+                G<public>():int = ModA.F()
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps(array{ "P0", "P1" }) { array{ "/A/ModA/GlobalA0", "/B/ModB/GlobalB0" } }
+
+    # Only P1 changes: P0 is skipped, and its weak map is still counted exactly once
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                keyB<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalB0<public>:weak_map(keyB, int) = map{}
+                G<public>():int = ModA.F() + 1
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_persistent_weak_maps(array{ "P0", "P1" }) { array{ "/A/ModA/GlobalA0", "/B/ModB/GlobalB0" } }
+
+    # P1 adds one of its own: P0's contribution is untouched
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                keyB<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalB0<public>:weak_map(keyB, int) = map{}
+                var GlobalB1<public>:weak_map(keyB, int) = map{}
+                G<public>():int = ModA.F()
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_persistent_weak_maps(array{ "P0", "P1" }) { array{ "/A/ModA/GlobalA0", "/B/ModB/GlobalB0", "/B/ModB/GlobalB1" } }
+}
+
+# Deleting a `var` must retract it, and skipping the fixed package must not resurrect it.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA1<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+
+    # One `var` removed - the recompile replaces P0's whole entry rather than adding to it
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0" } }
+
+    # The last one removed - a package that declares none must report none
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ } }
+
+    # Skipping the emptied package must not bring the retracted `var`s back
+    build_packages{}
+    expected_rebuild_set := array{ }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ } }
+}
+
+# A project that never declares a persistent `var` must not acquire one by being skipped.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                Class<public> := class:
+                    FieldA<public>():void = {}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ } }
+
+    build_packages{}
+    expected_rebuild_set := array{ }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ } }
+}
+
+# A package that declares none must not inherit its dependency's, on a cold build or a skipped one.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA1<public>:weak_map(keyA, int) = map{}
+                F<public>():int = 1
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                G<public>():int = ModA.F()
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+    expected_persistent_weak_maps(array{ "P1" }) { array{ } }
+
+    # Both skipped: P1 must still report none rather than picking up P0's from the registry.
+    build_packages{}
+    expected_rebuild_set := array{ }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+    expected_persistent_weak_maps(array{ "P1" }) { array{ } }
+}

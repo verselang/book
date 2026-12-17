@@ -1,0 +1,47 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Validates scoped access specifiers: a class scoped to a module records EVerseAccessLevel::Scoped plus the exact scope
+# path set in the registry.
+
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ScopeModule := module:
+                Helper<public>():int = 0
+            ScopedClass<scoped{ScopeModule}> := class<concrete>{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+
+    assert_access_specifier{"/A/ScopedClass", scoped, array{ "/A/ScopeModule" }}
+    expected_path_handles := array{ "/A/ScopedClass" }
+}
+
+# A root module scoped to itself records its own path as its scope path.
+# The registry outlives each test and keeps the first access level recorded for a module, so this root module uses a
+# path that no other test registers.
+incremental_compilation
+{
+    vpackage(P0, /SelfScopedRoot, ?Scope:=InternalUser, ?RootModuleScopes:=("/SelfScopedRoot")):
+        snippet:
+            Helper<public>():int = 0
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+
+    assert_access_specifier{"/SelfScopedRoot", scoped, array{ "/SelfScopedRoot" }}
+}
+
+# A module scoped to its own child loops back to itself through the child's enclosing module.
+incremental_compilation
+{
+    vpackage(P0, /C, ?Scope:=InternalUser):
+        snippet:
+            Parent<scoped{/C/Parent/Child}> := module:
+                Child<public> := module:
+                    Helper<public>():int = 0
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+
+    assert_access_specifier{"/C/Parent", scoped, array{ "/C/Parent/Child" }}
+}

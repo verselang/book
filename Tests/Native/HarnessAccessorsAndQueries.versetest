@@ -1,0 +1,32 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Test library natives that no test called on one of the two VMs, with the behavior their declarations document.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestUtils }
+
+# TestUtils.native.verse: native_class's NativeGetterSetter calls NativeGetter, which "Always returns 42", and
+# NativeSetter, which "Does nothing with the value".
+assert:
+    Object := native_class{}
+    Object.NativeGetterSetter = 42
+    set Object.NativeGetterSetter = 7
+    Object.NativeGetterSetter = 42
+
+# InvokeComputesReads(F, X) calls F with X, as await.versetest (InterleavedNative) relies on.
+Increment(X:int)<computes><reads>:int = X + 1
+assert:
+    FunctionUtils.InvokeComputesReads(Increment, 3) = 4
+
+# CanAccess.native.verse: can_access "Returns false if either path is not registered."
+assert:
+    not can_access[read, "/NoSuchPackage/NoSuchClass", "/NoSuchPackage/NoSuchClass/Field"]
+assert:
+    not can_access[write, "/NoSuchPackage/NoSuchClass", "/NoSuchPackage/NoSuchClass/Field"]
+assert:
+    not can_access[construct, "/NoSuchPackage/NoSuchClass", "/NoSuchPackage/NoSuchClass"]
+# SortBy.versetest (FrameworkTests, BPVM only there) expects SortBy with NativeErrLess as its comparison to end in a
+# runtime error, which comes from NativeErrLess.
+assert_runtime_error:
+    NativeErrLess[1, 2]

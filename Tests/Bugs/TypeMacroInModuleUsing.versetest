@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The argument of a module-scope `using` is analyzed before type definitions are, so a `type` macro in it is reported as
+# not naming a module, rather than being analyzed too early.
+assert_semantic_error(3614){ using{type{t}} }
+assert_semantic_error(3614){ using{(option{type{t}})} }
+assert_semantic_error(3614){ M := module{ using{type{1}} } }
+
+assert_valid:
+    M := module{}
+    using{M}
+    t := type{_(:int):int}

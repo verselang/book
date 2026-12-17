@@ -1,0 +1,23 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Verse }
+
+# Test Easing.CubicBezier in a class default and at module scope. Both are evaluated during the build,
+# by the global initializers (VerseVM) or the CDO init function (BPVM), where the build releases its
+# block on Verse execution. Without that release either form reports the same ensure, once per process.
+easing_in_class_default := class:
+    Ease:type{_(:float)<reads>:float} = Easing.CubicBezier(0.42, 0.0, 0.58, 1.0)
+
+ModuleEase:type{_(:float)<reads>:float} = Easing.CubicBezier(0.42, 0.0, 0.58, 1.0)
+
+assert:
+    Ease := easing_in_class_default{}.Ease
+    Ease(0.0) = 0.0
+    Ease(0.5) = 0.5
+    Ease(1.0) = 1.0
+
+assert:
+    ModuleEase(0.0) = 0.0
+    ModuleEase(0.5) = 0.5
+    ModuleEase(1.0) = 1.0

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Test that a warning is produced for unreachable code following a return.
 assert_valid               { F():int={return 0} }
@@ -13,6 +14,31 @@ assert_semantic_error(3535,2000){ F():int={if(return 0=1) {0       } else {1    
 assert_semantic_error(3535,2000){ F():int={if(return 0=1) {0       } else {return 1}; 1+2} } # Explicit return out of a failure context is not allowed
 assert_semantic_error(3535,2000){ F():int={if(return 0=1) {return 0} else {1       }; 1+2} } # Explicit return out of a failure context is not allowed
 assert_semantic_error(3535,2000){ F():int={if(return 0=1) {return 0} else {return 1}; 1+2} } # Explicit return out of a failure context is not allowed
+
+# A bare `return` cannot exit this failure context. If there is no work left to skip, remove the `return` and leave any other statements in place.
+assert_semantic_error(3535){ ReleaseGate(Pressure:int)<transacts><decides>:void=if(Pressure=3){return} }
+assert_valid               { ReleaseGate(Pressure:int)<transacts><decides>:void=if(Pressure=3){} }
+assert_semantic_error(3535){ Work()<transacts>:void={}; ReleaseGate(Pressure:int)<transacts><decides>:void=if(Pressure=3){Work(); return} }
+assert_valid               { Work()<transacts>:void={}; ReleaseGate(Pressure:int)<transacts><decides>:void=if(Pressure=3){Work()} }
+
+# Putting `Work()` in `else` skips it when `X=0` without returning early.
+assert_semantic_error(3535){ Work()<transacts>:void={}; F(X:int)<transacts><decides>:void={if(X=0){return}; Work()} }
+assert_valid               { Work()<transacts>:void={}; F(X:int)<transacts><decides>:void=if(X=0){}else{Work()} }
+
+# A non-void early return is rejected, but a final expression can supply the result.
+assert_semantic_error(3535){ F(X:int)<transacts><decides>:int={if(X=0){return 1}; 2} }
+assert_valid               { F(X:int)<transacts><decides>:int=if(X=0){1}else{2} }
+
+# Returns in branches that directly supply the non-void result are also accepted.
+assert_valid { F(X:int)<transacts><decides>:int=if(X=0){return 1}else{2} }
+
+# A return in the function's result position does not exit the failure context early.
+assert_valid { F()<transacts><decides>:int=return 1 }
+assert_valid { F()<transacts><decides>:void=return }
+
+# Outside a failure context, both an early return from a branch and a final return are allowed.
+assert_valid { F(X:int):void={if(X=0){return}; 0} }
+assert_valid { F(X:int):int={if(X=0){return 1}; return 2} }
 
 # Code following a return in a for body should *not* produce an unreachable error.
 assert_valid { F():int={for(x:=0..10){return x}; 1+2} }

@@ -1,0 +1,50 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A package left compiled by an earlier block keeps its digest in the runtime. A later incremental build
+# that reuses the package name must compile its unchanged packages from the digest of its own build,
+# not the one left behind.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert_persistence_snapshot
+{
+    vpackage(P1, /B, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
+        vmodule(LeftBehind):
+            snippet:
+                using { /Verse.org/Tests/VerseTestScriptCmd }
+
+                left_behind_object := class<persistable><final><computes>:
+                    Count:int
+
+    serialized:
+        expected:left_behind_object = left_behind_object:
+            Count := 1
+
+    deserialized(UploadedAtFNVersion := 4200):
+        "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"left_behind_object\",\"x_Count\":1\}"
+}
+
+toggle_compile_features( Enabled := ("ExportMetadata", "TestIncremental")) {
+assert_exported_metadata
+{
+    vpackage(P1, /Verse.org/StaleDigest, ?Scope := PublicAPI):
+        snippet:
+            Module<public> := module:
+                using {/Verse.org/Diagnostics}
+
+                @export_metadata{Category := "Category", Key := "Key", Value := "Value"}
+                Class<public> := class {}
+
+    vpackage(U1, /StaleDigestUser, ?Scope := PublicUser, ?Dependencies := (P1)):
+        snippet(?Name := "SnippetU1"):
+            using {/Verse.org/StaleDigest}
+
+            Use():void =
+                C := Module.Class{}
+
+    exported_metadata_for_package(P1) {}
+    exported_metadata_for_package(U1):
+        "Category|Key|Value|/generated_in_memory/SnippetU1"
+}
+} # toggle_compile_features

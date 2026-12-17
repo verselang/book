@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -137,3 +138,49 @@ assert:
     N.StructStruct.Struct.X = 5
     N.StructStruct.Struct = mutable_struct{X := 5}
     N.StructStruct = mutable_wrapper_struct{Struct := mutable_struct{X := 5}}
+
+assert:
+    Object := native_deeply_mutable{MapMap := map{1 => map{10 => 100}}}
+    set Object.MapMap[1][20] = 200
+    Object.MapMap[1].Length = 2
+    Object.MapMap[1][10] = 100
+    Object.MapMap[1][20] = 200
+
+verse_vm_only{
+assert_runtime_error("InvalidRef"):
+    Object := native_deeply_mutable{MapMap := map{1 => map{10 => 100}}}
+    set Object.MapMap[1][set Object.MapMap[2] = map{}; 20] = 200
+
+assert_runtime_error("InvalidRef"):
+    Object := native_deeply_mutable{MapMap := map{1 => map{10 => 100}}}
+    set Object.MapMap[1][set Object.MapMap[1][30] = 300; 20] = 200
+
+assert_runtime_error("InvalidRef"):
+    Object := native_deeply_mutable{MapMapMap := map{1 => map{10 => map{20 => 200}}}}
+    set Object.MapMapMap[1][set Object.MapMapMap[2] = map{}; 10][20] = 300
+
+assert_runtime_error("InvalidRef"):
+    Object := native_deeply_mutable{MapMapMap := map{1 => map{10 => map{20 => 200}}}}
+    set Object.MapMapMap[1][10][set Object.MapMapMap[2] = map{}; 20] = 300
+
+assert_runtime_error("InvalidRef"):
+    Object := native_deeply_mutable{MapMapMap := map{1 => map{10 => map{20 => 200}}}}
+    set Object.MapMapMap[1][10][set Object.MapMapMap[1][11] = map{}; 20] = 300
+
+assert_runtime_error("InvalidRef"):
+    Object := native_deeply_mutable{MapMapMap := map{1 => map{10 => map{20 => 200}}}}
+    set Object.MapMapMap[1][10][set Object.MapMapMap[1][10][30] = 300; 20] = 400
+}
+
+# Read-only lookups on native maps with string or optional keys convert the lookup key into scratch storage
+# and must not bump WriteEpoch or invalidate a held VNativeRef (EType::Index) on the left-hand side.
+assert:
+    N := native_deeply_mutable{ArrayArray := array{array{1, 2}}, OptionMap := map{false => 0, option{1} => 1}}
+    var S:native_persistable_fields = native_persistable_fields{Map := map{"b" => 0}}
+    N.ArrayArray[0][S.Map["b"] or 0] = 1
+    N.ArrayArray[0][N.OptionMap[false] or 1] = 1
+    N.ArrayArray[0][N.OptionMap[option{1}] or 0] = 2
+    set N.ArrayArray[0][0] = S.Map["b"] or 99
+    N.ArrayArray[0][0] = 0
+    set N.ArrayArray[0][1] = N.OptionMap[false] or 99
+    N.ArrayArray[0][1] = 0

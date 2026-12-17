@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A font_family value names its font through MakeFontFamilyAsset(font_family, "/Path", Faces), which is what a font
+# digest bakes, so the path is a used asset of the package like a MakeAsset path.
+
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/VerseTests/FontUsage, ?Scope:=InternalUser, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            UseFont():void =
+                Family := MakeFontFamilyAsset(font_family, "/TestAssetPath/FontFamily", array{font_face_desc{}})
+            # The family type can be named through a type alias.
+            family_alias := font_family
+            UseAliasedFont():void =
+                Family := MakeFontFamilyAsset(family_alias, "/TestAssetPath/AliasedFontFamily", array{})
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_used_assets(array{"P0"}) { array{ "/TestAssetPath/FontFamily", "/TestAssetPath/AliasedFontFamily" } }
+}

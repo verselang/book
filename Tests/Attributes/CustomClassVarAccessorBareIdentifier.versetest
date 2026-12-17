@@ -1,0 +1,32 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# CustomClassVarAccessors.versetest establishes that <getter(...)> and <setter(...)> must name
+# bare function identifiers: an accessor reached through a context (`MyGetClass.GetX`) is 3687
+# (ErrSemantic_CustomClassVarAccessorNonBareIdentifier), followed by 3558. That case uses
+# overloaded accessors. These cases use accessors that are not overloaded, reached through a
+# context and through a qualifier.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert_semantic_error<depends_on_library>(3687, 3558) {
+    classZ := class:
+        GetX<public>(:accessor)<transacts>:[]int = XData
+        var XData<private>:[]int = array{2}
+
+    classY := class:
+        SetX<public>(:accessor, N:[]int)<transacts>:void = set XData = N
+        var XData<private>:[]int = array{2}
+
+    a := class:
+        MyGetClass:classZ = classZ{}
+        MySetClass:classY = classY{}
+        var XFail<getter(MyGetClass.GetX)><setter(MySetClass.SetX)>:[]int = external{}  # getters/setters must be 'bare' identifiers
+}
+
+assert_semantic_error<depends_on_library>(3687, 3558) {
+    a := class:
+        var X<getter((a:)GetX)><setter((a:)SetX)>:int = external{}  # getters/setters must be 'bare' identifiers
+        GetX(:accessor)<transacts>:int = 0
+        SetX(:accessor, :int)<transacts>:void = false
+}

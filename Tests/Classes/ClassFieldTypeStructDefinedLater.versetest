@@ -1,0 +1,45 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A module datum constructs an object of a class whose field types name a struct that is defined after
+# the datum: later in the same module, or in another module. The struct appears only inside the field's
+# type (as a map value, a map key, or a tuple element inside an option), and the field's default holds no
+# struct value. On the VVM runtime
+# placeholders allow computations to suspend until a required value is initialized; the program is
+# valid, so it must load, and each datum must have the value its definition gives it. Map length and
+# option queries: Tests/Map.versetest.
+
+later_struct_same := module:
+    holder<public> := class<computes>:
+        ByKey<public>:[int]st = map{}
+        Count<public>:int = 1
+    pair_holder<public> := class<computes>:
+        Pair<public>:?tuple(int, st) = false
+    Instance<public>:holder = holder{}
+    PairInstance<public>:pair_holder = pair_holder{}
+    st<public> := struct<computes>:
+        V<public>:int = 1
+
+later_struct_user := module:
+    holder<public> := class<computes>:
+        ByStruct<public>:[later_struct_data.st]int = map{}
+        Count<public>:int = 2
+    Instance<public>:holder = holder{}
+
+later_struct_data := module:
+    st<public> := struct<computes>:
+        V<public>:int = 1
+    Value<public>:st = st{V := 3}
+
+assert{later_struct_same.Instance.ByKey.Length = 0}
+assert{not later_struct_same.PairInstance.Pair?}
+assert{later_struct_same.Instance.Count = 1}
+assert{later_struct_user.Instance.ByStruct.Length = 0}
+assert{later_struct_user.Instance.Count = 2}
+assert{later_struct_data.Value.V = 3}
+assert:
+    H := later_struct_same.holder{ByKey := map{1 => later_struct_same.st{V := 4}}}
+    H.ByKey[1].V = 4
+assert:
+    H := later_struct_user.holder{ByStruct := map{later_struct_data.Value => 5}}
+    H.ByStruct[later_struct_data.Value] = 5

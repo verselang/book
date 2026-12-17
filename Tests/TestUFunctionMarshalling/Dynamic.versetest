@@ -1,0 +1,101 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestUFunctionMarshalling }
+
+# UFunction parameter marshalling of dynamically typed values on the BPVM. On the BPVM a method's
+# `comparable` or `any` parameter is an `FVerseDynamicProperty`, and every class instance is a UObject,
+# so `CallUFunctionByName` (TestUFunctionMarshalling.native.verse) can call it with text arguments.
+# `CallFunctionByNameWithArguments` imports each argument with `ImportText`, which for a dynamic
+# property reads the text form that `FRuntimeTypeDynamic::ExportValueToText` writes: the runtime type
+# as `UE::Verse::ExportRuntimeTypeToText` spells it (`int64`, `float`, `logic`, `char8`, `char32`,
+# `string`, `option(t)`, `array(t)`, `map(k,v)`, `tuple(t,...)`), then the value in parentheses as that
+# type's `ExportValueToText` writes it. ImportText is the inverse of ExportText
+# (they write and read the T3D/copy-paste
+# text form).
+#
+# The VerseVM has no such text form: its `any` and `comparable` values are VValue properties whose
+# ExportText/ImportText are `checkNoEntry` (`FVValueProperty`), so it generates
+# no UFunction for these methods. TestUFunctionMarshalling.versetest covers the VerseVM marshalling.
+#
+# The method stores the imported value; the test then compares it with the Verse value it denotes.
+# Dynamically typed `comparable` values are compared by component
+# (Tests/Comparable/Dynamic.versetest).
+
+dynamic_marshalling_target := class:
+    var Stored:?comparable = false
+    Store(X:comparable)<transacts>:void =
+        set Stored = option{X}
+
+# Calls `Store` on a fresh instance with the argument text and returns the stored value.
+StoreText(Text:string)<decides><transacts>:comparable =
+    T := dynamic_marshalling_target{}
+    CallUFunctionByName(T, "Store {Text}") = ""
+    T.Stored?
+
+bp_vm_only {
+# Integers: `int64(<digits>)` with an optional sign.
+assert:
+    StoreText["int64(5)"] = 5
+    StoreText["int64(+5)"] = 5
+    StoreText["int64(-7)"] = -7
+
+# Floats: digits, an optional fraction and an optional exponent.
+assert:
+    StoreText["float(2.5)"] = 2.5
+    StoreText["float(+1e5)"] = 100000.0
+    StoreText["float(1.5e-3)"] = 0.0015
+    StoreText["float(-3)"] = -3.0
+
+# `NaN`, `Inf` and `-Inf` are spelled out. `NaN = NaN` holds in Verse.
+assert:
+    StoreText["float(NaN)"] = NaN
+    StoreText["float(Inf)"] = Inf
+    StoreText["float(-Inf)"] = -Inf
+
+# Logic values are `true` and `false`.
+assert:
+    StoreText["logic(true)"] = true
+    StoreText["logic(false)"] = false
+
+# Characters are their code point: `char8` for `char`, `char32` for `char32`.
+assert:
+    StoreText["char8(97)"] = 'a'
+    StoreText["char32(233)"] = 0ue9
+
+# Strings are quoted, with the escapes \\ \' \" \n \r \t.
+assert:
+    StoreText["string(\"abc\")"] = "abc"
+    StoreText["string(\"\")"] = ""
+    StoreText["string(\"a\\\\b\\'c\\\"d\\ne\\rf\\tg\")"] = "a\\b'c\"d\ne\rf\tg"
+
+# An option holds its value in parentheses, or nothing when it is empty, inside the parentheses around
+# every dynamic value.
+assert:
+    StoreText["option(int64)((3))"] = option{3}
+    StoreText["option(string)((\"x\"))"] = option{"x"}
+    Empty := StoreText["option(int64)(())"]
+    Empty = false
+
+# Arrays list their elements in parentheses.
+assert:
+    StoreText["array(int64)((1,2,3))"] = array{1, 2, 3}
+    StoreText["array(string)((\"a\",\"b\"))"] = array{"a", "b"}
+    StoreText["array(array(int64))(((1),(2,3)))"] = array{array{1}, array{2, 3}}
+    EmptyArray := StoreText["array(int64)(())"]
+    EmptyArray = array{}
+
+# Maps list their (key,value) pairs in parentheses, in order (map equality includes insertion order).
+#
+assert:
+    StoreText["map(int64,string)(((1,\"a\"),(2,\"b\")))"] = map{1 => "a", 2 => "b"}
+    StoreText["map(string,logic)(((\"k\",true)))"] = map{"k" => true}
+    EmptyMap := StoreText["map(int64,int64)(())"]
+    EmptyMap = map{}
+
+# Tuples list their elements in parentheses.
+assert:
+    StoreText["tuple(int64,string)((1,\"a\"))"] = (1, "a")
+    StoreText["tuple(int64,tuple(float,logic))((1,(2.5,true)))"] = (1, (2.5, true))
+}

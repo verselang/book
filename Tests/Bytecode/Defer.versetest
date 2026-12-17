@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Bytecode shape of a `defer` that a `break` leaves. See Bytecode.versetest for an explanation of
+# `assert_bytecode` and the `# CHECK:` directive syntax.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A deferred block runs when its scope is exited, here by `break`. The
+# code generator compiles the deferred block once and returns from it through a Switch on a resume index,
+# one jump label per way of leaving the scope, so the Switch's jump operand is a list of labels.
+assert_bytecode:
+    # CHECK: Switch(Which: r{{[0-9]+}}, JumpOffsets: (L{{[0-9]+}}, L{{[0-9]+}}
+    loop:
+        defer:
+            X := 1
+        break
+
+# The same shape, run: the deferred block runs once, when `break` leaves the loop body.
+assert:
+    CoroUtils.Reset()
+    loop:
+        defer:
+            CoroUtils.LogEvent("d")
+        CoroUtils.LogEvent("b")
+        break
+    CoroUtils.LogEvent("a")
+    CoroUtils.GetEventLogString() = "bda"

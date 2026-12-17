@@ -1,0 +1,1419 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Map key removal: 'set M[K] : false'
+# Covers basic semantics, ordering, keys and values that own memory, key
+# expressions, nested maps, classes, struct fields, transactional rollback,
+# storage rebuilds, parametric types, live variables, and <native> and <predicts> map fields
+# (flat and nested, including <native>-only and <predicts>-only fields), and vars with
+# custom accessors, which remove through their <remover> (flat, nested, struct fields,
+# and at runtime when only the actual object has the accessors)
+# Also covers non-module-scoped weak_maps (locals, class fields, and maps nested in them)
+# Also covers targets that removal rejects: arrays, <decides> calls, module-scoped weak_maps,
+# and property_changed_interface vars (the last two also through nested maps)
+# Replication of a removal to clients is tested in PredictsVars.versetest
+
+# --- Basic semantics ---
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    set M[2] : false
+    M.Length = 2
+    not M[2]
+    M[1] = "a"
+    M[3] = "c"
+
+# Removing an absent key is a no-op and must not fail
+assert:
+    var M:[int]string = map{1=>"a"}
+    set M[99] : false
+    M.Length = 1
+    M[1] = "a"
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b"}
+    set M[2] : false
+    set M[2] : false
+    M.Length = 1
+    not M[2]
+    M[1] = "a"
+
+assert:
+    var M:[int]string = map{}
+    set M[1] : false
+    M.Length = 0
+    M = map{}
+
+assert:
+    var M:[int]string = map{1=>"a"}
+    set M[1] : false
+    M.Length = 0
+    not M[1]
+    M = map{}
+
+# Removing everything in a loop hits every intermediate size
+assert:
+    var M:[int]int = map{0=>0, 1=>1, 2=>2, 3=>3, 4=>4, 5=>5, 6=>6, 7=>7, 8=>8, 9=>9}
+    for (I := 0..9):
+        set M[I] : false
+    M.Length = 0
+    M = map{}
+
+# Every surviving key must still be reachable by subscript after several
+# removals, not just present when iterating
+assert:
+    var M:[int]int = map{0=>0, 1=>1, 2=>2, 3=>3, 4=>4, 5=>5}
+    set M[1] : false
+    set M[3] : false
+    set M[5] : false
+    M.Length = 3
+    M[0] = 0
+    not M[1]
+    M[2] = 2
+    not M[3]
+    M[4] = 4
+    not M[5]
+    M = map{0=>0, 2=>2, 4=>4}
+
+# --- Ordering ---
+
+# Verse map equality and iteration both depend on insertion order, so removal
+# must preserve the order of the survivors
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    set M[2] : false
+    M = map{1=>"a", 3=>"c"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    set M[1] : false
+    M = map{2=>"b", 3=>"c"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    set M[3] : false
+    M = map{1=>"a", 2=>"b"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c", 4=>"d"}
+    set M[2] : false
+    Keys := for (K -> V : M). K
+    Keys = array{1, 3, 4}
+
+# A reinserted key goes to the END of the order, not its old position
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    set M[1] : false
+    set M[1] = "a2"
+    M = map{2=>"b", 3=>"c", 1=>"a2"}
+
+# Interleaved removals and inserts: each new key goes at the end, never into a
+# removed key's old position (the sparse set build, OppositeSet, reuses holes)
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c", 4=>"d"}
+    set M[2] : false
+    set M[3] : false
+    set M[5] = "e"
+    set M[6] = "f"
+    M = map{1=>"a", 4=>"d", 5=>"e", 6=>"f"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    set M[1] : false
+    set M[2] : false
+    set M[3] : false
+    set M[9] = "z"
+    set M[1] = "a2"
+    M = map{9=>"z", 1=>"a2"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c", 4=>"d", 5=>"e"}
+    set M[1] : false
+    set M[6] = "f"
+    set M[3] : false
+    set M[7] = "g"
+    set M[5] : false
+    M = map{2=>"b", 4=>"d", 6=>"f", 7=>"g"}
+    Keys := for (K -> V : M). K
+    Keys = array{2, 4, 6, 7}
+
+# --- Keys and values that own memory ---
+
+assert:
+    var M:[string]int = map{"alice"=>1, "bob"=>2, "carol"=>3}
+    set M["bob"] : false
+    M.Length = 2
+    not M["bob"]
+    M["alice"] = 1
+    M["carol"] = 3
+
+assert:
+    var M:[tuple(int, int)]string = map{(1,2)=>"a", (3,4)=>"b"}
+    set M[(1,2)] : false
+    M.Length = 1
+    not M[(1,2)]
+    M[(3,4)] = "b"
+
+assert:
+    var M:[int][]int = map{1=>array{1,2,3}, 2=>array{4,5}}
+    set M[1] : false
+    M.Length = 1
+    not M[1]
+    M[2] = array{4,5}
+
+# --- Key expressions ---
+
+# Key computed at runtime rather than written as a literal
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    K := 1 + 1
+    set M[K] : false
+    M.Length = 2
+    not M[K]
+    not M[2]
+    M[1] = "a"
+    M[3] = "c"
+
+# The key can be any expression, including ones that read other maps or fail
+
+# Key found by a failable function that searches the map it is removing from
+KeyFor(M:[int]int, Target:int)<decides><computes>:int =
+    Keys := for (K -> V : M, V = Target). K
+    Keys[0]
+
+assert:
+    var M:[int]int = map{1=>10, 2=>20, 3=>30}
+    set M[KeyFor[M, 20]] : false
+    M = map{1=>10, 3=>30}
+
+# Key found by iterating the same map inline
+assert:
+    var M:[int]int = map{1=>10, 2=>20, 3=>30}
+    set M[(for (K -> V : M, V > 15). K)[0]] : false
+    M = map{1=>10, 3=>30}
+
+assert:
+    var M:[int]int = map{1=>10, 2=>20, 3=>30}
+    Flag:logic = true
+    set M[if (Flag?) then 2 else 3] : false
+    M = map{1=>10, 3=>30}
+
+assert:
+    var M:[tuple(int, string)]int = map{(1, "a")=>1, (2, "b")=>2}
+    Pick:tuple(int, string) = (2, "b")
+    set M[(Pick(0), Pick(1))] : false
+    M = map{(1, "a")=>1}
+
+assert:
+    var M:[int]int = map{0=>0, 1=>1, 2=>2, 3=>3, 4=>4, 5=>5}
+    for (I := 0..2):
+        set M[I * 2] : false
+    M = map{1=>1, 3=>3, 5=>5}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    N:[int]int = map{10=>2}
+    set M[N[10]] : false
+    M = map{1=>"a", 3=>"c"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    N:[int]int = map{10=>1}
+    set M[N[10] + 2] : false
+    M = map{1=>"a", 2=>"b"}
+
+# If the key expression fails, the removal does not happen
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b"}
+    N:[int]int = map{}
+    if (set M[N[10]] : false):
+        false?
+    M = map{1=>"a", 2=>"b"}
+
+# The key expression can itself mutate the map being removed from
+key_class := class:
+    var Data:[int]int = map{1=>1, 2=>2, 3=>3}
+
+    RemoveThreeGiveTwo()<transacts>:int =
+        set Data[3] : false
+        2
+
+    InsertFourGiveFour()<transacts><decides>:int =
+        set Data[4] = 4
+        4
+
+assert:
+    C := key_class{}
+    set C.Data[C.RemoveThreeGiveTwo()] : false
+    C.Data = map{1=>1}
+
+assert:
+    C := key_class{}
+    set C.Data[C.InsertFourGiveFour[]] : false
+    C.Data = map{1=>1, 2=>2, 3=>3}
+
+# The key expression runs exactly once, even when it removes and inserts
+counter_class := class:
+    var Data:[int]int = map{1=>10, 2=>20, 3=>30}
+    var Calls:int = 0
+
+    MutateAndGiveKey()<transacts><decides>:int =
+        set Calls += 1
+        set Data[1] : false
+        set Data[9] = 90
+        3
+
+assert:
+    C := counter_class{}
+    set C.Data[C.MutateAndGiveKey[]] : false
+    C.Calls = 1
+    C.Data = map{2=>20, 9=>90}
+
+# A removal written inline inside the key of another removal
+assert:
+    var M:[int]int = map{1=>10, 2=>20, 3=>30}
+    set M[set M[1] : false; 3] : false
+    M = map{2=>20}
+
+# --- Nested maps ---
+
+# Nested maps: the removal's map argument is itself a subscript expression
+# rather than a plain identifier
+assert:
+    var M:[int][int]string = map{1=>map{10=>"x", 11=>"y"}, 2=>map{20=>"z"}}
+    set M[1] : false
+    M.Length = 1
+    not M[1]
+    M[2][20] = "z"
+
+assert:
+    var M:[int][int]string = map{1=>map{10=>"x", 11=>"y"}}
+    set M[1][10] : false
+    M.Length = 1
+    M[1].Length = 1
+    not M[1][10]
+    M[1][11] = "y"
+
+assert:
+    var M:[int][int][int]string = map{1 => map{2 => map{3 => "deep", 4 => "also"}}}
+    set M[1][2][3] : false
+    M[1][2].Length = 1
+    not M[1][2][3]
+    M[1][2][4] = "also"
+
+assert:
+    var M:[int][int][int]string = map{1 => map{2 => map{3 => "x"}, 5 => map{6 => "y"}}}
+    set M[1][2] : false
+    M[1].Length = 1
+    not M[1][2]
+    M[1][5][6] = "y"
+
+# Removing through a missing outer key fails, since the path has to read M[9] first
+assert:
+    var M:[int][int]string = map{1=>map{10=>"x"}}
+    not (set M[9][10] : false)
+    M.Length = 1
+    M[1][10] = "x"
+
+# Nested removal is statically failable, so it needs a failure context (ex <decides> on F)
+assert_semantic_error(3512):
+    F()<transacts>:void =
+        var M:[int][int]string = map{1=>map{10=>"x"}}
+        set M[9][10] : false
+
+# Array of maps: the map is reached through an array subscript
+assert:
+    var X:[][int]int = array{map{42=>666, 1234=>4321}, map{7=>8}}
+    set X[0][42] : false
+    X[0].Length = 1
+    not X[0][42]
+    X[0][1234] = 4321
+    X[0] = map{1234=>4321}
+    X[1][7] = 8
+
+# --- Classes ---
+
+my_class := class:
+    var Data : [int]string = map{1=>"a", 2=>"b"}
+
+assert:
+    C := my_class{}
+    set C.Data[1] : false
+    C.Data.Length = 1
+    not C.Data[1]
+    C.Data[2] = "b"
+
+assert:
+    Holder : [int]my_class = map{0 => my_class{}}
+    set Holder[0].Data[1] : false
+    Holder[0].Data.Length = 1
+    not Holder[0].Data[1]
+
+assert:
+    var M:[int]my_class = map{1=>my_class{}, 2=>my_class{}}
+    set M[1] : false
+    M.Length = 1
+    not M[1]
+    M[2].Data.Length = 2
+
+# Removing through a subscript of a class field (C.Data[1][10]) rather than
+# directly from the field itself. This has to mutate the field in place - a
+# regression here removes from a copy and leaves C.Data untouched
+nested_class := class:
+    var Data : [int][int]string = map{1 => map{10=>"x", 11=>"y"}, 2 => map{20=>"z"}}
+
+assert:
+    C := nested_class{}
+    set C.Data[1][10] : false
+    C.Data.Length = 2
+    C.Data[1].Length = 1
+    not C.Data[1][10]
+    C.Data[1][11] = "y"
+    C.Data[2][20] = "z"
+
+assert:
+    C := nested_class{}
+    set C.Data[1] : false
+    C.Data.Length = 1
+    not C.Data[1]
+    C.Data[2][20] = "z"
+
+# --- Structs ---
+
+# A plain struct rejects BOTH assignment and removal into a map field (3509)
+# A <computes> struct allows both, because pure construction lets the compiler
+# rewrite the mutation into "build a new instance". Removal tracks assignment
+# exactly in both cases
+computes_struct := struct<computes>:
+    Data : [int]string
+
+assert:
+    var S : computes_struct = computes_struct{Data := map{1=>"a", 2=>"b"}}
+    set S.Data[1] = "CHANGED"
+    S.Data[1] = "CHANGED"
+    S.Data.Length = 2
+
+assert:
+    var T : computes_struct = computes_struct{Data := map{1=>"a", 2=>"b"}}
+    set T.Data[1] : false
+    T.Data.Length = 1
+    not T.Data[1]
+    T.Data[2] = "b"
+
+assert_semantic_error(3509):
+    s_a := struct:
+        Data : [int]string
+    FA()<transacts><decides>:void =
+        var S : s_a = s_a{Data := map{1=>"a", 2=>"b"}}
+        set S.Data[1] = "CHANGED"
+
+assert_semantic_error(3509):
+    s_b := struct:
+        Data : [int]string
+    FB()<transacts><decides>:void =
+        var T : s_b = s_b{Data := map{1=>"a", 2=>"b"}}
+        set T.Data[1] : false
+
+# The desugaring written out by hand DOES work on a plain struct
+manual_struct := struct:
+    Data : [int]string
+
+assert:
+    var S : manual_struct = manual_struct{Data := map{1=>"a", 2=>"b"}}
+    var Temp : [int]string = S.Data
+    set Temp[1] : false
+    set S = manual_struct{Data := Temp}
+    S.Data.Length = 1
+    not S.Data[1]
+    S.Data[2] = "b"
+
+# --- Transactional rollback ---
+
+# A removal inside a FAILED failure context must be undone
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b"}
+    if (set M[1] : false; false?) {}
+    M[1] = "a"
+    M.Length = 2
+    M[2] = "b"
+
+# Baseline: plain assignment rolls back too
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b"}
+    if (set M[1] = "c"; false?) {}
+    M[1] = "a"
+
+# Removal must STICK when the context succeeds. Without this,
+# the test above would also pass if removal never worked at all
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b"}
+    if (set M[1] : false; true?) {}
+    M.Length = 1
+    not M[1]
+    M[2] = "b"
+
+# Rollback restores insertion order, not just contents
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    if (set M[1] : false; false?) {}
+    M = map{1=>"a", 2=>"b", 3=>"c"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    if (set M[1] : false; set M[3] : false; false?) {}
+    M = map{1=>"a", 2=>"b", 3=>"c"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b"}
+    if (set M[1] : false; set M[1] = "z"; false?) {}
+    M = map{1=>"a", 2=>"b"}
+
+assert:
+    var M:[int]string = map{1=>"a", 2=>"b", 3=>"c"}
+    if (set M[1] : false; set M[2] = "CHANGED"; false?) {}
+    M = map{1=>"a", 2=>"b", 3=>"c"}
+
+assert:
+    var M:[int]string = map{1=>"a"}
+    if (set M[99] : false; false?) {}
+    M.Length = 1
+    M[1] = "a"
+
+assert:
+    C := my_class{}
+    if (set C.Data[1] : false; false?) {}
+    C.Data.Length = 2
+    C.Data[1] = "a"
+
+assert:
+    var M:[int][int]string = map{1 => map{10=>"x", 11=>"y"}}
+    if (set M[1][10] : false; false?) {}
+    M[1].Length = 2
+    M[1][10] = "x"
+
+assert:
+    var M:[int]string = map{1=>"a"}
+    if (set M[1] : false; false?) {}
+    M.Length = 1
+    M[1] = "a"
+
+# --- Storage rebuilds ---
+
+# Removal leaves a marker in the removed key's slot and rebuilds the map's storage once
+# enough markers pile up. An insertion also rebuilds, growing the storage or, when most
+# occupied slots are removed ones, keeping its size. These tests drive maps through those
+# rebuilds and check that contents, order, and rollback survive them
+
+# Removing most of a map rebuilds its storage more than once, the last time at a smaller size.
+# The survivors keep their order and stay reachable by subscript, and later insertions go after them
+assert:
+    var M:[int]int = map{}
+    for (I := 0..19):
+        set M[I] = I * 10
+    for (I := 0..15):
+        set M[I] : false
+    M.Length = 4
+    M = map{16=>160, 17=>170, 18=>180, 19=>190}
+    M[16] = 160
+    M[19] = 190
+    StillFound := for (I := 0..15, M[I]). I
+    StillFound.Length = 0
+    for (I := 20..29):
+        set M[I] = I * 10
+    M.Length = 14
+    Keys := for (K -> V : M). K
+    Keys = array{16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29}
+    M[29] = 290
+
+# Adding and removing a key over and over fills the map with removed slots, so insertions
+# keep rebuilding it at the same size. The one key that stays must survive every rebuild
+assert:
+    var M:[int]int = map{0=>0}
+    for (I := 1..50):
+        set M[I] = I
+        set M[I] : false
+    M = map{0=>0}
+    not M[25]
+    not M[50]
+    set M[51] = 51
+    M = map{0=>0, 51=>51}
+
+# An insertion that grows the map drops the removed slots while it copies the live keys
+assert:
+    var M:[int]int = map{}
+    for (I := 0..9):
+        set M[I] = I
+    set M[1] : false
+    set M[3] : false
+    set M[5] : false
+    for (I := 10..29):
+        set M[I] = I
+    M.Length = 27
+    not M[1]
+    not M[3]
+    not M[5]
+    M[0] = 0
+    M[29] = 29
+    Keys := for (K -> V : M). K
+    Keys = array{0, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29}
+
+# A removal that rebuilds the storage inside a failed context restores the old storage
+assert:
+    var M:[int]int = map{}
+    for (I := 0..19):
+        set M[I] = I
+    for (I := 0..6):
+        set M[I] : false
+    if (set M[7] : false; false?) {}
+    M.Length = 13
+    M[7] = 7
+    Keys := for (K -> V : M). K
+    Keys = array{7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}
+    set M[7] : false
+    M.Length = 12
+    not M[7]
+    M[8] = 8
+
+# Several removals inside one failed context, rebuilding the storage more than once,
+# are all undone together
+rebuild_class := class:
+    var Data:[int]int = map{}
+
+    RemoveMostThenFail()<transacts><decides>:void =
+        for (I := 0..15):
+            set Data[I] : false
+        false?
+
+assert:
+    C := rebuild_class{}
+    for (I := 0..19):
+        set C.Data[I] = I
+    if (C.RemoveMostThenFail[]) {}
+    C.Data.Length = 20
+    C.Data[0] = 0
+    C.Data[15] = 15
+    Keys := for (K -> V : C.Data). K
+    Keys = array{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}
+
+# An insertion that rebuilds the storage at the same size inside a failed context restores
+# the old storage, removed slots and all
+assert:
+    var M:[int]int = map{0=>0}
+    for (I := 1..3):
+        set M[I] = I
+        set M[I] : false
+    if (set M[4] = 4; false?) {}
+    M = map{0=>0}
+    not M[4]
+    set M[4] = 4
+    M = map{0=>0, 4=>4}
+
+# --- Parametric types ---
+
+# Parametric types: the map's key type comes from the enclosing type's
+# parameter. `t` needs a subtype(comparable) bound or the map type itself is
+# rejected, before removal is ever involved
+holder(t:subtype(comparable)) := class:
+    var Data : [t]int = map{}
+
+assert:
+    C := holder(int){}
+    set C.Data[1] = 10
+    set C.Data[2] = 20
+    set C.Data[1] : false
+    C.Data.Length = 1
+    not C.Data[1]
+    C.Data[2] = 20
+
+wrapper(t:subtype(comparable)) := struct<computes>:
+    Data : [t]int
+
+assert:
+    var W : wrapper(int) = wrapper(int){Data := map{1=>10, 2=>20}}
+    set W.Data[1] : false
+    W.Data.Length = 1
+    not W.Data[1]
+    W.Data[2] = 20
+
+# Removal inside a parametric function, where the key type is still a type
+# variable at the point of removal rather than a concrete type
+RemoveFrom(M:[t]int, K:t where t:subtype(comparable))<transacts>:[t]int =
+    var Local : [t]int = M
+    set Local[K] : false
+    Local
+
+assert:
+    Result := RemoveFrom(map{1=>10, 2=>20}, 1)
+    Result.Length = 1
+    not Result[1]
+    Result[2] = 20
+
+# --- Live variables ---
+
+# These are VerseVM-only
+verse_vm_only {
+assert:
+    var X:int = 1
+    var live M:[int]int = map{X=>10, 2=>20}
+    set M[2] : false
+    M = map{1=>10}
+
+# A live variable derived from one key keeps updating after an unrelated removal
+assert:
+    var Map:[int]int = map{0=>0, 1=>1}
+    var live Y:int = Map[0] or Err()
+    Y = 0
+    set Map[1] : false
+    set Map[0] = 42
+    Y = 42
+
+# A rolled-back removal leaves a live dependent untouched
+assert:
+    var Map:[int]int = map{0=>5, 1=>1}
+    var live Y:int = Map[0] or -1
+    if (set Map[0] : false; false?) {}
+    Y = 5
+    Map = map{0=>5, 1=>1}
+
+# A live copy of the whole map updates after a removal
+assert:
+    var Map:[int]int = map{0=>0, 1=>1}
+    var live C:[int]int = Map
+    set Map[0] : false
+    C = map{1=>1}
+
+# A live variable reading the removed key updates after the removal
+assert:
+    var Map:[int]int = map{0=>5, 1=>1}
+    var live Y:int = Map[0] or -1
+    Y = 5
+    set Map[0] : false
+    Y = -1
+
+# Same, when the map is a class field
+map_holder := class:
+    var Data:[int]int = map{0=>5, 1=>1}
+
+assert:
+    Holder := map_holder{}
+    var live Y:int = Holder.Data[0] or -1
+    Y = 5
+    set Holder.Data[0] : false
+    Y = -1
+
+# Same, when the map is nested inside another map
+assert:
+    var M:[int][int]int = map{1 => map{0 => 5}}
+    var live Y:int = M[1][0] or -1
+    Y = 5
+    set M[1][0] : false
+    Y = -1
+    M = map{1 => map{}}
+
+# Same, when the map is a field of a struct
+live_struct := struct<computes>:
+    Data:[int]int = map{0=>5, 1=>1}
+
+assert:
+    var S:live_struct = live_struct{}
+    var live Y:int = S.Data[0] or -1
+    Y = 5
+    set S.Data[0] : false
+    Y = -1
+
+# Same, when that struct is itself a class field
+live_struct_holder := class:
+    var S:live_struct = live_struct{}
+
+assert:
+    Holder := live_struct_holder{}
+    var live Y:int = Holder.S.Data[0] or -1
+    Y = 5
+    set Holder.S.Data[0] : false
+    Y = -1
+}
+
+# --- <native> and <predicts> fields ---
+
+# A <native> field's map lives in C++, and a <predicts> map field is stored the same
+# way. native_deeply_mutable's fields are both <native> and <predicts>, map_removal_predicts
+# is <predicts> only, and native_property_rollback_test.MyMap is <native> only
+
+# Both: removal leaves the other keys
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    set N.Map[0] : false
+    N.Map = map{1 => 5, 2 => 8}
+
+# Both: removing from the middle keeps the remaining keys in insertion order
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    set N.Map[1] : false
+    var Keys:[]int = array{}
+    for (K -> V : N.Map):
+        set Keys += array{K}
+    Keys = array{0, 2}
+
+# Both: removing a missing key does nothing
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5}}
+    set N.Map[7] : false
+    N.Map.Length = 2
+    N.Map[0] = 3
+    N.Map[1] = 5
+
+# Both: a removal inside a failing expression is rolled back
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5}}
+    if (set N.Map[0] : false, N.Map[42] = 0) {}
+    N.Map.Length = 2
+    N.Map[0] = 3
+
+# Both: a re-inserted key goes to the end
+assert:
+    N := native_deeply_mutable{Map := map{0 => 3, 1 => 5, 2 => 8}}
+    set N.Map[0] : false
+    set N.Map[0] = 9
+    var Keys:[]int = array{}
+    for (K -> V : N.Map):
+        set Keys += array{K}
+    Keys = array{1, 2, 0}
+
+# Both: removing from a map nested in a native map
+assert:
+    N := native_deeply_mutable{MapMap := map{0 => map{1 => 2, 3 => 4}}}
+    set N.MapMap[0][1] : false
+    N.MapMap[0].Length = 1
+    N.MapMap[0][3] = 4
+    not N.MapMap[0][1]
+
+# Both: removing from a map nested two levels deep
+assert:
+    N := native_deeply_mutable{MapMapMap := map{0 => map{1 => map{2 => 20, 3 => 30}}}}
+    set N.MapMapMap[0][1][2] : false
+    N.MapMapMap[0][1].Length = 1
+    N.MapMapMap[0][1][3] = 30
+
+# Both: removing a missing key from a nested map does nothing
+assert:
+    N := native_deeply_mutable{MapMap := map{0 => map{1 => 2}}}
+    set N.MapMap[0][7] : false
+    N.MapMap[0].Length = 1
+
+# Both: a nested removal inside a failing expression is rolled back
+assert:
+    N := native_deeply_mutable{MapMap := map{0 => map{1 => 2, 3 => 4}}}
+    if (set N.MapMap[0][1] : false, N.MapMap[0][42] = 0) {}
+    N.MapMap[0].Length = 2
+    N.MapMap[0][1] = 2
+
+# Both: a nested removal keeps the inner map's order
+assert:
+    N := native_deeply_mutable{MapMap := map{0 => map{1 => 10, 2 => 20, 3 => 30}}}
+    set N.MapMap[0][2] : false
+    var Keys:[]int = array{}
+    if (Inner := N.MapMap[0]):
+        for (K -> V : Inner):
+            set Keys += array{K}
+    Keys = array{1, 3}
+
+map_removal_predicts := class:
+    var M<predicts>:[int]int = map{}
+    var MM<predicts>:[int][int]int = map{}
+
+# <predicts> only: removal leaves the other keys
+assert:
+    T := map_removal_predicts{M := map{1 => 10, 2 => 20}}
+    set T.M[1] : false
+    T.M = map{2 => 20}
+
+# <predicts> only: removing from the middle keeps insertion order
+assert:
+    T := map_removal_predicts{M := map{0 => 3, 1 => 5, 2 => 8}}
+    set T.M[1] : false
+    var Keys:[]int = array{}
+    for (K -> V : T.M):
+        set Keys += array{K}
+    Keys = array{0, 2}
+
+# <predicts> only: removing a missing key does nothing
+assert:
+    T := map_removal_predicts{M := map{0 => 3, 1 => 5}}
+    set T.M[7] : false
+    T.M.Length = 2
+
+# <predicts> only: a removal inside a failing expression is rolled back
+assert:
+    T := map_removal_predicts{M := map{0 => 3, 1 => 5}}
+    if (set T.M[0] : false, T.M[42] = 0) {}
+    T.M.Length = 2
+    T.M[0] = 3
+
+# <predicts> only: a re-inserted key goes to the end
+assert:
+    T := map_removal_predicts{M := map{0 => 3, 1 => 5, 2 => 8}}
+    set T.M[0] : false
+    set T.M[0] = 9
+    var Keys:[]int = array{}
+    for (K -> V : T.M):
+        set Keys += array{K}
+    Keys = array{1, 2, 0}
+
+# <predicts> only: removing from a nested map
+assert:
+    T := map_removal_predicts{MM := map{0 => map{1 => 2, 3 => 4}}}
+    set T.MM[0][1] : false
+    T.MM[0].Length = 1
+    T.MM[0][3] = 4
+
+# <native> only: removal, order kept, and rollback inside a failing expression
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2, 'c' => 3}
+    set N.MyMap['b'] : false
+    N.MyMap.Length = 2
+    var Keys:[]char = array{}
+    for (K -> V : N.MyMap):
+        set Keys += array{K}
+    Keys = array{'a', 'c'}
+    if (set N.MyMap['a'] : false, N.MyMap['z'] = 0) {}
+    N.MyMap['a'] = 1
+
+# <native> only: removing a missing key does nothing
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2}
+    set N.MyMap['z'] : false
+    N.MyMap.Length = 2
+    N.MyMap['a'] = 1
+    N.MyMap['b'] = 2
+
+# <native> only: a re-inserted key goes to the end
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2, 'c' => 3}
+    set N.MyMap['a'] : false
+    set N.MyMap['a'] = 9
+    var Keys:[]char = array{}
+    for (K -> V : N.MyMap):
+        set Keys += array{K}
+    Keys = array{'b', 'c', 'a'}
+    N.MyMap['a'] = 9
+
+# <native> only: removing every key leaves the map empty
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2, 'c' => 3}
+    set N.MyMap['b'] : false
+    set N.MyMap['a'] : false
+    set N.MyMap['c'] : false
+    N.MyMap.Length = 0
+    not N.MyMap['a']
+
+# <native> only: removing the same key twice is the same as removing it once
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2}
+    set N.MyMap['a'] : false
+    set N.MyMap['a'] : false
+    N.MyMap.Length = 1
+    N.MyMap['b'] = 2
+
+# <native> only: a key inserted after a removal goes to the end
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2, 'c' => 3}
+    set N.MyMap['b'] : false
+    set N.MyMap['d'] = 4
+    var Keys:[]char = array{}
+    for (K -> V : N.MyMap):
+        set Keys += array{K}
+    Keys = array{'a', 'c', 'd'}
+
+# <native> only: a removal and an insertion inside a failing expression are both rolled back
+assert:
+    N := native_property_rollback_test{}
+    set N.MyMap = map{'a' => 1, 'b' => 2}
+    if (set N.MyMap['a'] : false, set N.MyMap['d'] = 4, N.MyMap['z'] = 0) {}
+    N.MyMap.Length = 2
+    N.MyMap['a'] = 1
+    not N.MyMap['d']
+    var Keys:[]char = array{}
+    for (K -> V : N.MyMap):
+        set Keys += array{K}
+    Keys = array{'a', 'b'}
+
+# <native> only: removing from a native struct's map field
+assert:
+    N := native_map_override{}
+    set N.Struct = mutable_map_struct{MapMap := map{0 => map{1 => 10}, 3 => map{4 => 40}}}
+    set N.Struct.MapMap[0] : false
+    N.Struct.MapMap.Length = 1
+    not N.Struct.MapMap[0]
+    N.Struct.MapMap[3][4] = 40
+
+# <native> only: removing from a map nested in a native struct's field
+assert:
+    N := native_map_override{}
+    set N.Struct = mutable_map_struct{MapMap := map{0 => map{1 => 10, 2 => 20}, 3 => map{4 => 40}}}
+    set N.Struct.MapMap[0][1] : false
+    N.Struct.MapMap[0].Length = 1
+    not N.Struct.MapMap[0][1]
+    N.Struct.MapMap[0][2] = 20
+    N.Struct.MapMap[3][4] = 40
+
+# --- <predicts> functions ---
+
+# Removal is allowed in a <predicts> function, as `set M[K] = V` is
+RemoveInPredicts(M:[int]int, K:int)<transacts><predicts>:[int]int =
+    var Copy:[int]int = M
+    set Copy[K] : false
+    Copy
+
+assert:
+    RemoveInPredicts(map{1 => 10, 2 => 20}, 1) = map{2 => 20}
+
+RemoveWeakInPredicts(W:weak_map(int, int), K:int)<transacts><predicts>:weak_map(int, int) =
+    var Copy:weak_map(int, int) = W
+    set Copy[K] : false
+    Copy
+
+assert:
+    R := RemoveWeakInPredicts(map{1 => 10, 2 => 20}, 1)
+    not R[1]
+    R[2] = 20
+
+RemoveFieldInPredicts(T:map_removal_predicts, K:int)<transacts><predicts>:void =
+    set T.M[K] : false
+
+assert:
+    T := map_removal_predicts{M := map{1 => 10, 2 => 20}}
+    RemoveFieldInPredicts(T, 1)
+    T.M = map{2 => 20}
+
+RemoveThenFailInPredicts(T:map_removal_predicts)<transacts><decides><predicts>:void =
+    set T.M[1] : false
+    false?
+
+assert:
+    T := map_removal_predicts{M := map{1 => 10, 2 => 20}}
+    if (RemoveThenFailInPredicts[T]) {}
+    T.M = map{1 => 10, 2 => 20}
+
+# --- Custom accessors ---
+
+# These check whole maps rather than `not X.Data[K]`: on BPVM without AutoRTFM, a <decides>
+# getter that fails doesn't fail the read (a separate bug, not specific to removal)
+
+# A map field with custom accessors removes a key through its <remover>
+accessor_class := class:
+    var Data<getter(GetData)><setter(SetData)><remover(RemoveData)>:[int]int = external{}
+    var Storage:[int]int = map{1 => 10}
+    GetData(:accessor)<transacts>:[int]int = Storage
+    GetData(:accessor, K:int)<transacts><decides>:int = Storage[K]
+    SetData(:accessor, N:[int]int)<transacts>:void = { set Storage = N }
+    SetData(:accessor, K:int, V:int)<transacts><decides>:void = { set Storage[K] = V }
+    RemoveData(:accessor, K:int)<transacts>:void = { set Storage[K] : false }
+
+assert:
+    MyInstance := accessor_class{}
+    set MyInstance.Data[1] : false
+    MyInstance.Data = map{}
+    MyInstance.Storage = map{}
+
+# Removing a missing key through a <remover> does nothing and doesn't fail
+assert:
+    MyInstance := accessor_class{}
+    set MyInstance.Data[2] : false
+    MyInstance.Data[1] = 10
+
+# Removal calls the <remover> rather than removing the key itself: one that does
+# nothing leaves the key in place
+accessor_noop_remover_class := class:
+    var Data<getter(GetData)><setter(SetData)><remover(RemoveData)>:[int]int = external{}
+    var Storage:[int]int = map{1 => 10}
+    GetData(:accessor)<transacts>:[int]int = Storage
+    GetData(:accessor, K:int)<transacts><decides>:int = Storage[K]
+    SetData(:accessor, N:[int]int)<transacts>:void = { set Storage = N }
+    SetData(:accessor, K:int, V:int)<transacts><decides>:void = { set Storage[K] = V }
+    RemoveData(:accessor, K:int)<transacts>:void = {}
+
+assert:
+    MyInstance := accessor_noop_remover_class{}
+    set MyInstance.Data[1] : false
+    MyInstance.Data[1] = 10
+
+# A nested map field has a <remover> per map level. The inner one has to find the
+# inner map first, which fails if the outer key is missing, so it is <decides>
+accessor_nested_class := class:
+    var Data<getter(GetNestedData)><setter(SetNestedData)><remover(RemoveNestedData)>:[int][int]int = external{}
+    var Storage:[int][int]int = map{1 => map{2 => 3, 4 => 5}}
+    GetNestedData(:accessor)<transacts>:[int][int]int = Storage
+    SetNestedData(:accessor, N:[int][int]int)<transacts>:void = { set Storage = N }
+    GetNestedData(:accessor, K:int)<transacts><decides>:[int]int = Storage[K]
+    SetNestedData(:accessor, K:int, V:[int]int)<transacts><decides>:void = { set Storage[K] = V }
+    GetNestedData(:accessor, K:int, J:int)<transacts><decides>:int = Storage[K][J]
+    SetNestedData(:accessor, K:int, J:int, V:int)<transacts><decides>:void = { set Storage[K][J] = V }
+    RemoveNestedData(:accessor, K:int)<transacts>:void = { set Storage[K] : false }
+    RemoveNestedData(:accessor, K:int, J:int)<transacts><decides>:void = { set Storage[K][J] : false }
+
+assert:
+    MyInstance := accessor_nested_class{}
+    set MyInstance.Data[1][2] : false
+    MyInstance.Data[1] = map{4 => 5}
+    MyInstance.Data[1][4] = 5
+    not (set MyInstance.Data[9][2] : false)
+    set MyInstance.Data[1] : false
+    MyInstance.Data = map{}
+
+# A map in a struct field is removed from through the <remover> of the struct member
+accessor_struct := struct<computes>:
+    Data:[int]int = map{}
+
+accessor_struct_class := class:
+    var S<getter(GetS)><setter(SetS)><remover(RemoveS)>:accessor_struct = external{}
+    var Storage:accessor_struct = accessor_struct{Data := map{1 => 10, 2 => 20}}
+    GetS(:accessor)<transacts>:accessor_struct = Storage
+    SetS(:accessor, N:accessor_struct)<transacts>:void = { set Storage = N }
+    GetS(:accessor, Field:[]char)<transacts>:[int]int = Storage.Data
+    GetS(:accessor, Field:[]char, K:int)<transacts><decides>:int = Storage.Data[K]
+    SetS(:accessor, Field:[]char, N:[int]int)<transacts>:void = { set Storage.Data = N }
+    SetS(:accessor, Field:[]char, K:int, V:int)<transacts>:void = { if (set Storage.Data[K] = V) {} }
+    RemoveS(:accessor, Field:[]char, K:int)<transacts>:void = { set Storage.Data[K] : false }
+
+assert:
+    MyInstance := accessor_struct_class{}
+    set MyInstance.S.Data[1] : false
+    MyInstance.S.Data = map{2 => 20}
+
+# When the accessors only come from the actual object (an interface implementation or
+# a subclass overriding the field), the compiler can't see them, so the <remover> is
+# found at runtime
+accessor_iface := interface:
+    var Data:[int]int = map{1 => 10, 2 => 20}
+
+accessor_iface_impl := class(accessor_iface):
+    var Storage<private>:[int]int = map{1 => 10, 2 => 20}
+    var Data<override><getter(GetData)><setter(SetData)><remover(RemoveData)>:[int]int = external{}
+    GetData(:accessor)<transacts>:[int]int = Storage
+    SetData(:accessor, N:[int]int)<transacts>:void = { set Storage = N }
+    GetData(:accessor, K:int)<transacts><decides>:int = Storage[K]
+    SetData(:accessor, K:int, V:int)<transacts><decides>:void = { set Storage[K] = V }
+    RemoveData(:accessor, K:int)<transacts>:void = { set Storage[K] : false }
+
+assert:
+    I:accessor_iface = accessor_iface_impl{}
+    set I.Data[1] : false
+    I.Data = map{2 => 20}
+
+accessor_base := class:
+    var Data:[int]int = map{1 => 10, 2 => 20}
+
+accessor_sub := class(accessor_base):
+    var Storage<private>:[int]int = map{1 => 10, 2 => 20}
+    var Data<override><getter(GetData)><setter(SetData)><remover(RemoveData)>:[int]int = external{}
+    GetData(:accessor)<transacts>:[int]int = Storage
+    SetData(:accessor, N:[int]int)<transacts>:void = { set Storage = N }
+    GetData(:accessor, K:int)<transacts><decides>:int = Storage[K]
+    SetData(:accessor, K:int, V:int)<transacts><decides>:void = { set Storage[K] = V }
+    RemoveData(:accessor, K:int)<transacts>:void = { set Storage[K] : false }
+
+assert:
+    B:accessor_base = accessor_sub{}
+    set B.Data[1] : false
+    B.Data = map{2 => 20}
+
+# Removal through the same base type still works when the object doesn't override it
+assert:
+    B:accessor_base = accessor_base{}
+    set B.Data[1] : false
+    B.Data = map{2 => 20}
+
+# A struct whose maps have different key types widens its levels to `any`, but those
+# levels still index into maps, so the field still needs a <remover>
+accessor_mixed_struct := struct<computes>:
+    A:[int]int = map{}
+    B:[string]int = map{}
+
+accessor_mixed_class := class:
+    var S<getter(GetS)><setter(SetS)><remover(RemoveS)>:accessor_mixed_struct = external{}
+    var Storage:accessor_mixed_struct = accessor_mixed_struct{A := map{1 => 10}}
+    var RemoveCount:int = 0
+    GetS(:accessor)<transacts>:accessor_mixed_struct = Storage
+    GetS(:accessor, Field:[]char)<transacts>:any = Storage.A
+    GetS(:accessor, Field:[]char, K:any)<transacts><decides>:int = Storage.A[1]
+    SetS(:accessor, N:accessor_mixed_struct)<transacts>:void = { set Storage = N }
+    SetS(:accessor, Field:[]char, N:any)<transacts>:void = {}
+    SetS(:accessor, Field:[]char, K:any, V:any)<transacts>:void = {}
+    RemoveS(:accessor, Field:[]char, K:any)<transacts>:void = { set RemoveCount += 1 }
+
+assert:
+    MyInstance := accessor_mixed_class{}
+    set MyInstance.S.A[1] : false
+    MyInstance.RemoveCount = 1
+
+assert_semantic_error<depends_on_library>(3553, 3558):
+    accessor_mixed_struct_no_remover := struct<computes>:
+        A:[int]int = map{}
+        B:[string]int = map{}
+    accessor_mixed_no_remover_class := class:
+        var S<getter(GetS)><setter(SetS)>:accessor_mixed_struct_no_remover = external{}
+        GetS(:accessor)<transacts>:accessor_mixed_struct_no_remover = accessor_mixed_struct_no_remover{}
+        GetS(:accessor, Field:[]char)<transacts>:any = false
+        GetS(:accessor, Field:[]char, K:any)<transacts><decides>:int = 0
+        SetS(:accessor, N:accessor_mixed_struct_no_remover)<transacts>:void = {}
+        SetS(:accessor, Field:[]char, N:any)<transacts>:void = {}
+        SetS(:accessor, Field:[]char, K:any, V:any)<transacts>:void = {}
+
+# A remover may only have <decides> when reaching its level can already fail. Removing
+# from a flat map can't fail, so a failing remover would escape its non-failable removal.
+assert_semantic_error<depends_on_library>(3671, 3558):
+    accessor_decides_remover_class := class:
+        var Data<getter(GetData)><setter(SetData)><remover(RemoveData)>:[int]int = external{}
+        GetData(:accessor)<transacts>:[int]int = map{}
+        GetData(:accessor, K:int)<transacts><decides>:int = 0
+        SetData(:accessor, N:[int]int)<transacts>:void = {}
+        SetData(:accessor, K:int, V:int)<transacts>:void = {}
+        RemoveData(:accessor, K:int)<transacts><decides>:void = {}
+
+# The same holds behind a struct member, since stepping into a struct member can't fail
+assert_semantic_error<depends_on_library>(3671, 3558):
+    accessor_decides_struct := struct<computes>:
+        Data:[int]int = map{}
+    accessor_decides_struct_class := class:
+        var S<getter(GetS)><setter(SetS)><remover(RemoveS)>:accessor_decides_struct = external{}
+        GetS(:accessor)<transacts>:accessor_decides_struct = accessor_decides_struct{}
+        GetS(:accessor, Field:[]char)<transacts>:[int]int = map{}
+        GetS(:accessor, Field:[]char, K:int)<transacts><decides>:int = 0
+        SetS(:accessor, N:accessor_decides_struct)<transacts>:void = {}
+        SetS(:accessor, Field:[]char, N:[int]int)<transacts>:void = {}
+        SetS(:accessor, Field:[]char, K:int, V:int)<transacts>:void = {}
+        RemoveS(:accessor, Field:[]char, K:int)<transacts><decides>:void = {}
+
+# --- Rejected targets ---
+
+# Arrays remove elements a different way, so the ': false' syntax is
+# disallowed on them
+assert_semantic_error(3509):
+    FArr()<transacts><decides>:void =
+        var A:[]int = array{1, 2, 3}
+        set A[0] : false
+
+# A call to a <decides> function isn't a map you can remove from, same as
+# `set F[1] = V` isn't something you can assign to
+assert_semantic_error(3509):
+    F(K:int)<transacts><decides>:int = K
+    Main()<transacts><decides>:void =
+        set F[1] : false
+
+# --- weak_maps ---
+
+# Removal from a local weak_map. A weak_map can't be iterated or measured, so
+# lookups are the only way to observe the removal
+assert:
+    var W:weak_map(int, string) = map{1=>"a", 2=>"b", 3=>"c"}
+    set W[2] : false
+    not W[2]
+    W[1] = "a"
+    W[3] = "c"
+
+# Removing an absent key from a weak_map is a no-op and must not fail
+assert:
+    var W:weak_map(int, string) = map{1=>"a"}
+    set W[99] : false
+    W[1] = "a"
+
+# A removed key can be re-added
+assert:
+    var W:weak_map(int, string) = map{1=>"a"}
+    set W[1] : false
+    not W[1]
+    set W[1] = "z"
+    W[1] = "z"
+
+# A removal from a weak_map inside a FAILED failure context must be undone
+assert:
+    var W:weak_map(int, string) = map{1=>"a", 2=>"b"}
+    if (set W[1] : false; false?) {}
+    W[1] = "a"
+    W[2] = "b"
+
+# Removal from a weak_map that holds a map value
+assert:
+    var W:weak_map(int, [int]int) = map{1 => map{1 => 10, 2 => 20}}
+    set W[1] : false
+    not W[1]
+
+# Removal from a map stored in a local weak_map writes the changed map back
+assert:
+    var W:weak_map(int, [int]int) = map{1 => map{1 => 10, 2 => 20}}
+    set W[1][1] : false
+    W[1].Length = 1
+    not W[1][1]
+    W[1][2] = 20
+
+# Removal from a map inside an array stored in a local weak_map
+assert:
+    var W:weak_map(int, [][int]int) = map{1 => array{map{1 => 10, 2 => 20}}}
+    set W[1][0][2] : false
+    W[1][0].Length = 1
+    not W[1][0][2]
+
+# Removal from a map in a struct field of a local weak_map's value
+wm_field_value := struct<computes>:
+    Data:[int]int = map{}
+
+assert:
+    var W:weak_map(int, wm_field_value) = map{1 => wm_field_value{Data := map{1 => 10, 2 => 20}}}
+    set W[1].Data[1] : false
+    W[1].Data.Length = 1
+    not W[1].Data[1]
+
+# Removal from a weak_map stored in a class field
+wm_holder := class:
+    var W:weak_map(int, string) = map{1=>"a", 2=>"b"}
+
+assert:
+    H := wm_holder{}
+    set H.W[1] : false
+    not H.W[1]
+    H.W[2] = "b"
+
+# Removal from a local copy of a weak_map parameter leaves the caller's weak_map unchanged
+RemoveFromWeakMap(W:weak_map(int, string), K:int)<transacts>:weak_map(int, string) =
+    var Copy:weak_map(int, string) = W
+    set Copy[K] : false
+    Copy
+
+assert:
+    W:weak_map(int, string) = map{1=>"a", 2=>"b"}
+    R := RemoveFromWeakMap(W, 1)
+    not R[1]
+    R[2] = "b"
+    W[1] = "a"
+
+# Removal from a module-scoped (persistent) weak_map is still rejected
+assert_semantic_error(3552):
+    wm_key := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}
+    wm_value := struct<persistable> {}
+    var Data:weak_map(wm_key, wm_value) = map{}
+    FWeak()<transacts><decides>:void =
+        Key1:wm_key = wm_key{}
+        set Data[Key1] : false
+
+# And from a module-scoped session weak_map (no <persistent> key)
+assert_semantic_error(3552):
+    wm_session_key := class<module_scoped_var_weak_map_key><unique><allocates><computes>{}
+    var SessionData:weak_map(wm_session_key, int) = map{}
+    FWeakSession()<transacts><decides>:void =
+        Key1:wm_session_key = wm_session_key{}
+        set SessionData[Key1] : false
+
+# Removal from a map stored in a module-scoped weak_map is rejected too, since it
+# writes the changed map back into the weak_map
+assert_semantic_error(3552):
+    wm_nested_key := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}
+    var NestedData:weak_map(wm_nested_key, [int]int) = map{}
+    FWeakNested()<transacts><decides>:void =
+        Key1:wm_nested_key = wm_nested_key{}
+        set NestedData[Key1][1] : false
+
+# The same goes for maps nested deeper inside a module-scoped weak_map
+assert_semantic_error(3552):
+    wm_triple_key := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}
+    var TripleData:weak_map(wm_triple_key, [int][int]int) = map{}
+    FWeakTriple()<transacts><decides>:void =
+        Key1:wm_triple_key = wm_triple_key{}
+        set TripleData[Key1][1][2] : false
+
+# A map in a class field reached through a weak_map is allowed, since the weak_map only
+# holds a reference to the object, so removing from the object's field doesn't write into it
+assert:
+    C := my_class{}
+    W:weak_map(int, my_class) = map{0 => C}
+    set W[0].Data[1] : false
+    C.Data.Length = 1
+    not C.Data[1]
+
+# Assignments to a property_changed_interface class's vars call
+# OnPropertyChangedFromVerse, but removal doesn't yet, so it's rejected rather than
+# silently skipping the notification
+assert_semantic_error(3552):
+    using { /Verse.org/Native }
+    changed_class := class(property_changed_interface):
+        OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+        var Data:[int]int = map{}
+    FChanged()<transacts>:void =
+        C := changed_class{}
+        set C.Data[1] : false
+
+# Removal from a map nested inside a property_changed_interface class's var is rejected too
+assert_semantic_error(3552):
+    using { /Verse.org/Native }
+    changed_nested_class := class(property_changed_interface):
+        OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+        var Data:[int][int]int = map{}
+    FChangedNested()<transacts><decides>:void =
+        C := changed_nested_class{}
+        set C.Data[1][2] : false
+
+# And from a map in a struct field of a property_changed_interface class's var
+assert_semantic_error(3552):
+    using { /Verse.org/Native }
+    pci_struct := struct<computes>:
+        Data:[int]int = map{}
+    changed_field_class := class(property_changed_interface):
+        OnPropertyChangedFromVerse<override>(PropertyName:string)<transacts>:void = {}
+        var S:pci_struct = pci_struct{}
+    FChangedField()<transacts>:void =
+        C := changed_field_class{}
+        set C.S.Data[1] : false
+
+# Returning from a helper inside an enclosing failing transaction prunes local-frame
+# map removal undo entries (including nested maps and boxed parametric locals) while
+# keeping heap undo entries intact.
+RemoveFromLocalBox(BoxIn:wrapper(int), Target:my_class)<transacts>:int =
+    var LocalBox:wrapper(int) = BoxIn
+    var LocalNested:[int][int]int = map{0 => map{1 => 10, 2 => 20}}
+    set LocalBox.Data[1] : false
+    if:
+        set LocalNested[0][1] : false
+    set Target.Data[1] : false
+    LocalBox.Data.Length
+
+assert:
+    Target := my_class{}
+    if:
+        RemoveFromLocalBox(wrapper(int){Data := map{1 => 10, 2 => 20}}, Target) = 1
+        Target.Data = map{2 => "b"}
+        false?
+    Target.Data = map{1 => "a", 2 => "b"}
+
+# Earlier interior writes to a map value survive rolling back a subsequent removal and
+# growth in the same transaction.
+assert:
+    var M:[int][]int = map{0 => array{1, 2}, 1 => array{3, 4}}
+    if:
+        set M[0][0] = 99
+        set M[1] : false
+        for (I := 2..20):
+            set M[I] = array{I}
+        set M[0][1] = 88
+        false?
+    M = map{0 => array{1, 2}, 1 => array{3, 4}}
+
+# Replacing an outer container inside the key expression of a nested map removal
+# invalidates the derived container reference on BPVM instead of writing freed memory.
+bp_vm_only {
+assert_runtime_error("InvalidRef"):
+    var Outer:[int][int]int = map{0 => map{1 => 10, 2 => 20}}
+    if:
+        set Outer[0][block { set Outer = map{9 => map{1 => 99}}; 1 }] : false
+}
+
+assert_runtime_error("ErrorRequested"):
+    var M:[int]int = map{1 => 10}
+    set M[block { Err("abort in map removal key"); 1 }] : false
+

@@ -1,0 +1,33 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# --qualify-identifiers reprints the snippet without comments, shifting line numbers.
+auto_qualify_todo{
+
+# A failable call that is the whole body of a branch starts at the same byte code offset as the branch.
+# The frame suspended in that call must map to the branch header, not to an earlier statement.
+Capture()<decides>:[]string =
+    DebugStackTrace()
+
+ThenBranch(X:int)<decides>:[]string =
+    if (X > 0):
+        Capture[]
+    else:
+        array{}
+
+ElseBranch(X:int)<decides>:[]string =
+    if (X > 0):
+        array{}
+    else:
+        Capture[]
+
+assert:
+    ThenFrames := ThenBranch[1]
+    ElseFrames := ElseBranch[0]
+    bp_vm_only:
+        ThenFrames[1] = "(/Verse.org/VerseTests:)ThenBranch(:int):15"
+        ElseFrames[1] = "(/Verse.org/VerseTests:)ElseBranch(:int):23"
+
+}

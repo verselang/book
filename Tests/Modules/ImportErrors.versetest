@@ -1,0 +1,16 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Import.versetest establishes the form of a module alias: `Alias := import(/Path/To/Module)`, an
+# invocation of a single path literal. An argument that is not a path is 3509
+# (ErrSemantic_IncompatibleArgument).
+
+assert_semantic_error(3509):
+    vmodule(Frank):
+        snippet:
+            Bib := import(1)
+
+assert_semantic_error(3509):
+    vmodule(Frank):
+        snippet:
+            Bib := import("/Verse.org/VerseTests/Frank")

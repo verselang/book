@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A data member with custom accessors initialized by a macro other than `external{}`.
+# CustomClassVarAccessors.versetest establishes that such a member must be uninitialized or
+# initialized with `= external{}`, and that any other initializer (`= 4`) is 3600
+# (ErrSemantic_MissingDataMemberInitializer). A macro call such as `block{0}` or `array{}` is
+# another initializer, so it is the same error. `block{0}` has the member's type `int`, so no type
+# error follows.
+
+assert_semantic_error<depends_on_library>(3600):
+    a := class:
+        var X<getter(GetX)><setter(SetX)>:int = block{0}
+        GetX(:accessor)<transacts>:int = 0
+        SetX(:accessor, :int)<transacts>:void = false
+
+assert_semantic_error<depends_on_library>(3600):
+    a := class:
+        var X<getter(GetX)><setter(SetX)>:[]int = array{}
+        GetX(:accessor)<transacts>:[]int = array{}
+        SetX(:accessor, :[]int)<transacts>:void = false

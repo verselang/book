@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    A module may be defined in several parts (PartialModuleDefinitions.versetest). The attributes of a
+    part after the first are still checked against their attribute scope: an attribute that is only
+    scoped to classes may not be used on a module, which is 3596 (ErrSemantic_InvalidAttributeScope),
+    as CustomAttributes.versetest and Attributes/AttributeScopeSources.versetest establish.
+
+# A prefix attribute on the second part of a module.
+assert_semantic_error(3596):
+    @attribscope_class attr := class(attribute){}
+    M := module{}
+    @attr M := module{}
+
+# A name attribute on the second part of a module.
+assert_semantic_error(3596):
+    @attribscope_class @attribscope_name attr := class(attribute){}
+    M := module{}
+    M<attr> := module{}

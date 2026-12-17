@@ -1,0 +1,154 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Placeholders unified with each other become one logic variable, so binding any of them resumes the code waiting on
+# all of them. Also several waiters on one placeholder, one waiter on several, and waiters on the results of other
+# waiters. Every expected value is what the same code gives when each binding directly follows its MakePlaceholder
+# call. Other forms of binding are in PlaceholderBindings.versetest.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A chain unified front to back, bound at its last link.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    FromX := X + 1
+    FromY := Y + 2
+    FromZ := Z + 3
+    All := X + Y + Z
+    X = Y
+    Y = Z
+    Z = 5
+    FromX = 6
+    FromY = 7
+    FromZ = 8
+    All = 15
+
+# Two pairs joined afterwards, bound at the placeholder that was unified first. Code that starts waiting between the
+# unifications is resumed too.
+assert:
+    W := MakePlaceholder(int)
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    FromW := W * 2
+    FromZ := Z * 3
+    W = X
+    Y = Z
+    Mixed := X + Y
+    X = Y
+    W = 4
+    FromW = 8
+    FromZ = 12
+    Mixed = 8
+
+# Unification before anything waits.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    X = Y
+    FromX := X + 1
+    FromY := if (Y > 0) then 1 else 0
+    X = 9
+    FromX = 10
+    FromY = 1
+    Y = 9
+
+# Unifying placeholders that are already one variable changes nothing: in both directions, with itself, and around a
+# cycle of three. Whether unifying an unbound variable with itself may instead wait for its value is not settled for
+# the language, so these three expectations rest only on agreeing with the same code run with the value known up front.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    X = Y
+    Y = X
+    X = 3
+    Sum = 6
+
+assert:
+    X := MakePlaceholder(int)
+    Twice := X * 2
+    X = X
+    X = 3
+    Twice = 6
+
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Z := MakePlaceholder(int)
+    Sum := X + Y + Z
+    X = Y
+    Y = Z
+    Z = X
+    Y = 2
+    Sum = 6
+
+# Unified placeholders of container types.
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    S := MakePlaceholder(string)
+    T := MakePlaceholder(string)
+    Lengths := A.Length + B.Length
+    Text := S + T
+    A = B
+    T = S
+    S = "ab"
+    B = array{1, 2, 3}
+    Lengths = 6
+    Text = "abab"
+
+placeholder_unified_point := class<unique>:
+    X:int = 0
+
+# Unified placeholders of a class type stand for one object, so a comparison of the two succeeds once it is known.
+assert:
+    Point := placeholder_unified_point{X := 4}
+    P := MakePlaceholder(placeholder_unified_point)
+    Q := MakePlaceholder(placeholder_unified_point)
+    PX := P.X
+    QX := Q.X
+    Same := if (P = Q) then 1 else 0
+    P = Q
+    Q = Point
+    PX = 4
+    QX = 4
+    Same = 1
+
+PlaceholderSignName(X:int)<transacts>:string = if (X > 0) then "positive" else "not positive"
+
+# One placeholder with a waiter of each kind: operators, interpolation, a condition in a callee, an index, an option
+# and a comparison.
+assert:
+    X := MakePlaceholder(int)
+    Sum := X + 1
+    Product := X * X
+    Text := "{X}"
+    Name := PlaceholderSignName(X)
+    Element := array{10, 20, 30}[X]
+    Wrapped := option{X}
+    Compared := logic{X = 2}
+    X = 2
+    Sum = 3
+    Product = 4
+    Text = "2"
+    Name = "positive"
+    Element = 30
+    Wrapped? = 2
+    Compared?
+
+# Each result is the operand of the next waiter, so one binding resumes the whole chain in order.
+assert:
+    X := MakePlaceholder(int)
+    A := X + 1
+    B := A * 2
+    C := B - X
+    D := PlaceholderSignName(C)
+    E := "{D}!"
+    X = 3
+    E = "positive!"
+    C = 5
+}

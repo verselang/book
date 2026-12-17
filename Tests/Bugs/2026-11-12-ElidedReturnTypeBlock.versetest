@@ -1,0 +1,54 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Macro code blocks must have a result type before an elided-return function's
+# body is validated. Value-returning bodies still require an explicit type.
+assert_semantic_error(3542){ F() := block{1} }
+assert_semantic_error(3542){ F() := {1} }
+assert_semantic_error(3542){ F() := (1) }
+
+assert_semantic_error(3502, 3542){ F(X:int) := block{X} }
+assert_semantic_error(3502, 3542){ F(X:int) := {X} }
+assert_semantic_error(3502, 3542){ F(X:int) := (X) }
+
+# Local initializers are deferred in parametric function bodies.
+assert_semantic_error(3502, 3502){ F(X:int) := block{Y:=X; Y} }
+assert_semantic_error(3502, 3502){ F(X:int) := {Y:=X; Y} }
+assert_semantic_error(3502, 3502){ F(X:int) := (Y:=X; Y) }
+
+assert_valid{ Container(t:type) := block{t} }
+assert_valid{ Container(t:type) := {t} }
+assert_valid{ Container(t:type) := (t) }
+assert_valid{ Container(t:type) := t }
+
+# Unlike a bare nominal body (including singleton brace/paren grouping),
+# a macro block is a nested expression, not the direct value of the definition.
+assert_semantic_error(3606){ Box(t:type) := block{class{V:t}} }
+assert_valid{ Box(t:type) := class{V:t} }
+assert_valid{ Box(t:type) := {class{V:t}} }
+assert_valid{ Box(t:type) := (class{V:t}) }
+assert_semantic_error(3606){ Box(t:type) := block{1; class{V:t}} }
+assert_semantic_error(3606){ Box(t:type) := {1; class{V:t}} }
+assert_semantic_error(3606){ Box(t:type) := (1; class{V:t}) }
+
+assert_semantic_error(3502){ Container(t:type)<allocates> := block{t} }
+assert_semantic_error(3502){ Container(t:type)<allocates> := {t} }
+assert_semantic_error(3502){ Container(t:type)<allocates> := (t) }
+
+assert_semantic_error(3502, 3515){ Container(t:type)<allocates> := block{var x := 1; t} }
+assert_semantic_error(3502, 3515){ Container(t:type)<allocates> := {var x := 1; t} }
+assert_semantic_error(3502, 3515){ Container(t:type)<allocates> := (var x := 1; t) }
+
+# Explicit return types are analyzed in the later, open-body phase.
+assert_valid{ F(X:int):int = block{X} }
+assert_valid{ F(X:int):int = {X} }
+assert_valid{ F(X:int):int = (X) }
+assert_valid{ Container(t:type):type = block{t} }
+
+# Other macros whose clauses are analyzed as code blocks follow the same rule.
+assert_semantic_error(3542){ F() := profile{1} }
+assert_semantic_error(3542){ F() := loop{break} }
+assert_semantic_error(3542){ F() := (defer{1}; 2) }
+assert_semantic_error(3502){ F() := for(X:array{1}){X} }
+assert_semantic_error(3502){ F() := case(1){_ => 2} }
+assert_semantic_error(3502, 3502){ F(X:int) := if(X>0){1} else {2} }

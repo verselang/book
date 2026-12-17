@@ -1,0 +1,12 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `(local:)` qualifier, or a qualifier naming a function, does not name a nominal type. Using one where a
+# qualifier is not allowed, or qualifying a definition with a function that has no body, reports an error.
+assert_semantic_error(3552){ F():?int = (local:)option{1} }
+assert_semantic_error(3552){ F():?int = (F:)option{1} }
+assert_semantic_error(3552){ F():logic = (F:)true }
+assert_semantic_error(3552){ F():logic = (F:)false }
+assert_semantic_error(3552){ c := class { F():c = (F:)Self } }
+assert_semantic_error(3552){ c := class { F():void = (local:)super } }
+assert_semantic_error(3612, 3598){ F():void; (F:)X:int = 0 }

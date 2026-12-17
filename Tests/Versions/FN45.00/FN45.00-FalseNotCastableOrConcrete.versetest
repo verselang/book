@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `false` is the class with no instances, so may not be constructed, or cast to.  Before FNv45.00 (see
+# `EnforceCastableAndConcreteSubtype`) it was treated as satisfying every constraint, so could be passed
+# where a `concrete_subtype` or `castable_subtype` was required.
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            base := class:
+            F(T:castable_subtype(base)):int = 42
+            G(T:concrete_subtype(base)):int = 42
+            H():int = F(false) + G(false)
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            base := class:
+            F(T:castable_subtype(base)):int = 42
+            H():int = F(false)    # 3509 - false is not castable
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            base := class:
+            G(T:concrete_subtype(base)):int = 42
+            H():int = G(false)    # 3509 - false is not concrete

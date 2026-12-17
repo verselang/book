@@ -1,0 +1,330 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Test Verse markup syntax.
+# We leave a definition after the markup since otherwise the roundtripping currently inserts an extra newline
+# in what it expects for the syntax to match.
+assert_roundtrip{
+<A:>
+    Contents
+x:int = 0
+}
+
+assert_roundtrip{
+<A:>
+    Contents here
+<B:>
+    Contents
+x:int = 0
+}
+
+# Test markup with no contents.
+assert_roundtrip{
+<A:>
+<B></B>
+
+<A, B>
+</B /A>
+
+<C, D, E></E /D /C>
+
+<F;>
+x:int = 0
+}
+
+# Test markup with multiple tags.
+assert_roundtrip{
+<A, B, C; Contents>
+}
+    
+assert_roundtrip{
+<A,
+ B,
+ C:>
+    TestContent
+x:int = 0
+}
+
+# Test markup with start/end tags.
+assert_roundtrip{
+<A>Contents</A>
+<A, B, C>Contents</C /B /A>
+}
+
+# Test markup with tag clauses and invocations.
+# TODO: The extra definition below for now is needed to prevent producing an extra newline during pretty-printing.
+assert_roundtrip{
+<A(true); contents>
+x:int = 5
+}
+
+assert_roundtrip{
+<(/A/B:)C(A0) do {B0} until {C0} {D0}; contents>
+}
+
+assert_roundtrip{
+<(/A/B:)C {a:int = 5} (true) do {false} until {true}; contents>
+}
+
+assert_roundtrip{
+<(/A/B:)C {A0} (A1) do {B0} until {C0} {D0}; contents>
+}
+
+<# TODO: The `A1` clause gets dropped entirely at the moment.
+assert_roundtrip{
+<(/A/B:)C(A1) do {B0} {D0}; contents>
+}
+#>
+
+assert_roundtrip{
+<(/B/A:)C(true) do {false} until {true} {a:int = 5}; contents>
+}
+
+assert_roundtrip{
+<A(true) {false}; contents>
+}
+
+assert_roundtrip{
+<(/QualIdent/A:)A {a:int = 5}, (/QualIdent/B:)B {b:float = 0.1}; contents>
+}
+
+<# TODO: Generator does not account for this at the moment.
+assert_roundtrip{
+<Foo(true).(/A/B:)C <D>(false)<E><F> do {true} until {false}; contents>
+}
+#>
+    
+assert_roundtrip{
+<A>acontent<B>bdundun</B>moreacontent<C, D>CandDcontent</D /C>NowMoreA</A>
+}
+
+assert_roundtrip{
+<C;           Contents
+which could be multiline in this case
+now how would that work?>
+}
+
+assert_roundtrip{
+<doc;A single-line documentation string>
+x:int
+}
+
+assert_roundtrip{
+<doc:>
+    Multi-line stuff
+    Goes here
+    Some characters need escaping like \< \> \{ \}
+x:int
+}
+
+# Support quasi-quoted Verse code via {...} syntax nested inside.
+assert_roundtrip{
+<doc:>
+    Use {Tan(f)} to compute the trigonometric tangent of a number.
+    Note that {Tan(0.0)} is zero and {Tan(a + b) = Tan(a - b) * Cos(b - a)} or not.
+Tan(f:float):float
+}
+
+# Support nested markup tags within each other's contents.
+assert_roundtrip{
+<A:>
+    ContentA <B; ContentB <C; ContentC>>
+x:int = 0
+}
+
+<# TODO: We can't support a mixture of roundtripping mixed indented/non-indented nested content currently
+   because we assume one form or the other and are not capturing actual whitespace in the VST.
+assert_roundtrip{
+<A:>
+    ContentA <B; ContentB_is_not_indented>
+    <C; ContentC_is_indented>
+x:int = 0
+}
+#>
+
+# Support multiple markup tags for the same syntax element.
+assert_roundtrip{
+<A, B, C;Contents>
+}
+
+assert_roundtrip{
+<A,
+ B,
+ C; Contents>
+}
+
+
+# Roundtrip with and without `~` token in the contents' prefix. This should not capture any extra whitespace.
+assert_roundtrip{
+<A:>
+    ContentsOfA
+x:int = 0
+}
+
+assert_roundtrip{
+<A:>
+    ~ContentsOfA
+x:int = 0
+}
+
+assert_roundtrip{
+<A:>
+    ~ListElementA {a:int = 5} Another thing
+
+
+
+
+    ~ListElementB
+
+
+    ~ ListElementC
+x:int = 0
+}
+
+# Roundtrip prefix whitespace in single-line docstrings.
+assert_roundtrip{
+<doc;        A single-line documentation string with prefixing whitespace>
+}
+
+# Roundtrip comments in the markup tags.
+assert_roundtrip{
+<<#A#>doc, another<#B#>, tag:>
+
+
+
+
+
+    Contents {a:int = 5} more contents {}
+x:int = 0
+}
+
+# Markup is only preserved in the VST and is ignored by compilation, like comments.
+assert_valid:
+    @<my_tag; Some text.>
+    X:int = 3
+
+assert_valid:
+    player_stats := class:
+        @<my_tag; The player's current score.>
+        Score:int = 0
+
+assert_valid:
+    <my_tag:>
+        Contents
+    Y:int = 4
+
+assert_valid:
+    F():void =
+        <my_tag; Contents>
+        Z:int = 5
+
+assert_valid:
+    c := class{ <my_tag; Contents> }
+
+assert_valid:
+    c := class{ <my_tag; Contents>; X:int = 0 }
+
+assert_valid:
+    F():void =
+        Y := <b; bold text>
+
+assert_semantic_error(3509):
+    G(X:int):void = {}
+    H():void = G(<b; bold text>)
+
+assert_valid:
+    G(X:int):int = X
+    H():void =
+        Y := G(99; <b; bold text>, 20)
+
+assert_valid:
+    G():int = 0
+    H():void =
+        Y := G(99; <a; x>, <b; y>)
+
+# Roundtrip empty invocations, string literals in tag invocations and content expressions, and qualified paired tags.
+assert_roundtrip{
+<A(); contents>
+}
+
+assert_roundtrip{
+<A("hello"); contents>
+}
+
+assert_roundtrip{
+<A; text {"x"} more>
+}
+
+assert_roundtrip{
+<(/B/A:)C>contents</C>
+}
+
+# Roundtrip specifiers on markup tags. Specifiers following the invocation are printed after the tag identifier.
+assert_roundtrip{
+<A<public>; contents>
+}
+
+assert_roundtrip{
+<A<public>(x); contents>
+}
+
+assert_roundtrip(
+<A(x)<public>; contents>
+){
+<A<public>(x); contents>
+}
+
+# Comments preceding the first list element are trimmed, and list elements starting with an expression keep their spacing.
+assert_roundtrip(
+<A; <#c#> ~x ~y>
+){
+<A;~x ~y>
+}
+
+assert_roundtrip{
+<A;~{x}~{y}>
+}
+
+# Roundtrip keyword and indented clauses in markup tag invocations.
+assert_roundtrip{
+<A(x) do {y}; contents>
+}
+
+assert_roundtrip{
+<A(x) do:
+    y
+; contents>
+}
+
+assert_roundtrip{
+<A:
+    y
+; contents>
+}
+
+# Markup is preserved when the code is automatically qualified.
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        @<my_tag; Some text.>
+        X:int = 3
+        <my_tag:>
+            Contents
+        c := class:
+            @<my_tag; The score.>
+            Score:int = 0
+){
+@<my_tag; Some text.>
+(/A:)X:(/Verse.org/Verse:)int = 
+        3
+<my_tag:>
+    Contents
+(/A:)c := 
+        class{
+            
+            @<my_tag; The score.>
+            (/A/c:)Score:(/Verse.org/Verse:)int = 
+                    0
+        }
+}

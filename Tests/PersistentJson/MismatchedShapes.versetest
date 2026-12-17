@@ -1,0 +1,150 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Persistent JSON whose value for a field does not have the shape that field's type is written
+# in fails to load. PersistentJson.versetest establishes the rule for several shapes (an
+# under-length array, a nested array for []int, a struct object for []struct, an unknown union
+# variant "must fail"); these cases apply it to the other types the format has
+# (logic, float, char, string, option, enum, map, struct,
+# tuple and class fields). FromJson is <decides>, so a failed load is a failure.
+
+logic_ref := class:
+    Contents:logic
+
+float_ref := class:
+    Contents:float
+
+char_ref := class:
+    Contents:char
+
+string_ref := class:
+    Contents:string
+
+option_ref := class:
+    Contents:?int
+
+enum1 := enum:
+    One
+    Two
+
+enum_ref := class:
+    Contents:enum1
+
+map_ref := class:
+    Contents:[string]string
+
+int_map_ref := class:
+    Contents:[int]int
+
+struct1 := struct:
+    Data1:int
+
+struct_ref := class:
+    Contents:struct1
+
+pair_ref := class:
+    Contents:tuple(int, int)
+
+int_ref := class:
+    Contents:int
+
+outer_ref := class:
+    Inner:int_ref
+
+# The well-formed shapes load (PersistentJson.versetest), so each failure below is due to its value.
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"outer_ref\",\"x_Inner\":\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_ref\",\"x_Contents\":3\}\}", outer_ref]
+    X.Inner.Contents = 3
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":2\}\}]\}", int_map_ref]
+    X.Contents[1] = 2
+
+# logic written as an array
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"logic_ref\",\"x_Contents\":[]\}", logic_ref]
+
+# float written as an array
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"float_ref\",\"x_Contents\":[]\}", float_ref]
+
+# char written as an object
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"char_ref\",\"x_Contents\":\{\}\}", char_ref]
+
+# string written as null
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"string_ref\",\"x_Contents\":null\}", string_ref]
+
+# string written as an array whose element is not a character code
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"string_ref\",\"x_Contents\":[[]]\}", string_ref]
+
+# string written as an object whose field is not a character code
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"string_ref\",\"x_Contents\":\{\"x_Elem0\":[]\}\}", string_ref]
+
+# None is written as false; true is not an option value
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"option_ref\",\"x_Contents\":true\}", option_ref]
+
+# Some is written as an object with one "" field; an empty object has no value
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"option_ref\",\"x_Contents\":\{\}\}", option_ref]
+
+# Some whose value does not have the element's shape
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"option_ref\",\"x_Contents\":\{\"\":[]\}\}", option_ref]
+
+# enum written as an array
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"enum_ref\",\"x_Contents\":[]\}", enum_ref]
+
+# enum naming an enumerator the enum does not have
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"enum_ref\",\"x_Contents\":\"enum1::Missing\"\}", enum_ref]
+
+# map written as an object rather than an array of entries
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"map_ref\",\"x_Contents\":\{\}\}", map_ref]
+
+# map entry that is not an object
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"map_ref\",\"x_Contents\":[[]]\}", map_ref]
+
+# map entry without a key
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"map_ref\",\"x_Contents\":[\{\"v\":\{\"\":\"b\"\}\}]\}", map_ref]
+
+# map entry whose key is not wrapped in an object with a "" field
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"map_ref\",\"x_Contents\":[\{\"k\":\{\},\"v\":\{\"\":\"b\"\}\}]\}", map_ref]
+
+# map entry without a value
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"map_ref\",\"x_Contents\":[\{\"k\":\{\"\":\"a\"\}\}]\}", map_ref]
+
+# map entry whose value is not wrapped in an object with a "" field
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"map_ref\",\"x_Contents\":[\{\"k\":\{\"\":\"a\"\},\"v\":\{\}\}]\}", map_ref]
+
+# map entry whose key does not have the key type's shape
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":[]\},\"v\":\{\"\":2\}\}]\}", int_map_ref]
+
+# struct whose field does not have the field type's shape
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"struct_ref\",\"x_Contents\":\{\"x_Data1\":[]\}\}", struct_ref]
+
+# tuple whose element does not have the element type's shape
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"pair_ref\",\"x_Contents\":[4,[]]\}", pair_ref]
+
+# class-typed field written as a number
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"outer_ref\",\"x_Inner\":5\}", outer_ref]
+
+# class-typed field whose own field does not have the field type's shape
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"outer_ref\",\"x_Inner\":\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_ref\",\"x_Contents\":[]\}\}", outer_ref]

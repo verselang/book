@@ -1,0 +1,27 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `scoped` is permitted as a function body, where it defines an access level
+# during function body analysis. Local `scoped` definitions inside a function
+# body are rejected by their scope check (3502).
+assert_valid{ S():void=scoped{/Verse.org} }
+assert_valid{ S():type=scoped{/Verse.org} }
+assert_semantic_error(3510){ S():int=scoped{/Verse.org} }
+assert_valid{ S():void={scoped{/Verse.org}} }
+assert_valid{ S():=scoped{/Verse.org} }
+assert_valid{ S(t:type):=scoped{/Verse.org} }
+assert_valid{ M:=module{}; S():void=scoped{M} }
+assert_semantic_error(3502){ F():void={ A:=scoped{/Verse.org} } }
+assert_semantic_error(3502){ F():void={ A<public><private>:=scoped{/Verse.org} } }
+assert_semantic_error(3502){ F():void={ @experimental A:=scoped{/Verse.org} } }
+
+# Attributes on a function with a `scoped` body attach to the function.
+assert_semantic_error(3543, 3594){ S<public><private>():void=scoped{/Verse.org} }
+assert_semantic_error(3543){ S<public><internal>():void=scoped{/Verse.org} }
+assert_valid{ @experimental S():void=scoped{/Verse.org} }
+
+# Module-scope `scoped` definitions validate their own attributes and report
+# conflicting access specifiers on the definition.
+assert_valid{ A<public>:=scoped{/Verse.org} }
+assert_valid{ @experimental A:=scoped{/Verse.org} }
+assert_semantic_error(3543){ A<public><internal>:=scoped{/Verse.org} }

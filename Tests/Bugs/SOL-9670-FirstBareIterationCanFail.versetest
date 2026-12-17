@@ -1,0 +1,70 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# `first` fails on an empty domain, so it can fail with no fallible filter or body.
+# CExprFirst::CanFail only checked whether its filters or body could fail, so the
+# bare form got 3513.
+
+# Bare iteration fails at runtime on an empty domain
+BareFirstFn(Xs:[]int)<transacts><decides>:int =
+    first{X : Xs}
+
+assert:
+    not BareFirstFn[array{}]
+    BareFirstFn[array{7, 8, 9}] = 7
+
+# Bare brace form as an if condition
+BraceFirstInIf(Xs:[]int):int =
+    if (F := first{X : Xs}):
+        F
+    else:
+        -1
+
+assert:
+    BraceFirstInIf(array{7, 8, 9}) = 7
+    BraceFirstInIf(array{}) = -1
+
+# Paren form, no filter, non-fallible body
+ParenFirstInIf(Xs:[]int):int =
+    if (F := first(X : Xs) {X}):
+        F
+    else:
+        -1
+
+assert:
+    ParenFirstInIf(array{7, 8, 9}) = 7
+    ParenFirstInIf(array{}) = -1
+
+# `not` requires a fallible operand
+assert:
+    Empty:[]int = array{}
+    not first{X : Empty}
+
+# Lhs of `or` requires a fallible operand
+FirstOrDefault(Xs:[]int):int =
+    first{X : Xs} or -1
+
+assert:
+    FirstOrDefault(array{}) = -1
+    FirstOrDefault(array{4, 5}) = 4
+
+# Range domain
+RangeFirst(Lo:int, Hi:int):int =
+    if (F := first{X := Lo..Hi}):
+        F
+    else:
+        -1
+
+assert:
+    RangeFirst(5, 9) = 5
+    RangeFirst(1, 0) = -1
+
+# `for` yields a possibly empty array and still cannot fail
+assert_semantic_error(3513):
+    ForStillInfallible(Xs:[]int):int =
+        if (Y := for(X : Xs) {X}):
+            1
+        else:
+            0

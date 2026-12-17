@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The `dictate` macro takes a single body clause: its form is
+# `dictate: ...` (the server executes the body). MacroForms.versetest establishes that a macro
+# taking a single brace clause rejects an extra clause with 3559 (ErrSemantic_TooManyMacroClauses),
+# as MacroForms/ClauseCount.versetest applies to the other single-clause macros, and that a
+# malformed macro invocation is 3544 (ErrSemantic_MalformedMacro), as for `for(){}`. `dictate`
+# reports both: the clause count, then its own "Malformed `dictate` macro invocation" naming the
+# expected form. A malformed `dictate` is rejected before the macro looks up
+# /Verse.org/Predicts, so these asserts do not need that library.
+
+assert_semantic_error(3559, 3544){ F():void = { dictate{}do{} } }
+assert_semantic_error(3559, 3544){ F():void = { dictate(1){} } }

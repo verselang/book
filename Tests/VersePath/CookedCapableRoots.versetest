@@ -1,0 +1,35 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A cooked client never compiles Verse, so it only grants epic_internal under the capable roots its loaded payloads declare.
+# `assert_cooked_epic_internal_scope` checks a definition's grant in a registry that holds only the builtins payload and the
+# definition's own payload, as a cook strips them.
+
+incremental_compilation
+{
+    # An InternalUser package's own payload carries its root
+    vpackage(CookedCode, /CookedCode, ?Scope:=InternalUser):
+        snippet:
+            CodeClass<public> := class{}
+
+    # An InternalUser plugin without Verse definitions has no code payload, so its assets package's payload carries the root
+    vpackage(CookedNoCode, /CookedNoCode, ?Scope:=InternalUser):
+        snippet:
+            # No definitions
+    vpackage(CookedNoCode, /CookedNoCode, ?PackageType:=Assets, ?Scope:=InternalUser):
+        snippet:
+            AssetClass<public> := class{}
+
+    # A PublicUser plugin's assets package is InternalUser too, for MakeAsset(), but isn't capable
+    vpackage(CookedPublic, /CookedPublic, ?Scope:=PublicUser):
+        snippet:
+            # No definitions
+    vpackage(CookedPublic, /CookedPublic, ?PackageType:=Assets, ?Scope:=InternalUser):
+        snippet:
+            AssetClass<public> := class{}
+
+    build_packages{}
+    assert_cooked_epic_internal_scope{"/CookedCode/CodeClass", true}
+    assert_cooked_epic_internal_scope{"/CookedNoCode/AssetClass", true}
+    assert_cooked_epic_internal_scope{"/CookedPublic/AssetClass", false}
+}

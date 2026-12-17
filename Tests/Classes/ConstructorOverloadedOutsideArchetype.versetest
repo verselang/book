@@ -1,0 +1,29 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Constructor.versetest establishes that invoking a function with <constructor> outside an archetype
+# instantiation is 3627 (ErrSemantic_IdentifierConstructorAttribute, "<constructor> is only supported on
+# constructor function invocations contained directly in archetype instantiations"). That case uses a
+# constructor that is not overloaded. CompatibilityConstraints.versetest shows constructors may be
+# overloaded (MakeClass1<constructor>() and MakeClass1<constructor>(:int)); here the invoked
+# constructor is overloaded.
+
+assert_semantic_error(3627):
+    class1 := class:
+        Property:int
+    MakeClass1<constructor>() := class1:
+        Property := 1
+    MakeClass1<constructor>(P:int) := class1:
+        Property := P
+    Main():void =
+        X := MakeClass1<constructor>()
+
+assert_semantic_error(3627):
+    class1 := class:
+        Property:int
+    MakeClass1<constructor>() := class1:
+        Property := 1
+    MakeClass1<constructor>(P:int) := class1:
+        Property := P
+    Main():void =
+        X := MakeClass1<constructor>(2)

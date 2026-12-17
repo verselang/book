@@ -1,0 +1,23 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The join of two `concrete_subtype` values with different bounds.
+# A `concrete_subtype(t)` value constructs the selected class with `C{}`.
+# The two branches of an `if` join to a type that both are subtypes of; since `sub_a` and `sub_b` are
+# both concrete subclasses of `base_c`, the joined value is still a concrete subtype and `T{}`
+# constructs whichever class was selected. Subtype/ConcreteSubtypeJoin.versetest covers the join of a
+# concrete type with a class; this file covers two concrete types.
+
+base_c := class{ Id():int = 0 }
+sub_a := class<concrete>(base_c){ Id<override>():int = 1 }
+sub_b := class<concrete>(base_c){ Id<override>():int = 2 }
+
+Pick(Flag:logic):base_c =
+    A:concrete_subtype(sub_a) = sub_a
+    B:concrete_subtype(sub_b) = sub_b
+    T := if (Flag?) then A else B
+    T{}
+
+assert:
+    Pick(true).Id() = 1
+    Pick(false).Id() = 2

@@ -1,0 +1,27 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Persistence.ToJson of a map whose key is an int outside int64 raises a runtime error, as an int value
+# outside int64 does. VVM persistence JSON rejects integers
+# outside the int64 range for BPVM compatibility; Tests/PersistentJson.versetest ("Ensure new VM errors if
+# BigInts are serialized") establishes the error for an int field, with the same per-VM error names (the
+# BPVM overflows building 2^63). A map is written as [{"k":...,"v":...}], so the
+# key is encoded like any int.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+int_key_map_ref := class:
+    Contents:[int]int
+
+assert_runtime_error(bp_vm_only{"MathIntrinsicCallFailure"}; verse_vm_only{"IntegerBoundsExceeded"}):
+    var X:int = 1
+    for (I := 1..63):
+        set X *= 2
+    Persistence.ToJson[int_key_map_ref{Contents := map{X => 1}}]
+
+# Control: the same map with an int64 key encodes.
+assert:
+    var X:int = 1
+    for (I := 1..62):
+        set X *= 2
+    Persistence.ToJson[int_key_map_ref{Contents := map{X => 1}}]

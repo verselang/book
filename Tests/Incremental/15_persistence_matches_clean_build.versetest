@@ -1,0 +1,376 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Fixture 15 - after incremental builds, the persistent and external-write weak-map lists match a clean build.
+# Each build_packages{simulate_process_restart} drops every compiled package first, so it is the clean build.
+
+# A renamed `var` is reported under its new path only.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA1<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA2<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA2" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps_match_record{}
+}
+
+# A `var` moved into a nested module is reported under the nested path only.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA1<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                Inner<public> := module:
+                    var GlobalA1<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/Inner/GlobalA1" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps_match_record{}
+}
+
+# A key class that stops being persistent turns its `var`s into session data, which the cook does not list.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0" } }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps_match_record{}
+}
+
+# The same change made in a dependency: P1's source never changes, but its `var` stops being persistent.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                var GlobalB0<public>:weak_map(ModA.keyA, int) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps(array{ "P1" }) { array{ "/B/ModB/GlobalB0" } }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<module_scoped_var_weak_map_key><unique>{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps(array{ "P1" }) { array{ } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps_match_record{}
+}
+
+# One package recompiles while its dependency is skipped; neither package's lists may drift from a clean build.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalA0<public>:weak_map(keyA, int) = map{}
+                var GlobalA1<public>:weak_map(keyA, int) = map{}
+                F<public>():int = 1
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                keyB<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalB0<public>:weak_map(keyB, int) = map{}
+                G<public>():int = ModA.F()
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+
+    vpackage(P1, /B, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { /A }
+            ModB<public> := module:
+                keyB<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalB0<public>:weak_map(keyB, int) = map{}
+                var GlobalB1<public>:weak_map(keyB, int) = map{}
+                G<public>():int = ModA.F() + 1
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalA1" } }
+    expected_persistent_weak_maps(array{ "P1" }) { array{ "/B/ModB/GlobalB0", "/B/ModB/GlobalB1" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps_match_record{}
+}
+
+# An incremental rebuild lists `var`s declared out of alphabetical order in the same order as a clean build.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalC<public>:weak_map(keyA, int) = map{}
+                var GlobalA<public>:weak_map(keyA, int) = map{}
+                var GlobalB<public>:weak_map(keyA, int) = map{}
+                F<public>():int = 1
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                var GlobalC<public>:weak_map(keyA, int) = map{}
+                var GlobalA<public>:weak_map(keyA, int) = map{}
+                var GlobalB<public>:weak_map(keyA, int) = map{}
+                F<public>():int = 2
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalC", "/A/ModA/GlobalA", "/A/ModA/GlobalB" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    # The list check above ignores order. Only the next line checks order.
+    expected_persistent_weak_maps_match_record{}
+}
+
+# A `var` exposed for external writes is in both lists, and leaves the external-write list when the attribute goes.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                saved<public> := class<persistable><final>:
+                    Data<public>:int = 0
+                var GlobalA0<public>:weak_map(keyA, saved) = map{}
+                @expose_to_web_data_sync_service_writes
+                var GlobalW<public>:weak_map(keyA, saved) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalW" } }
+    expected_persistent_external_write_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalW" } }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                saved<public> := class<persistable><final>:
+                    Data<public>:int = 0
+                var GlobalA0<public>:weak_map(keyA, saved) = map{}
+                var GlobalW<public>:weak_map(keyA, saved) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalW" } }
+    expected_persistent_external_write_weak_maps(array{ "P0" }) { array{ } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps_match_record{}
+
+    # Putting the attribute back is also matched by a clean build.
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                saved<public> := class<persistable><final>:
+                    Data<public>:int = 0
+                var GlobalA0<public>:weak_map(keyA, saved) = map{}
+                @expose_to_web_data_sync_service_writes
+                var GlobalW<public>:weak_map(keyA, saved) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalA0", "/A/ModA/GlobalW" } }
+    expected_persistent_external_write_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalW" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps_match_record{}
+}
+
+# An incremental rebuild lists externally writable `var`s declared out of alphabetical order in the same order as a clean build.
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                saved<public> := class<persistable><final>:
+                    Data<public>:int = 0
+                @expose_to_web_data_sync_service_writes
+                var GlobalWC<public>:weak_map(keyA, saved) = map{}
+                @expose_to_web_data_sync_service_writes
+                var GlobalWA<public>:weak_map(keyA, saved) = map{}
+                @expose_to_web_data_sync_service_writes
+                var GlobalWB<public>:weak_map(keyA, saved) = map{}
+                F<public>():int = 1
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_external_write_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalWC", "/A/ModA/GlobalWA", "/A/ModA/GlobalWB" } }
+
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            ModA<public> := module:
+                keyA<public> := class<persistent><module_scoped_var_weak_map_key><unique>{}
+                saved<public> := class<persistable><final>:
+                    Data<public>:int = 0
+                @expose_to_web_data_sync_service_writes
+                var GlobalWC<public>:weak_map(keyA, saved) = map{}
+                @expose_to_web_data_sync_service_writes
+                var GlobalWA<public>:weak_map(keyA, saved) = map{}
+                @expose_to_web_data_sync_service_writes
+                var GlobalWB<public>:weak_map(keyA, saved) = map{}
+                F<public>():int = 2
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalWC", "/A/ModA/GlobalWA", "/A/ModA/GlobalWB" } }
+    expected_persistent_external_write_weak_maps(array{ "P0" }) { array{ "/A/ModA/GlobalWC", "/A/ModA/GlobalWA", "/A/ModA/GlobalWB" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0" }
+    # The list checks above ignore order. Only the next line checks order.
+    expected_persistent_weak_maps_match_record{}
+}
+
+# The PersistentIsland package lists the same weak maps as a clean build after a gameplay-only edit and after a new saved map.
+# P1 stands in for /Verse.org/Simulation, which this tool does not load.
+incremental_compilation
+{
+    vpackage(P1, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Scope:=PublicUser, ?Dependencies:=("P1")):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/qa@fortnite.com/PersistentIsland/progress/Saved", "/qa@fortnite.com/PersistentIsland/settings/Saved" } }
+    expected_persistent_external_write_weak_maps(array{ "P0" }) { array{ } }
+
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Scope:=PublicUser, ?Dependencies:=("P1")):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 20
+                round_timer := class:
+                    Seconds:int = 60
+                BonusCoins(Level:int):int = Level
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/qa@fortnite.com/PersistentIsland/progress/Saved", "/qa@fortnite.com/PersistentIsland/settings/Saved" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps_match_record{}
+
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Scope:=PublicUser, ?Dependencies:=("P1")):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+            achievements := module:
+                saved_achievements := class<final><persistable>:
+                    Unlocked:int = 0
+                var Saved:weak_map(player, saved_achievements) = map{}
+    build_packages{}
+    expected_rebuild_set := array{ "P0" }
+    expected_persistent_weak_maps(array{ "P0" }) { array{ "/qa@fortnite.com/PersistentIsland/progress/Saved", "/qa@fortnite.com/PersistentIsland/settings/Saved", "/qa@fortnite.com/PersistentIsland/achievements/Saved" } }
+    record_persistent_weak_maps{}
+
+    build_packages{simulate_process_restart}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_persistent_weak_maps_match_record{}
+}

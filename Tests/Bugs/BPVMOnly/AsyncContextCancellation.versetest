@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Task Cancellation Semantics
 #
@@ -42,10 +43,14 @@
 # - VVM: CORRECT (R2 cancelled)
 # - BPVM BUG: R2 not cancelled, continues running
 #
-# Test 4-5: Nested rush/race arms not cancelled
+# Test 4: Nested rush arms not cancelled
 # - Inner rush arms' parent = outer task
 # - VVM: CORRECT (cancelled when parent ends)
 # - BPVM BUG: Not cancelled
+#
+# Test 5: Rush in race arm (FIXED, FORT-1165112)
+# - Rush arms' parent = race arm's task
+# - Both VMs cancel them when the race resolves
 #
 # Test 6: Rush arms in function cancelled too early
 # - Rush arms should continue until enclosing async context ends
@@ -270,9 +275,8 @@ TestRushInRaceArm()<suspends>: void =
 assert:
     spawn{TestRushInRaceArm()}
     Tick(5)
-    # VVM: R1done, R2done, X never appear - all cancelled when race ends
-    # BPVM BUG: Race arm 2 and its rush arms continue running
-    AssertLogStr["TestRushInRaceArm", "AR1R2,1F,,,G,", ?BPVMExpected:="AR1R2,1F,R1doneX,R2done,G,"]
+    # R1done, R2done, X never appear - all cancelled when race ends
+    AssertLogStr["TestRushInRaceArm", "AR1R2,1F,,,G,"]
 
 
 ############################################

@@ -1,0 +1,428 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A script is a prefix of definitions followed by statements. The statements become the body of a synthesized
+# `$Script(<parameters>)<suspends>:void`, whose parameters are the `script` macro's parameter clause. VerseCmd passes
+# `Args:[]string, Env:[string]string`; the macro accepts any parameters. Running scripts is covered by the VerseCmd
+# tests in Engine/Source/Programs/VerseCmd/Tests.
+
+# ============================================================================
+# The definition prefix follows module rules
+# ============================================================================
+
+assert_valid:
+    vpackage(P, /Test/ClassDef):
+        vmodule(M):
+            script():
+                my_class := class:
+                    Value:int = 0
+
+assert_valid:
+    vpackage(P, /Test/EnumDef):
+        vmodule(M):
+            script(Count:int):
+                color := enum:
+                    Red
+                    Green
+                    Blue
+
+# In the prefix, `A := e` defines a type or a type alias, as at module scope.
+assert_valid:
+    vpackage(P, /Test/TypeDefinitions):
+        vmodule(M):
+            script(Name:string):
+                my_int := int
+                ints := []int
+                maybe_int := ?int
+                pair := tuple(int, int)
+                point := struct:
+                    X:int = 0
+                Sum(P:point, I:ints, O:maybe_int, Q:pair, N:my_int)<computes>:int = P.X + I.Length + Q(0) + N
+
+assert_valid:
+    vpackage(P, /Test/FuncDef):
+        vmodule(M):
+            script():
+                Helper()<computes>:int = 42
+
+assert_valid:
+    vpackage(P, /Test/TypedData):
+        vmodule(M):
+            script(Flags:[]logic):
+                X:int = 42
+
+assert_valid:
+    vpackage(P, /Test/Using):
+        vmodule(Lib):
+            snippet:
+                Utility<public>()<computes>:int = 99
+        vmodule(M):
+            script():
+                using{Lib}
+                F()<computes>:int = Utility()
+
+assert_valid:
+    vpackage(P, /Test/Constructor):
+        vmodule(M):
+            script(Seed:int):
+                my_class := class:
+                    Value:int
+                MakeMyClass<constructor>(V:int) := my_class{Value := V}
+
+# Prefix definitions see each other regardless of order, as module definitions do.
+assert_valid:
+    vpackage(P, /Test/ForwardReferences):
+        vmodule(M):
+            script():
+                F()<computes>:int = H()
+                my_class := class:
+                    GetValue()<computes>:int = H()
+                H()<computes>:int = X
+                X:int = 42
+
+# So `X := 42` in the prefix is a type alias whose value is not a type.
+assert_semantic_error(3547):
+    vpackage(P, /Test/InferredDataIsTypeAlias):
+        vmodule(M):
+            script():
+                X := 42
+
+# A definition that fails to desugar does not end the prefix: it gets the errors it gets at module scope, and the class
+# after it is still a module definition.
+assert_semantic_error(3638, 3560):
+    vpackage(P, /Test/DesugarErrorInPrefix):
+        vmodule(M):
+            script():
+                Greeting<localizes>:message = 42
+                my_class := class:
+                    Value:int = 0
+
+# ============================================================================
+# The first statement starts the tail
+# ============================================================================
+
+assert_valid:
+    vpackage(P, /Test/PrefixAndTail):
+        vmodule(M):
+            script(Args:[]string, Env:[string]string):
+                Twice(X:int)<computes>:int = X * 2
+                Count:int = 3
+                if (Twice(Count) > Args.Length):
+                    Y := Twice(Count)
+
+assert_valid:
+    vpackage(P, /Test/IfTail):
+        vmodule(M):
+            script(Count:int):
+                if (Count > 0):
+                    X := 1
+
+assert_valid:
+    vpackage(P, /Test/ForTail):
+        vmodule(M):
+            script(Names:[]string):
+                for (Index -> Name : Names; Index > 0):
+                    X := Name
+
+# `block` is a statement in a script rather than a definition group as at module scope.
+assert_valid:
+    vpackage(P, /Test/BlockTail):
+        vmodule(M):
+            script():
+                F()<computes>:void = {}
+                block:
+                    X := 42
+                    F()
+
+assert_valid:
+    vpackage(P, /Test/SemicolonTail):
+        vmodule(M):
+            script():
+                F()<computes>:void = {}
+                F(); F()
+
+assert_valid:
+    vpackage(P, /Test/SuspendingTail):
+        vmodule(M):
+            script():
+                S()<suspends>:void = {}
+                S()
+                S()
+
+# A definition nested in a statement is a local of the script function, visible to later statements.
+assert_valid:
+    vpackage(P, /Test/DefinitionInStatement):
+        vmodule(M):
+            script():
+                Identity(S:string)<computes>:string = S
+                Identity(Msg := "hello")
+                Identity(Msg)
+
+assert_valid:
+    vpackage(P, /Test/DefinitionsOnly):
+        vmodule(M):
+            script():
+                F()<computes>:void = {}
+                X:int = 0
+
+assert_valid:
+    vpackage(P, /Test/EmptyScript):
+        vmodule(M):
+            script(){}
+
+assert_valid:
+    script(N:int):
+        X:int = 1
+        X + N
+
+# Data definitions after a statement are locals of the script function.
+assert_valid:
+    vpackage(P, /Test/DataAfterStatement):
+        vmodule(M):
+            script():
+                F()<computes>:void = {}
+                F()
+                X := 1
+                Y:int = X + 1
+                F()
+
+# Function definitions after a statement are nested functions of the script function, which user packages may not
+# declare, as in any function body.
+assert_semantic_error(3502):
+    vpackage(P, /Test/NestedFunctionInTail, ?Scope:=PublicUser):
+        vmodule(M):
+            script(Count:int):
+                Count
+                Clamp(X:int)<computes>:int =
+                    if (X < 0):
+                        return 0
+                    X
+                Y:int = Clamp(Count)
+
+# A prefix function is a module function, whose body follows the usual rules.
+assert_semantic_error(3502):
+    vpackage(P, /Test/NestedFunctionInPrefixFunction, ?Scope:=PublicUser):
+        vmodule(M):
+            script():
+                F()<computes>:int =
+                    G()<computes>:int = 1
+                    G()
+
+# A type definition or module `using` after a statement gets the error it gets in any function body.
+assert_semantic_error(3502):
+    vpackage(P, /Test/ClassAfterStatement):
+        vmodule(M):
+            script(Count:int):
+                Count
+                my_class := class:
+                    Value:int = 0
+
+assert_semantic_error(3669):
+    vpackage(P, /Test/UsingAfterStatement):
+        vmodule(Lib):
+            snippet:
+                Utility<public>()<computes>:int = 99
+        vmodule(M):
+            script():
+                F()<computes>:void = {}
+                F()
+                using{Lib}
+
+# ============================================================================
+# The clause's parameters are the script function's parameters
+# ============================================================================
+
+assert_valid:
+    vpackage(P, /Test/NoParameters):
+        vmodule(M):
+            script():
+                X:int = 1
+                X + 1
+
+assert_semantic_error(3506):
+    vpackage(P, /Test/NoArgsWithoutParameter):
+        vmodule(M):
+            script():
+                Args.Length
+
+assert_valid:
+    vpackage(P, /Test/SeveralParameters):
+        vmodule(M):
+            script(Name:string, Count:int, Flags:[]logic):
+                Name.Length + Count + Flags.Length
+
+# Parameter types resolve in the prefix, as a module function's do.
+assert_valid:
+    vpackage(P, /Test/ParameterOfPrefixType):
+        vmodule(M):
+            script(Origin:point):
+                point := struct:
+                    X:int = 0
+                Origin.X
+
+# A parameter with a default must be a named parameter, as in any function.
+assert_semantic_error(3625):
+    vpackage(P, /Test/DefaultParameter):
+        vmodule(M):
+            script(Count:int = 1):
+                Count + 1
+
+assert_valid:
+    vpackage(P, /Test/NamedParameter):
+        vmodule(M):
+            script(?Verbose:logic = false):
+                if (Verbose?):
+                    X := 1
+
+assert_semantic_error(3540):
+    vpackage(P, /Test/MalformedParameter):
+        vmodule(M):
+            script(42):
+                X:int = 1
+
+assert_semantic_error(3588, 3532):
+    vpackage(P, /Test/DuplicateParameter):
+        vmodule(M):
+            script(Count:int, Count:int):
+                Count
+
+# VerseCmd passes `Args:[]string, Env:[string]string`.
+
+assert_valid:
+    vpackage(P, /Test/TailReadsParameters):
+        vmodule(M):
+            script(Args:[]string, Env:[string]string):
+                if (Path := Args[0]; Home := Env["HOME"]):
+                    X := Path + Home
+
+assert_valid:
+    vpackage(P, /Test/PrefixTakesArgs):
+        vmodule(M):
+            script(Args:[]string, Env:[string]string):
+                ArgCount(A:[]string)<computes>:int = A.Length
+                ArgCount(Args)
+
+assert_semantic_error(3506):
+    vpackage(P, /Test/PrefixReadsArgs):
+        vmodule(M):
+            script(Args:[]string, Env:[string]string):
+                ArgCount()<computes>:int = Args.Length
+
+assert_semantic_error(3532):
+    vpackage(P, /Test/PrefixDefinesArgs):
+        vmodule(M):
+            script(Args:[]string, Env:[string]string):
+                Args:int = 1
+
+# ============================================================================
+# `return` is not allowed in the tail
+# ============================================================================
+
+assert_semantic_error(3701):
+    vpackage(P, /Test/ReturnInTail):
+        vmodule(M):
+            script(Count:int):
+                if (Count = 0):
+                    return
+
+assert_semantic_error(3701):
+    vpackage(P, /Test/ReturnValueInTail):
+        vmodule(M):
+            script():
+                return 1
+
+# Functions and methods defined in the prefix have their own enclosing function.
+assert_valid:
+    vpackage(P, /Test/ReturnInPrefix):
+        vmodule(M):
+            script():
+                F(X:int)<computes>:int =
+                    if (X > 0):
+                        return X
+                    0
+                my_class := class:
+                    Next(X:int)<computes>:int =
+                        return X + 1
+                F(my_class{}.Next(1))
+
+# `return` nested in the tail's control flow is still a return from the script.
+assert_semantic_error(3701):
+    vpackage(P, /Test/ReturnInForInTail):
+        vmodule(M):
+            script(Names:[]string):
+                for (Name : Names):
+                    return
+
+assert_semantic_error(3701):
+    vpackage(P, /Test/ReturnInLoopInTail):
+        vmodule(M):
+            script(Count:int):
+                loop:
+                    if (Count > 0):
+                        break
+                    return
+
+assert_semantic_error(3701):
+    vpackage(P, /Test/ReturnInBlockInTail):
+        vmodule(M):
+            script(Count:int):
+                Count
+                block:
+                    return
+
+# A function nested in the tail (allowed in packages that can access epic_internal definitions) has its own return
+# context, which does not leak back into the tail.
+assert_valid:
+    vpackage(P, /Test/ReturnInNestedFunctionInTail, ?Scope:=InternalUser):
+        vmodule(M):
+            script(Count:int):
+                Count
+                Clamp(X:int)<computes>:int =
+                    if (X < 0):
+                        return 0
+                    X
+                Report(X:int)<computes>:void =
+                    if (X = 0):
+                        return
+                Report(Clamp(Count))
+
+assert_semantic_error(3701):
+    vpackage(P, /Test/ReturnAfterNestedFunctionInTail, ?Scope:=InternalUser):
+        vmodule(M):
+            script(Count:int):
+                Count
+                Report(X:int)<computes>:void =
+                    if (X = 0):
+                        return
+                Report(Count)
+                return
+
+# A <decides> function nested in the tail is a failure context, not part of the script.
+assert_semantic_error(3535):
+    vpackage(P, /Test/ReturnInNestedDecidesInTail, ?Scope:=InternalUser):
+        vmodule(M):
+            script(Count:int):
+                Count
+                Positive(X:int)<transacts><decides>:int =
+                    if (X <= 0):
+                        return 0
+                    X > 0
+                if (Positive[Count]):
+                    Count
+
+# ============================================================================
+# Printing a script leaves out the host's parameter clause
+# ============================================================================
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+        script(Count:int):
+            Helper(X:int):int = X
+            Helper(Count)
+){
+(/A:)Helper((local:)X:(/Verse.org/Verse:)int):(/Verse.org/Verse:)int = 
+        (local:)X
+(/A:)Helper((local:)Count)
+}

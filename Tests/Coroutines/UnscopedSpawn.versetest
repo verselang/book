@@ -1,0 +1,25 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Before ConcurrencyAddScope, `spawn` is compiled into the function it is in, which can then yield without being
+# <suspends>. (Runtime asserts in an explicit `vpackage` cannot be relocated by `--qualify-identifiers`, hence the todo.)
+auto_qualify_todo{
+vpackage(UnscopedSpawn, /UnscopedSpawn, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3000):
+    vmodule(UnscopedSpawnModule):
+        snippet:
+            counter := class:
+                var Count:int = 0
+
+            Bump(Counter:counter)<suspends>:void =
+                set Counter.Count += 1
+
+            Spawner(Counter:counter):int =
+                spawn{Bump(Counter)}
+                Counter.Count
+
+            Caller(Counter:counter):int = Spawner(Counter) + 10
+
+            assert:
+                Counter := counter{}
+                Caller(Counter) = 11
+}

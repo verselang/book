@@ -1,0 +1,25 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A class, struct, or interface may only be a function body when the return type
+# is elided (a parametric type). With an explicit return type, or in an anonymous
+# context, it is rejected (3606). Enum and module function bodies are rejected by
+# their scope checks (3502).
+assert_semantic_error(3606){ S():type=class{P():void={}} }
+assert_semantic_error(3606){ S():void=interface{P():void} }
+assert_semantic_error(3606){ S():void={interface{P():void}} }
+assert_semantic_error(3606){ S():type=interface{Paid():logic} }
+assert_semantic_error(3606){ S():type=class{} }
+assert_semantic_error(3606){ S():type=class{X:int=0} }
+assert_semantic_error(3606){ S():type=interface{} }
+assert_semantic_error(3606){ S():type=struct{X:int=0} }
+assert_semantic_error(3502){ S():type=enum{A} }
+assert_semantic_error(3502){ S():type=module{} }
+assert_semantic_error(3606){ S():void={class{P():void={}}; 0} }
+assert_semantic_error(3606){ C:=class{P():void={}}; S():type=class(C){Q():void={}} }
+assert_semantic_error(3606){ I:=interface{P():void}; S():type=interface(I){Q():void} }
+
+assert_valid{ S(t:type):=class{P():void={}} }
+assert_valid{ S(t:type):=interface{P():void} }
+assert_valid{ C:=class{P():void={}}; S(t:type):=class(C){Q():void={}} }
+assert_valid{ I:=interface{P():void}; S(t:type):=interface(I){Q():void} }

@@ -1,0 +1,123 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Semantic regression tests for native calls inside failure contexts: a failure context may only be
+# reused after a native call if nothing the native function did can still refer to it.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A native decides call in an if inside a loop, on both the success and the failure path.
+CountBelow(Limit:int)<transacts>:int =
+    var Count:int = 0
+    for (I := 0..999):
+        if (NativeIntLess[I, Limit]):
+            set Count += 1
+    Count
+
+assert { CountBelow(500) = 500 }
+assert { CountBelow(0) = 0 }
+assert { CountBelow(1000) = 1000 }
+
+# Mod, Floor and Int in if, or and for, like the bits benchmark.
+BitsLike(Count:int, Zero:int)<transacts>:int =
+    var Total:int = 0
+    var Value:float = 0.0
+    for (X := 0..Count - 1):
+        set Value += 1.0
+        if (Odd := Mod[X, 2], Half := Floor[Value * 0.5], Whole := Int[Value]):
+            set Total += Odd + Half + Whole
+        if (Mod[X, Zero]):
+            set Total += 1000000
+        set Total += (Mod[X, Zero] or 0)
+    Total
+
+assert { BitsLike(10, 0) = 85 }
+
+assert:
+    Evens := for (X := 0..9, Mod[X, 2] = 0):
+        X
+    Evens = array{0, 2, 4, 6, 8}
+
+WriteThenFail()<transacts>:void =
+    if (StackRollback.WriteStackInt(42), false?) {}
+
+WriteSeven()<transacts>:void =
+    StackRollback.WriteStackInt(7)
+
+verse_vm_only{
+CountStackInts()<transacts>:int =
+    ExpectedRolled := if (IsAutoRTFMEnabled[]) then 0 else 42
+    var Total:int = 0
+    for (I := 0..49):
+        if (NativeIntLess[I, 25]):
+            set Total += StackRollback.WithStackInt(WriteSeven)
+        if (Rolled := StackRollback.WithStackInt(WriteThenFail), Rolled = ExpectedRolled):
+            set Total += 1000
+    Total
+
+assert:
+    CountStackInts() = 25 * 7 + 50 * 1000
+} #verse_vm_only
+
+# A placeholder argument passed to a native call inside an if, in a class block that runs before
+# the field is initialized.
+verse_vm_only{
+lenient_native_test := class:
+    block:
+        for (I := 0..7):
+            if (NativeIntLess[A, 10]):
+                set Count += 1
+            else:
+                set Count += 100
+    A:int
+    var Count:int = 0
+
+assert:
+    lenient_native_test{A := 5}.Count = 8
+    lenient_native_test{A := 50}.Count = 800
+} #verse_vm_only
+
+# A native call that resumes a task, and one that invokes Verse, each rolled back by a failing if.
+Waiter(Event:event(int))<suspends>:int =
+    Event.Await()
+
+assert:
+    Event := event(int){}
+    Task := spawn{Waiter(Event)}
+    for (I := 0..9):
+        if:
+            CoroUtils.SignalTransacts(Event, I)
+            false?
+    Event.Signal(7)
+    # Without AutoRTFM, `event.Signal` is not rolled back on failure.
+    if (IsAutoRTFMEnabled[]):
+        Task.Completed[]
+
+Classify(X:int)<transacts>:int =
+    if (Mod[X, 2] = 0):
+        1
+    else:
+        0
+
+InvokeInIf()<transacts>:int =
+    var Total:int = 0
+    for (I := 0..19):
+        if (Remainder := Mod[I, 5], Remainder < 3):
+            set Total += FunctionUtils.Invoke(Classify, I)
+    Total
+
+assert { InvokeInIf() = 6 }
+
+FailingInner(X:int)<transacts>:int =
+    if (Mod[X, 3] = 0, NativeIntLess[X, 100], false?):
+        1
+    else:
+        2
+
+InvokeFailingInner()<transacts>:int =
+    var Total:int = 0
+    for (I := 0..5):
+        set Total += FunctionUtils.Invoke(FailingInner, I)
+    Total
+
+assert { InvokeFailingInner() = 12 }

@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The arms of a `case` over a union are tested in order, and payload
+# patterns may be bindings or value constraints. Union.versetest establishes value patterns such as
+# `u.S("Hello")` and that an arm repeating an earlier payload case of the same variant is 3616
+# (ErrSemantic_UnreachableCases). Union/DuplicatePayloadExpressions.versetest covers repeated arithmetic
+# and calls; here the repeated payload is an enumerator and a char literal. Unions are VVM only.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+verse_vm_only
+{
+assert_semantic_error(3616):
+    e := enum{ A, B }
+    u := union{ E : e, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.E(e.A) => 1
+            u.E(e.B) => 2
+            u.E(e.A) => 3
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ C : char, V : void }
+    Pick(U:u):int =
+        case(U):
+            u.C('a') => 1
+            u.C('a') => 2
+            _ => 0
+}

@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A public definition of another module is not visible without a `using` or a qualifier, as
+# Modules/ModuleDefinitions.versetest shows for a function of a sibling module (3506, unknown
+# identifier). Here the definition is in a module nested in the sibling, so the diagnostic's
+# suggestion is a path of more than one module (built by converting `/` separators to `.`).
+
+assert_semantic_error(3506):
+    vmodule(A):
+        vmodule(Inner):
+            snippet:
+                f<public>():void={}
+    vmodule(B):
+        snippet:
+            g():void={f()}
+
+# With the qualifier the same reference is valid.
+assert_valid:
+    vmodule(A):
+        vmodule(Inner):
+            snippet:
+                f<public>():void={}
+    vmodule(B):
+        snippet:
+            g():void={A.Inner.f()}

@@ -1,0 +1,46 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Floor and Ceil of the rational quotient of two integers, where the dividend is outside int64 and
+# the operands are chosen so that the VVM's multi-digit division has to correct its estimate of a
+# quotient digit:
+# - dividing by a one-digit (32-bit) divisor, the second half-digit estimate of `DigitDiv` is too
+#   large and is decremented;
+# - dividing by a two-digit divisor (Knuth's algorithm D), the remainder estimate overflows a digit
+#   while the quotient digit estimate is being decremented, which ends the correction loop.
+# `int / int` yields a `rational`, and `Floor(R)` (`Ceil(R)`) turns it back into the
+# greatest (least) int not above (below) it. VVM integers are exact
+# beyond int64 (the BPVM overflows building the dividend, hence VVM only). The expected quotients
+# are plain integer arithmetic: 67760436*2^64 + 1095513148*2^32 + 5 = 577090039 * 2165969504665403690
+# + 449828479, and 1247370367*2^64 + 2687448230*2^32 + 2036044446 = 5570179236561116149 * 4130912302
+# + 4065377835479528600.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+P32()<computes>:int = 4294967296
+
+# Three 32-bit digits: 67760436, 1095513148, 5.
+OneDigitDivisorDividend()<computes>:int = 67760436 * P32() * P32() + 1095513148 * P32() + 5
+
+# Three 32-bit digits: 1247370367, 2687448230, 2036044446.
+TwoDigitDivisorDividend()<computes>:int = 1247370367 * P32() * P32() + 2687448230 * P32() + 2036044446
+
+verse_vm_only {
+assert:
+    Floor(OneDigitDivisorDividend() / 577090039) = 2165969504665403690
+
+assert:
+    Ceil(OneDigitDivisorDividend() / 577090039) = 2165969504665403691
+
+assert:
+    Floor(-OneDigitDivisorDividend() / 577090039) = -2165969504665403691
+
+assert:
+    Floor(TwoDigitDivisorDividend() / 5570179236561116149) = 4130912302
+
+assert:
+    Ceil(TwoDigitDivisorDividend() / 5570179236561116149) = 4130912303
+
+assert:
+    Floor(TwoDigitDivisorDividend() / -5570179236561116149) = -4130912303
+}

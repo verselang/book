@@ -1,0 +1,156 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A struct key that omits a defaulted middle field must match an equal key
+# that explicitly supplies that field. Check equality separately from lookup:
+# hashing must ignore shape order, just as equality compares fields by name.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+key_mid := struct<computes>:
+    A:int
+    Opt:?int = false
+    B:int = 0
+
+key_last := struct<computes>:
+    A:int
+    B:int = 0
+    Opt:?int = false
+
+# Control: all three constructions produce equal field values.
+assert:
+    DefaultKey := key_mid{A := 1, B := 2}
+    FailedKey := key_mid{A := 1, Opt := option{0 > 10}, B := 2}
+    FalseKey := key_mid{A := 1, Opt := false, B := 2}
+    not DefaultKey.Opt?
+    not FailedKey.Opt?
+    DefaultKey = FailedKey
+    FailedKey = DefaultKey
+    DefaultKey = FalseKey
+
+# Control: leaving the defaulted option last preserves the field order.
+assert:
+    DefaultKey := key_last{A := 1, B := 2}
+    FailedKey := key_last{A := 1, B := 2, Opt := option{0 > 10}}
+    DefaultKey = FailedKey
+    FromDefault:[key_last]int = map{DefaultKey => 42}
+    FromFailure:[key_last]int = map{FailedKey => 99}
+    FromDefault[FailedKey] = 42
+    FromFailure[DefaultKey] = 99
+
+# Control: explicitly supplying the option in both keys uses the same shape.
+assert:
+    FalseKey := key_mid{A := 1, Opt := false, B := 2}
+    FailedKey := key_mid{A := 1, Opt := option{0 > 10}, B := 2}
+    FalseKey = FailedKey
+    Values:[key_mid]int = map{FalseKey => 42}
+    Values[FailedKey] = 42
+
+# Minimal repro: omit the option on insertion, supply it on lookup.
+assert:
+    Values:[key_mid]int = map{key_mid{A := 1, B := 2} => 42}
+    Values[key_mid{A := 1, B := 2}] = 42
+    Values[key_mid{A := 1, Opt := option{0 > 10}, B := 2}] = 42
+
+# Reverse lookup: restore with an explicit empty option, deposit with defaults.
+assert:
+    Values:[key_mid]int = map{key_mid{A := 1, Opt := option{0 > 10}, B := 2} => 42}
+    Values[key_mid{A := 1, Opt := option{0 > 10}, B := 2}] = 42
+    Values[key_mid{A := 1, B := 2}] = 42
+
+# The failure is also triggered by explicitly supplying literal false.
+assert:
+    Values:[key_mid]int = map{key_mid{A := 1, B := 2} => 42}
+    Values[key_mid{A := 1, Opt := false, B := 2}] = 42
+
+# Equal keys in a map literal must merge, retaining the last value.
+assert:
+    Values:[key_mid]int = map:
+        key_mid{A := 1, B := 2} => 42
+        key_mid{A := 1, Opt := option{0 > 10}, B := 2} => 99
+    Values.Length = 1
+    Values[key_mid{A := 1, B := 2}] = 99
+    Values[key_mid{A := 1, Opt := option{0 > 10}, B := 2}] = 99
+
+# Direct struct literal subscripts must update one entry in a mutable map.
+assert:
+    var Values:[key_mid]int = map{}
+    set Values[key_mid{A := 1, B := 2}] = 42
+    set Values[key_mid{A := 1, Opt := option{0 > 10}, B := 2}] = 99
+    Values.Length = 1
+    Values[key_mid{A := 1, B := 2}] = 99
+    Values[key_mid{A := 1, Opt := false, B := 2}] = 99
+
+# Creator's two-bucket pattern: an absent lookup starts a new deposit bucket.
+# Restoring 100 and depositing 10 must leave one bucket containing 110.
+assert:
+    RestoredKey := key_mid{A := 1, Opt := option{0 > 10}, B := 2}
+    DepositKey := key_mid{A := 1, B := 2}
+    RestoredKey = DepositKey
+    var Values:[key_mid]int = map{RestoredKey => 100}
+    set Values[DepositKey] = (Values[DepositKey] or 0) + 10
+    if (Values.Length <> 1):
+        DebugPrint("SOL-10387: expected one bucket with 110; got {Values.Length} buckets, restored={Values[RestoredKey] or -1}, deposit={Values[DepositKey] or -1}")
+    Values.Length = 1
+    Values[RestoredKey] = 110
+    Values[DepositKey] = 110
+
+# The same rule applies to scalar defaults, including zero-valued fields.
+key_scalar := struct<computes>:
+    A:int = 0
+    B:int = 0
+    C:int = 0
+
+assert:
+    DefaultKey := key_scalar{A := 1, C := 2}
+    ExplicitKey := key_scalar{A := 1, B := 0, C := 2}
+    DefaultKey = ExplicitKey
+    Values:[key_scalar]int = map{DefaultKey => 42, key_scalar{} => 7}
+    Values[ExplicitKey] = 42
+    Values[key_scalar{A := 0, B := 0, C := 0}] = 7
+    not Values[key_scalar{A := 2, B := 0, C := 1}]
+
+# Struct hashes must also agree when nested inside another struct map key.
+key_nested := struct<computes>:
+    Inner:key_mid
+    Tag:int = 0
+
+assert:
+    Values:[key_nested]int = map{key_nested{Inner := key_mid{A := 1, B := 2}, Tag := 3} => 42}
+    Values[key_nested{Inner := key_mid{A := 1, Opt := option{0 > 10}, B := 2}, Tag := 3}] = 42
+
+# Check all lookups after the map has grown and rehashed its stored keys.
+assert:
+    var Values:[key_mid]int = map{}
+    for (N := 1..32):
+        if (set Values[key_mid{A := N, B := 2}] = N) {}
+    Values.Length = 32
+    Matches := for (N := 1..32, Values[key_mid{A := N, Opt := option{0 > 10}, B := 2}] = N):
+        N
+    Matches.Length = 32
+
+# Preserve the creator's persistable struct, refined option, and enum field.
+mutation_metric := type{X:int where 3000000 <= X, X < 4000000}
+rarity := enum<persistable>{Common, Rare}
+storage_key := struct<computes><persistable>:
+    StockMetric:int
+    MutationMetric:?mutation_metric = false
+    Rarity:rarity = rarity.Common
+
+RestoreKey(MutationMetricInt:int)<computes>:storage_key =
+    storage_key:
+        StockMetric := 1
+        MutationMetric := option{MutationMetricInt > 0; 3000000}
+        Rarity := rarity.Rare
+
+assert:
+    RestoredKey := RestoreKey(0)
+    DepositKey := storage_key{StockMetric := 1, Rarity := rarity.Rare}
+    RestoredKey = DepositKey
+    var Values:[storage_key]int = map{RestoredKey => 100}
+    set Values[DepositKey] = (Values[DepositKey] or 0) + 10
+    if (Values.Length <> 1):
+        DebugPrint("SOL-10387 persistable key: expected one bucket with 110; got {Values.Length} buckets, restored={Values[RestoredKey] or -1}, deposit={Values[DepositKey] or -1}")
+    Values.Length = 1
+    Values[RestoredKey] = 110
+    Values[DepositKey] = 110

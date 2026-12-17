@@ -1,0 +1,43 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Several tasks await the same task, and the one in the middle is canceled before the awaited task
+# completes. `Await` on a task suspends until the task completes and gives its result
+# (`task(t)` is an `awaitable(t)`, Engine/Source/Runtime/Solaris/VerseNative/Verse/Concurrency/Task.native.verse),
+# and canceling a task ends it in the "Canceled" phase (the phase comments in the same file;
+# Coroutines/TaskCanceling.versetest). The waiters before and after the canceled one must still
+# receive the result, and the canceled one must not.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Restricted }
+using { /Verse.org/Concurrency }
+
+await_results := class:
+    var Received:[]string = array{}
+    var Total:int = 0
+
+Producer()<suspends>:int =
+    CoroUtils.WaitTicks(3)
+    7
+
+Waiter(Name:string, Results:await_results, T:task(int))<suspends>:void =
+    V := T.Await()
+    set Results.Received += array{Name}
+    set Results.Total += V
+
+assert:
+    Results := await_results{}
+    T := spawn{Producer()}
+    A := spawn{Waiter("a", Results, T)}
+    B := spawn{Waiter("b", Results, T)}
+    C := spawn{Waiter("c", Results, T)}
+    CoroUtils.Tick(1)
+    spawn{B.Cancel()}
+    CoroUtils.Tick(5)
+    T.Completed[]
+    A.Completed[]
+    B.Canceled[]
+    C.Completed[]
+    Results.Received.Length = 2
+    Results.Total = 14
+    not (for (Name : Results.Received, Name = "b") {Name})[0]

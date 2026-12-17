@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 using { /Verse.org/Native }
 using {/Verse.org/Tests/VerseTestScriptCmd}
 using { /Verse.org/Concurrency }
@@ -8,6 +9,9 @@ bp_vm_only
 {
 # Macro 'union' does not exist in BPVM
 assert_semantic_error(3506){U := union{}}
+
+# Parametric unions also do not exist in BPVM
+assert_semantic_error(3506){U(t:type) := union{}}
 }
 
 
@@ -49,12 +53,27 @@ assert_semantic_error(3547){ u := union{Empty : void}; U := u.Empty() }
 
 # Test that you can't define a local union type.
 assert_semantic_error(3502){ f():void={ u:=union{V : void} } }
+assert_semantic_error(3502){ f():void={ lpu(t:type):=union{Some:t, None:void} } } # Parametric local unions too
 
 # Malformed variant definition
 assert_semantic_error(3540){ u := union{ : int}}
 assert_semantic_error(3546){ u := union{ Empty }}
 assert_semantic_error(3546){ u := union{ Empty() : void }}
 assert_semantic_error(3547){ u := union{ Empty : void() }}
+
+# A parametric union with a malformed variant reports the error without crashing when instantiated, matched or overloaded
+assert_semantic_error(3546):
+    q(t:type) := union{ Empty }
+    F(U:q(int)):void = {}
+
+assert_semantic_error(3546):
+    q(t:type) := union{ Empty }
+    F(U:q(int)):q(rational) = U
+
+assert_semantic_error(3546):
+    q(t:type) := union{ Empty }
+    F(U:q(int)):void = {}
+    F(U:q(string)):void = {}
 
 assert_valid:
     NoDupeUnionValues := union:
@@ -477,8 +496,715 @@ assert_semantic_error(3620):
             u.P() => 
             _=>
     
-# We don't support parametric unions yet
-assert_semantic_error(3502){node(t:type) := class{}; PU(t: type) := union{ P : node(t) }}
+# Parametric unions
+assert_valid:
+    node(t:type) := class{}
+    PU(t:type) := union{ P : node(t) }
+    Use(x:PU(int)):void = {}
+
+# Parametric unions — runtime construction and matching
+global_param_union(t:type) := union{ Some : t, None : void }
+global_param_union2(t:type, t2:type) := union{ L : t, R : t2 }
+global_param_holder := class:
+    B : global_param_union(int) = global_param_union(int).None()
+global_param_pair(t:type) := union{ Pair : tuple(t, t), Nil : void }
+global_param_rec(t:type) := union{ Cons : t, Rec : global_param_rec(t), Nil : void }
+lpu(t:type) := union{ Some : t, None : void }
+lother(t:type) := union{ L : t, R : void }
+lpair(t:type) := union{ Pair : tuple(t, t), Nil : void }
+global_param_holder_t(t:type) := class{ B : global_param_union(t) }
+global_param_eq(X:t, Y:comparable where t:subtype(comparable))<computes><decides>:t = X = Y
+
+assert:
+    var Res : int = 0
+    case(global_param_union(int).Some(5)):
+        global_param_union(int).Some(X : int) => set Res = X
+        global_param_union(int).None() =>
+    Res = 5
+
+assert:
+    var Hit : logic = false
+    case(global_param_union(int).None()):
+        global_param_union(int).Some(X : int) =>
+        global_param_union(int).None() => set Hit = true
+    Hit = true
+
+assert:
+    F(Some:global_param_union(string)):string =
+        case(Some):
+            global_param_union(string).Some(S : string) => return S
+            global_param_union(string).None() => return ""
+    F(global_param_union(string).Some("hi")) = "hi"
+
+assert:
+    F(Some:global_param_union(string)):string =
+        case(Some):
+            global_param_union(string).Some(S : string) => return S
+            global_param_union(string).None() => return ""
+    F(global_param_union(string).Some("hi")) = "hi"
+
+assert:
+    Obj := global_param_holder{}
+    var Hit : logic = false
+    case(Obj.B):
+        global_param_union(int).Some(X : int) =>
+        global_param_union(int).None() => set Hit = true
+    Hit = true
+
+# Parametric unions - array element and map key
+assert:
+    Arr := array{global_param_union(int).Some(1), global_param_union(int).Some(2)}
+    F(:[]global_param_union(int)):void = {}
+    F(Arr)
+    Arr.Length = 2
+
+assert:
+    M := map{global_param_union(int).Some(1) => "a", global_param_union(int).None() => "b"}
+    F(:[global_param_union(int)]string):void = {}
+    F(M)
+    M.Length = 2
+
+# Parametric unions — runtime pattern match binding both parametric types
+assert:
+    var IntHit : int = 0
+    var StrHit : string = ""
+    case(global_param_union2(int, string).L(3)):
+        global_param_union2(int, string).L(X : int) => set IntHit = X
+        global_param_union2(int, string).R(Y : string) => set StrHit = Y
+    case(global_param_union2(int, string).R("hi")):
+        global_param_union2(int, string).L(X : int) => set IntHit = X
+        global_param_union2(int, string).R(Y : string) => set StrHit = Y
+    (IntHit = 3) and (StrHit = "hi")
+
+# Parametric unions — var reassignment, equality, generic compare
+assert:
+    var U : global_param_union(int) = global_param_union(int).None()
+    set U = global_param_union(int).Some(5)
+    var R : int = 0
+    case(U):
+        global_param_union(int).Some(X:int) => set R = X
+        global_param_union(int).None() =>
+    R = 5
+
+assert{ global_param_union(int).Some(1) = global_param_union(int).Some(1) }
+assert{ global_param_union(int).Some(1) <> global_param_union(int).Some(2) }
+assert{ global_param_union(int).None() = global_param_union(int).None() }
+
+assert{ logic{global_param_eq[global_param_union(int).Some(1), global_param_union(int).Some(1)]} = true }
+assert{ logic{global_param_eq[global_param_union(int).Some(1), global_param_union(int).Some(2)]} = false }
+
+# Parametric unions — option payload, map value, widen to any
+assert:
+    O : ?global_param_union(int) = option{global_param_union(int).Some(3)}
+    U := O?
+    var R : int = 0
+    case(U):
+        global_param_union(int).Some(X:int) => set R = X
+        global_param_union(int).None() =>
+    R = 3
+
+assert{ option{global_param_union(int).Some(0)}? = global_param_union(int).Some(0) }
+
+assert:
+    var M : [int]global_param_union(int) = map{}
+    set M[0] = global_param_union(int).Some(9)
+    Got := M[0] or Err()
+    var R : int = 0
+    case(Got):
+        global_param_union(int).Some(X:int) => set R = X
+        global_param_union(int).None() =>
+    R = 9
+
+assert:
+    A : any = global_param_union(int).Some(1)
+    Arr : []any = array{global_param_union(int).Some(1), global_param_union(int).None()}
+    Arr.Length = 2
+
+# Parametric unions — tuple payload, hashing, bind-and-match, parametric class field, recursion
+assert:
+    var R : int = 0
+    case(global_param_pair(int).Pair(3, 4)):
+        global_param_pair(int).Pair(T : tuple(int, int)) => set R = T(0) + T(1)
+        global_param_pair(int).Nil() =>
+    R = 7
+
+assert:
+    UArr : []global_param_union(int) = array{global_param_union(int).Some(1), global_param_union(int).None(), global_param_union(int).Some(2)}
+    var M : [global_param_union(int)]int = map{}
+    var I : int = 0
+    for(U : UArr):
+        set M[U] = I
+        set I += 1
+    M.Length = 3
+
+assert:
+    var R : int = 0
+    case(global_param_union(int).Some(5)):
+        global_param_union(int).Some(X := 5) => set R = X
+        _ => set R = 1
+    R = 5
+
+assert:
+    H := global_param_holder_t(int){ B := global_param_union(int).Some(8) }
+    var R : int = 0
+    case(H.B):
+        global_param_union(int).Some(X:int) => set R = X
+        global_param_union(int).None() =>
+    R = 8
+
+assert:
+    U : global_param_rec(int) = global_param_rec(int).Rec(global_param_rec(int).Rec(global_param_rec(int).Cons(9)))
+    Depth(R:global_param_rec(int)):int=
+        case(R):
+            global_param_rec(int).Rec(Inner:global_param_rec(int)) => Depth(Inner) + 1
+            _ => 0
+    Depth(U) = 2
+
+assert_valid:
+    fpu(t:type) := union{ Some : t, None : void }
+    Foo():void=
+        F0 := fpu(int).Some
+        F1 := fpu(int).Some
+        FCU := if(false?). F0 else. F1
+        case(FCU(5)):
+            fpu(int).Some(N:int) =>
+            _ =>
+
+# Parametric unions — exhaustive case in a function, nested instantiations, and destructured tuple payloads
+assert:
+    Get(U:lpu(int)):int=
+        case(U):
+            lpu(int).Some(X:int) => X
+            lpu(int).None() => 0
+    Get(lpu(int).Some(5)) = 5
+
+assert:
+    Outer := lpu(lother(int)).Some(lother(int).L(5))
+    var R : int = 0
+    case(Outer):
+        lpu(lother(int)).Some(I : lother(int)) =>
+            case(I):
+                lother(int).L(X:int) => set R = X
+                lother(int).R() =>
+        lpu(lother(int)).None() =>
+    R = 5
+
+assert:
+    var R : int = 0
+    case(lpair(int).Pair(3, 4)):
+        lpair(int).Pair(A:int, B:int) => set R = A + B
+        lpair(int).Nil() =>
+    R = 7
+
+assert:
+    var R : int = 0
+    case(lpair(int).Pair(3, 4)):
+        lpair(int).Pair(3, B:int) => set R = B
+        _ =>
+    R = 4
+
+# Parametric unions — static-analysis (valid instantiations)
+assert_valid:
+    param_union(t:type) := union{ Some : t, None : void }
+    U(x:param_union(param_union(int))):void = {}
+
+# Parametric unions — compile errors
+# too many type args -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    U(x:param_union(int, string)):void = {}
+
+# used without instantiation -> 3547
+assert_semantic_error(3547):
+    param_union(t:type) := union{ Some : t, None : void }
+    U(x:param_union):void = {}
+
+# zero type args -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    U(x:param_union()):void = {}
+
+# non-type argument -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    U(x:param_union(5)):void = {}
+
+# type arguments given to a union that is not parametric -> 3699 (3506: the invocation is not the union, so it has no variants)
+assert_semantic_error(3699, 3506){ u := union{ A : int }; F():void=u(int).A(1) }
+assert_semantic_error(3699, 3506){ u := union{ A : int }; F():void=u(int, float).A(1) }
+assert_semantic_error(3699, 3506){ u := union{ A : int }; c := class{}; F():void=u(c).A(1) }
+assert_semantic_error(3699, 3547){ u := union{ A : int }; F(X:u(int)):void = {} }
+
+# invoking a non-parametric union with a value, or an instantiation with a type, is still an incompatible argument -> 3509
+assert_semantic_error(3509, 3506){ u := union{ A : int }; F():void=u(0).A(1) }
+assert_semantic_error(3509, 3506){ p(t:type) := union{ A : t }; F():void=p(int)(float).A(1) }
+
+# A type argument used covariantly, as a payload: `q(int)` is a subtype of `q(rational)`.
+assert_valid:
+    q(t:type) := union{ Some : t, None : void }
+    X : q(rational) = q(int).Some(1)
+
+assert_semantic_error(3509):
+    q(t:type) := union{ Some : t, None : void }
+    X : q(int) = q(rational).None()
+
+# A parametric union whose variants don't use its type argument: every instantiation has the same values.
+assert_valid:
+    phantom(t:type) := union{ A : void }
+    X : phantom(int) = phantom(string).A()
+
+# A type argument used contravariantly, as a function parameter: `contra(rational)` is a subtype of `contra(int)`.
+assert_valid:
+    contra(t:type) := union{ F : t->int }
+    G(P:rational):int = 0
+    X : contra(int) = contra(rational).F(G)
+
+assert_semantic_error(3509):
+    contra(t:type) := union{ F : t->int }
+    G(P:int):int = 0
+    X : contra(rational) = contra(int).F(G)
+
+# A type argument used both ways is invariant.
+assert_semantic_error(3509):
+    inv(t:type) := union{ F : t->t }
+    G(P:int):int = P
+    X : inv(rational) = inv(int).F(G)
+
+assert_semantic_error(3509):
+    inv(t:type) := union{ F : t->t }
+    G(P:rational):rational = P
+    X : inv(int) = inv(rational).F(G)
+
+# Join and meet of instantiations follow the type argument's variance.
+assert_valid:
+    q(t:type) := union{ Some : t, None : void }
+    F(U:q(rational)):void = {}
+    G(Z:logic):void = F(if (Z?) then q(int).Some(1) else q(rational).None())
+
+assert_semantic_error(3509):
+    q(t:type) := union{ Some : t, None : void }
+    F(U:q(int)):void = {}
+    G(Z:logic):void = F(if (Z?) then q(int).Some(1) else q(rational).None())
+
+assert:
+    U := if (true?) then global_param_union(int).Some(3) else global_param_union(rational).None()
+    V : global_param_union(rational) = U
+    var R : logic = false
+    case(V):
+        global_param_union(rational).Some(X:rational) => if (X = 3) { set R = true }
+        global_param_union(rational).None() =>
+    R?
+
+# The join of `contra(int)` and `contra(rational)` is `contra(int)`.
+assert_valid:
+    contra(t:type) := union{ F : t->int }
+    A(P:int):int = 0
+    B(P:rational):int = 0
+    F(U:contra(int)):void = {}
+    G(Z:logic):void = F(if (Z?) then contra(int).F(A) else contra(rational).F(B))
+
+assert_semantic_error(3509):
+    contra(t:type) := union{ F : t->int }
+    A(P:int):int = 0
+    B(P:rational):int = 0
+    F(U:contra(rational)):void = {}
+    G(Z:logic):void = F(if (Z?) then contra(int).F(A) else contra(rational).F(B))
+
+# The meet of `contra(int)` and `contra(rational)` is `contra(rational)`.
+assert_valid:
+    contra(t:type) := union{ F : t->int }
+    F(G:contra(int)->void, H:contra(rational)->void, Z:logic):contra(rational)->void = if (Z?) then G else H
+
+assert_semantic_error(3510):
+    contra(t:type) := union{ F : t->int }
+    F(G:contra(int)->void, H:contra(rational)->void, Z:logic):contra(int)->void = if (Z?) then G else H
+
+# Different instantiations of an invariant union have no join or meet among its instantiations.
+assert_semantic_error(3509):
+    inv(t:type) := union{ F : t->t }
+    A(P:int):int = P
+    B(P:rational):rational = P
+    F(U:inv(int)):void = {}
+    G(Z:logic):void = F(if (Z?) then inv(int).F(A) else inv(rational).F(B))
+
+assert_semantic_error(3509):
+    inv(t:type) := union{ F : t->t }
+    A(P:int):int = P
+    B(P:rational):rational = P
+    F(U:inv(rational)):void = {}
+    G(Z:logic):void = F(if (Z?) then inv(int).F(A) else inv(rational).F(B))
+
+assert_semantic_error(3510):
+    inv(t:type) := union{ F : t->t }
+    F(G:inv(int)->void, H:inv(rational)->void, Z:logic):inv(int)->void = if (Z?) then G else H
+
+assert_semantic_error(3510):
+    inv(t:type) := union{ F : t->t }
+    F(G:inv(int)->void, H:inv(rational)->void, Z:logic):inv(rational)->void = if (Z?) then G else H
+
+assert_valid:
+    inv(t:type) := union{ F : t->t }
+    F(G:inv(int)->void, H:inv(int)->void, Z:logic):inv(int)->void = if (Z?) then G else H
+
+# mismatched instantiation assignment -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    X : param_union(int) = param_union(string).Some("hi")
+
+# mixed parametric array elements -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    Arr : []param_union(int) = array{param_union(int).Some(1), param_union(string).Some("hi")}
+
+# mixed instantiations widen to a common instantiation
+assert_valid:
+    param_union(t:type) := union{ Some : t, None : void }
+    Arr : []param_union(comparable) = array{param_union(int).Some(1), param_union(string).Some("hi")}
+
+# mixed parametric map keys -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    M : [param_union(int)]string = map{param_union(int).None() => "a", param_union(string).None() => "b"}
+
+# wrong instantiation as function argument -> 3509
+assert_semantic_error(3509):
+    param_union(t:type) := union{ Some : t, None : void }
+    F(x:param_union(int)):void = {}
+    G():void =
+        F(param_union(string).None())
+
+# case arm references wrong instantiation -> 3618
+assert_semantic_error(3618):
+    param_union(t:type) := union{ Some : t, None : void }
+    F(x:param_union(int)):void =
+        case(x):
+            param_union(string).Some(S : string) =>
+            param_union(string).None() =>
+
+# case arms may name a wider instantiation than the case value, and are then exhaustive
+assert_valid:
+    param_union(t:type) := union{ Some : t, None : void }
+    F(x:param_union(int)):void =
+        case(x):
+            param_union(any).Some(S : any) =>
+            param_union(any).None() =>
+
+# parametric first class variant constructors are supported
+assert:
+    X := global_param_union(string).Some
+    U := X("hi")
+    var R : string = ""
+    case(U):
+        global_param_union(string).Some(S : string) => set R = "{S}!"
+        global_param_union(string).None() =>
+    R = "hi!"
+
+# R1 parametric union: mixed value/binding case arm, value on second tuple element
+assert:
+    var R : int = 0
+    case(global_param_pair(int).Pair(3, 4)):
+        global_param_pair(int).Pair(A:int, 4) => set R = A
+        _ =>
+    R = 3
+
+# R2 parametric union with two type parameters bound to the same type
+assert:
+    var R : int = 0
+    case(global_param_union2(int, int).R(9)):
+        global_param_union2(int, int).L(X:int) => set R = X
+        global_param_union2(int, int).R(Y:int) => set R = Y
+    R = 9
+
+# R3 parametric union value widened to comparable, then compared
+assert:
+    C : comparable = global_param_union(int).Some(1)
+    C = global_param_union(int).Some(1)
+
+# R4 option of a parametric union, None payload
+assert:
+    O : ?global_param_union(int) = false
+    not O?
+
+# R5 parametric union tuple payload of strings, interpolated
+assert:
+    var R : string = ""
+    case(global_param_pair(string).Pair("a", "b")):
+        global_param_pair(string).Pair(A:string, B:string) => set R = "{A}{B}"
+        global_param_pair(string).Nil() =>
+    R = "ab"
+
+# R6 parametric union: literal value-arm discriminated before the binding arm
+assert:
+    var R : int = 0
+    case(global_param_union(int).Some(5)):
+        global_param_union(int).Some(5) => set R = 100
+        global_param_union(int).Some(X:int) => set R = X
+        global_param_union(int).None() =>
+    R = 100
+
+# R7 a binding arm of a wider instantiation, after a value arm
+assert:
+    var R : int = 0
+    case(global_param_union(int).Some(5)):
+        global_param_union(int).Some(4) => set R = 100
+        global_param_union(comparable).Some(X:comparable) => if (X = 5) { set R = 1 }
+        global_param_union(int).None() =>
+    R = 1
+
+# R8 a binding arm of a wider instantiation, before the remaining arm
+assert:
+    var R : int = 0
+    case(global_param_union(int).None()):
+        global_param_union(comparable).Some(X:comparable) => set R = 100
+        global_param_union(comparable).None() => set R = 1
+    R = 1
+
+# R9 a value arm of a wider instantiation
+assert:
+    var R : int = 0
+    case(global_param_union(int).Some(5)):
+        global_param_union(comparable).Some(5) => set R = 1
+        _ =>
+    R = 1
+
+# E1 non-exhaustive case over a parametric union in value context
+assert_semantic_error(3512):
+    q(t:type) := union{ Some : t, None : void }
+    G(U:q(int)):int=
+        case(U):
+            q(int).Some(X:int) => X
+
+# E2 unnecessary wildcard in an exhaustive parametric union case
+assert_semantic_error(2302):
+    q(t:type) := union{ Some : t, None : void }
+    G(U:q(int)):void=
+        case(U):
+            q(int).Some(X:int) =>
+            q(int).None() =>
+            _ =>
+
+# E3 partial case over a parametric union under <decides> is valid
+assert_valid:
+    q(t:type) := union{ Some : t, None : void }
+    G(U:q(int))<decides>:void=
+        case(U):
+            q(int).Some(X:int) =>
+
+# E4 duplicate variant names in a parametric union
+assert_semantic_error(3628, 3628):
+    q(t:type) := union{ A : t, A : void, A : int }
+
+# E5 empty parametric union
+assert_semantic_error(3619):
+    q(t:type) := union{}
+
+# E6 redefinition of a parametric union
+assert_semantic_error(3532):
+    q(t:type) := union{ A : t }
+    q(t:type) := union{ B : t }
+
+# E7 parametric union constructor given a wrong-typed payload
+assert_semantic_error(3509, 3547):
+    q(t:type) := union{ Some : t, None : void }
+    X := q(int).Some("hi")
+
+# E8 parametric union void variant given a value
+assert_semantic_error(3547):
+    q(t:type) := union{ Some : t, None : void }
+    X := q(int).None(5)
+
+# E9 parametric union first-class constructor compared to a value
+assert_semantic_error(3509):
+    q(t:type) := union{ Some : t, None : void }
+    Foo():void=
+        F := q(int).Some
+        if (F = q(int).Some(5)) {}
+
+# E10 case over a first-class variant constructor (a function value)
+assert_semantic_error(3509, 3617, 3618):
+    q(t:type) := union{ Some : t, None : void }
+    Foo():void=
+        F := q(int).Some
+        case(F):
+            q(int).Some(X:int) =>
+            _ =>
+
+# E11 open parametric union valid with wildcard
+assert_valid:
+    q(t:type) := union<open>{ Some : t, None : void }
+    G(U:q(int)):void=
+        case(U):
+            q(int).Some(X:int) =>
+            _ =>
+
+# E12 parametric union case arm references the wrong instantiation
+assert_semantic_error(3618):
+    q(t:type, t2:type) := union{ L : t, R : t2 }
+    F(x:q(int, string)):void=
+        case(x):
+            q(string, int).L(S : string) =>
+            q(string, int).R(N : int) =>
+
+# E13 duplicate binding name within one parametric union case arm
+assert_semantic_error(3532):
+    q(t:type) := union{ Pair : tuple(t, t), Nil : void }
+    G(U:q(int)):void=
+        case(U):
+            q(int).Pair(X:int, X:int) =>
+            q(int).Nil() =>
+
+# E14 nested parametric union variant pattern is not yet supported
+assert_semantic_error(3509):
+    q(t:type) := union{ Some : t, None : void }
+    r(t:type) := union{ W : q(t), Nil : void }
+    G(U:r(int)):void=
+        case(U):
+            r(int).W(q(int).Some(N:int)) =>
+            _ =>
+
+# E16 a case arm naming a narrower instantiation than the case value would need a runtime type test
+assert_semantic_error(3618):
+    q(t:type) := union{ Some : t, None : void }
+    G(U:q(comparable)):void=
+        case(U):
+            q(int).Some(N:int) =>
+            q(int).None() =>
+
+# E17 a binding must accept the payload's type
+assert_semantic_error(3509):
+    q(t:type) := union{ Some : t, None : void }
+    G(U:q(comparable)):void=
+        case(U):
+            q(comparable).Some(N:int) =>
+            q(comparable).None() =>
+
+# Meet: joining two functions takes the meet of their parameter types
+assert_valid:
+    q(t:type) := union{ Some : t, None : void }
+    F(G:q(int)->void, H:q(rational)->void, Z:logic):q(int)->void = if (Z?) then G else H
+
+assert_semantic_error(3510):
+    q(t:type) := union{ Some : t, None : void }
+    F(G:q(int)->void, H:q(rational)->void, Z:logic):q(rational)->void = if (Z?) then G else H
+
+# The meet of two instantiations still holds the variants that don't use the type argument, so it isn't either one.
+assert_semantic_error(3510):
+    q(t:type) := union{ Some : t, None : void }
+    F(G:q(int)->void, H:q(string)->void, Z:logic):q(int)->void = if (Z?) then G else H
+
+# Different unions have no meet.
+assert_semantic_error(3510):
+    q(t:type) := union{ Some : t, None : void }
+    r(t:type) := union{ Some : t, None : void }
+    F(G:q(int)->void, H:r(int)->void, Z:logic):q(int)->void = if (Z?) then G else H
+
+assert:
+    G(U:global_param_union(int)):int = case(U) { global_param_union(int).Some(X:int) => X, global_param_union(int).None() => 0 }
+    H(U:global_param_union(rational)):int = 1
+    F := if (true?) then G else H
+    F(global_param_union(int).Some(7)) = 7
+
+# A type variable constrained by two instantiations is solved at their meet.
+assert:
+    Pick(Z:logic, A:t->int, B:t->int where t:type):t->int = if (Z?) then A else B
+    G(U:global_param_union(int)):int = 1
+    H(U:global_param_union(rational)):int = 2
+    F := Pick(true, G, H)
+    F(global_param_union(int).Some(1)) = 1
+
+# Parametric unions - attributes
+# The attributes on a parametric union apply to every instantiation.
+assert_valid { q(t:type) := union<open>{ Some : t, None : void } }
+assert_valid { q(t:type) := union<closed>{ Some : t, None : void } }
+assert_semantic_error(3604) { q(t:type) := union<open><closed>{ Some : t, None : void } }
+
+# A case over an instantiation of an <open> parametric union without a default clause might fail.
+assert_semantic_error(3512):
+    q(t:type) := union<open>{ Some : t, None : void }
+    G(U:q(int)):void=
+        case(U):
+            q(int).Some(X:int) =>
+            q(int).None() =>
+
+# A case over an instantiation of an <open> parametric union in a <decides> context is ok without a default.
+assert_valid:
+    q(t:type) := union<open>{ Some : t, None : void }
+    G(U:q(int))<decides>:void=
+        case(U):
+            q(int).Some(X:int) =>
+            q(int).None() =>
+
+# A case over an instantiation of a <closed> parametric union covering all variants is exhaustive.
+assert_valid:
+    q(t:type) := union<closed>{ Some : t, None : void }
+    G(U:q(int)):void=
+        case(U):
+            q(int).Some(X:int) =>
+            q(int).None() =>
+
+assert_valid { q(t:type) := union<computes>{ Some : t, None : void } }
+assert_valid { q(t:type) := union<converges>{ Some : t, None : void } }
+assert_semantic_error(3565) { q(t:type) := union<computes><converges>{ Some : t, None : void } }
+assert_semantic_error(3596) { q(t:type) := union<decides>{ Some : t, None : void } }
+
+# The variant constructors of an instantiation have the effect of the parametric union.
+assert_valid:
+    q(t:type) := union<computes>{ Some : t, None : void }
+    G():void=
+        C:type{_(:int)<computes>:q(int)} = q(int).Some
+
+assert_semantic_error(3509):
+    q(t:type) := union<computes>{ Some : t, None : void }
+    G():void=
+        C:type{_(:int)<converges>:q(int)} = q(int).Some
+
+assert_valid:
+    q(t:type) := union<converges>{ Some : t, None : void }
+    G():void=
+        C:type{_(:int)<converges>:q(int)} = q(int).Some
+
+# Parametric unions - overloads
+# Instantiations of the same union overlap when any variant's payloads overlap.
+assert_semantic_error(3532):
+    q(t:type) := union{ Some : t }
+    F(X:q(int)):void = {}
+    F(X:q(rational)):void = {}
+
+# A variant whose payload doesn't use the type arguments is shared by every instantiation.
+assert_semantic_error(3532):
+    q(t:type) := union{ Some : t, None : void }
+    F(X:q(int)):void = {}
+    F(X:q(string)):void = {}
+
+assert_valid:
+    q(t:type) := union{ Some : t }
+    F(X:q(int)):void = {}
+    F(X:q(string)):void = {}
+
+# Different unions are distinct even with the same shape.
+assert_valid:
+    q(t:type) := union{ Some : t, None : void }
+    r(t:type) := union{ Some : t, None : void }
+    F(X:q(int)):void = {}
+    F(X:r(int)):void = {}
+
+# Overloads on a recursive parametric union: finite values bottom out in `Cons`, so these are distinct
+assert_valid:
+    r(t:type) := union{ Cons : t, Rec : r(t) }
+    F(X:r(int)):void = {}
+    F(X:r(string)):void = {}
+
+# ... but a variant that doesn't use the type argument is shared
+assert_semantic_error(3532):
+    r(t:type) := union{ Cons : t, Rec : r(t), Nil : void }
+    F(X:r(int)):void = {}
+    F(X:r(string)):void = {}
+
+# ... and overlapping type arguments overlap through the recursion
+assert_semantic_error(3532):
+    r(t:type) := union{ Cons : t, Rec : r(t) }
+    F(X:r(int)):void = {}
+    F(X:r(rational)):void = {}
 
 # Persistable unions
 assert_valid:
@@ -504,6 +1230,59 @@ assert_semantic_error(3662):
     u:=union<persistable><final>{V:void, NestedUnion : nu}
     persist_class := class<persistable><final>:
         ValidUnion : u = u.V()
+
+# A persistable union is checked where it is defined, even if nothing uses it
+assert_semantic_error(3662):
+    non_persistable_class := class:
+        Number : int = 4
+
+    u:=union<persistable><final>{V:void, C : non_persistable_class}
+
+# Recursive persistable unions
+assert_valid:
+    union2 := union<persistable>{
+        Wrapped:union2
+    }
+    union_nested_ref := class<persistable><final>{
+        Contents:union2
+    }
+
+assert_valid:
+    union_a := union<persistable>{
+        B:union_b
+    }
+    union_b := union<persistable>{
+        A:union_a
+    }
+    holder := class<persistable><final>{
+        Contents:union_a
+    }
+
+assert_valid:
+    union_opt := union<persistable>{
+        Wrapped:?union_opt
+    }
+    holder := class<persistable><final>{
+        Contents:union_opt
+    }
+
+assert_valid:
+    union_class := union<persistable>{
+        C:class_union
+    }
+    class_union := class<persistable><final>{
+        Contents:union_class
+    }
+
+# Can't have non-persistable members in a recursive union
+assert_semantic_error(3662):
+    non_persistable_class := class:
+        Number : int = 4
+
+    ua := union<persistable><final>{V:void, B:ub}
+    ub := union<persistable><final>{A:ua, C:non_persistable_class}
+    persist_class := class<persistable><final>:
+        ValidUnion : ua = ua.V()
 
 # You can't use an enum in a union case
 assert_semantic_error(3620, 3618):
@@ -954,6 +1733,80 @@ assert_semantic_error(3532):
             u.SN(X : string, X : int) =>
             _ =>
 
+# An unknown identifier in a binding's block type is an error
+assert_semantic_error(3506):
+    u := union{ A : int }
+    F(X:u):int =
+        case(X):
+            u.A(P:block{Missing}) => P
+
+assert_semantic_error(3506):
+    u := union{ A : tuple(int, int) }
+    F(X:u):int =
+        case(X):
+            u.A(Q:int, P:block{Missing}) => P
+
+assert_semantic_error(3506):
+    u := union{ A : ?int }
+    F(X:u):?int =
+        case(X):
+            u.A(P:?block{Missing}) => P
+
+# The same holds for parametric unions, and for `subtype` annotations
+assert_semantic_error(3506):
+    box(t:type) := union{ Some : t, None : void }
+    F(X:box(int)):int =
+        case(X):
+            box(int).Some(P:block{Missing}) => P
+            _ => 0
+
+assert_semantic_error(3506):
+    box(t:type) := union{ Some : t, None : void }
+    F(X:box(?int)):?int =
+        case(X):
+            box(?int).Some(P:?block{Missing}) => P
+            _ => false
+
+assert_semantic_error(3506):
+    pair(t:type, u:type) := union{ Both : tuple(t, u) }
+    F(X:pair(int, int)):int =
+        case(X):
+            pair(int, int).Both(Q:int, P:block{Missing}) => Q
+
+assert_semantic_error(3506):
+    only(t:type) := union{ Some : t }
+    F(X:only(type)):int =
+        case(X):
+            only(type).Some(P:subtype(block{Missing})) => 0
+
+assert_semantic_error(3506):
+    only(t:type) := union{ Some : t }
+    F(X:only(type)):int =
+        case(X):
+            only(type).Some(P:castable_subtype(block{Missing})) => 0
+
+assert_semantic_error(3506):
+    u := union{ A : type }
+    F(X:u):int =
+        case(X):
+            u.A(P:subtype(block{Missing})) => 0
+
+# An annotation naming a type whose definition failed reports nothing further
+assert_semantic_error(3506):
+    broken := Missing
+    u := union{ A : int }
+    F(X:u):int =
+        case(X):
+            u.A(P:broken) => P
+
+assert_semantic_error(3506):
+    box(t:type) := union{ Some : t, None : void }
+    broken := Missing
+    F(X:box(int)):int =
+        case(X):
+            box(int).Some(P:broken) => P
+            _ => 0
+
 # Bind-and-match: X := 9 binds the payload and constrains it to 9
 assert:
     var Res : int = 0
@@ -1360,6 +2213,56 @@ assert_semantic_error(3593):
 # protected is only allowed on class constructors and inside classes/interfaces — not on union names
 assert_semantic_error(3594) { u<protected> := union{N:int}}
 
+# Parametric unions - access specifiers
+# The access specifier on a parametric union's name controls access to its type function.
+assert_valid:
+    a := module:
+        box<public>(t:type) := union{ Some : t, None : void }
+
+    b := module:
+        Main():void=
+            U : a.box(int) = a.box(int).Some(1)
+
+assert_semantic_error(3594):
+    a := module:
+        box<private>(t:type) := union{ Some : t, None : void }
+
+    b := module:
+        Main():void=
+            U : a.box(int) = a.box(int).Some(1)
+
+assert_semantic_error(3593,3593,3593):
+    a := module:
+        box<internal>(t:type) := union{ Some : t, None : void }
+
+    b := module:
+        Main():void=
+            U : a.box(int) = a.box(int).Some(1)
+
+# A public signature can't expose a less accessible type through a type argument, in either polarity
+assert_semantic_error(3593):
+    hidden<internal> := class{}
+    box<public>(t:type) := union{ Some : t }
+    G<public>():box(hidden) = box(hidden).Some(hidden{})
+
+assert_semantic_error(3593):
+    hidden<internal> := class{}
+    box<public>(t:type) := union{ Some : t }
+    F<public>(X:box(hidden)):void = {}
+
+# A public signature can't expose a less accessible parametric union, in either polarity
+assert_semantic_error(3593):
+    box<internal>(t:type) := union{ Some : t }
+    G<public>():box(int) = box(int).Some(1)
+
+assert_semantic_error(3593):
+    box<internal>(t:type) := union{ Some : t }
+    F<public>(X:box(int)):void = {}
+
+# Access specifiers in the macro-effect position of a parametric union
+assert_valid                { box(t:type) := union<public>{ Some : t, None : void } }
+assert_semantic_error(3594) { box<public>(t:type) := union<private>{ Some : t, None : void } }
+
 # Access specifier in the macro-effect position (mirrors interface / class behaviour)
 assert_valid                { u := union<public>{N:int}}
 assert_valid                { u := union<internal>{N:int}}
@@ -1393,7 +2296,18 @@ assert_digest_generated
             Module<public> := module:
                 u<public> := union{N : int, V : void}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            u<public> := union:
+                N : int
+                V : void
+
+    expected_digest(Package := P0):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
@@ -1401,6 +2315,197 @@ assert_digest_generated
                 N : int
                 V : void
 }
+
+# Digest generation - uses of an instantiated parametric union are written as type function invocations
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                box<public>(t:type) := union{ Some : t, None : void }
+                Unbox<public>(B:box(int)):int = 0
+                Empty<public>:box(float) = box(float).None()
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            box<public>(t:type) := union:
+                Some : t
+                None : void
+            Unbox<public>(B:box(int)):int = external {}
+            Empty<public>:box(float) = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            box<public>(t:type) := union:
+                Some : t
+                None : void
+            Unbox<public>(B:box(int)):int = external {}
+            Empty<public>:box(float) = external {}
+
+# Digest generation - a variant payload of an instantiated parametric union keeps its type arguments
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                box<public>(t:type) := union{ Some : t, None : void }
+                wrapper<public> := union{ Boxed : box(int), Nested : box(box(float)) }
+                pair<public>(t:type) := union{ Both : tuple(box(t), box(int)) }
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            box<public>(t:type) := union:
+                Some : t
+                None : void
+            wrapper<public> := union:
+                Boxed : box(int)
+                Nested : box(box(float))
+            pair<public>(t:type) := union:
+                Both : tuple(box(t), box(int))
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            box<public>(t:type) := union:
+                Some : t
+                None : void
+            wrapper<public> := union:
+                Boxed : box(int)
+                Nested : box(box(float))
+            pair<public>(t:type) := union:
+                Both : tuple(box(t), box(int))
+
+# Digest generation - attributes on a parametric union are kept
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                open_box<public>(t:type) := union<open>{ Some : t, None : void }
+                computes_box<public>(t:type) := union<computes>{ Some : t, None : void }
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            open_box<public>(t:type) := union<open>:
+                Some : t
+                None : void
+            computes_box<public>(t:type) := union<computes>:
+                Some : t
+                None : void
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            open_box<public>(t:type) := union<open>:
+                Some : t
+                None : void
+            computes_box<public>(t:type) := union<computes>:
+                Some : t
+                None : void
+
+# Digest generation - an instantiated contravariant parametric union in a public signature keeps its type argument
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                contra<public>(t:type) := union{ F : t->int }
+                Use<public>(C:contra(int)):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            contra<public>(t:type) := union:
+                F : type {_(:t):int}
+            Use<public>(C:contra(int)):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            contra<public>(t:type) := union:
+                F : type {_(:t):int}
+            Use<public>(C:contra(int)):void = external {}
+
+# Digest generation - an instantiated parametric union as a parameter of a function type keeps its type argument
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                box<public>(t:type) := union{ Some : t, None : void }
+                Handle(B:box(int)):void = {}
+                MakeHandler<public>():type{_(:box(int)):void} = Handle
+                Apply<public>(F:type{_(:box(int)):void}):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            box<public>(t:type) := union:
+                Some:t
+                None:void
+            MakeHandler<public>():type {_(:box(int)):void} = external {}
+            Apply<public>(F:type {_(:box(int)):void}):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            box<public>(t:type) := union:
+                Some:t
+                None:void
+            Handle(B:box(int)):void = external {}
+            MakeHandler<public>():type {_(:box(int)):void} = external {}
+            Apply<public>(F:type {_(:box(int)):void}):void = external {}
+
+# Digest generation - an instantiation of a parametric union with a named type parameter keeps the name
+assert_digest_generated:
+    vpackage(P0, /Verse.org/Test, ?Scope := InternalUser):
+        snippet:
+            Module<public> := module:
+                q<public>(?t:type) := union{ Some : t }
+                Use<public>(X:q(?t := int)):void = {}
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            q<public>(?t:type) := union:
+                Some:t
+            Use<public>(X:q(?t := int)):void = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            q<public>(?t:type) := union:
+                Some:t
+            Use<public>(X:q(?t := int)):void = external {}
 
 # Digest generation - omit internal unions from digest
 assert_digest_generated:
@@ -1410,13 +2515,29 @@ assert_digest_generated:
                 shape<internal> := union{Square : int, Circle : float, Name : string, Empty : void}
                 tree<public> := union{Leaf : int, Node : tree}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
             tree<public> := union:
                 Leaf : int
                 Node : tree
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            shape<internal> := union:
+                Square:int
+                Circle:float
+                Name:string
+                Empty:void
+            tree<public> := union:
+                Leaf:int
+                Node:tree
 
 # Digest generation - omit epic_internal unions from public digest
 assert_digest_generated:
@@ -1426,13 +2547,29 @@ assert_digest_generated:
                 shape<epic_internal> := union{Square : int, Circle : float, Name : string, Empty : void}
                 tree<public> := union{Leaf : int, Node : tree}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
             tree<public> := union:
                 Leaf : int
                 Node : tree
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            shape<epic_internal> := union:
+                Square:int
+                Circle:float
+                Name:string
+                Empty:void
+            tree<public> := union:
+                Leaf:int
+                Node:tree
 
 # Digest generation - include epic_internal unions in public and epic internal digest
 assert_digest_generated:
@@ -1442,7 +2579,20 @@ assert_digest_generated:
                 shape<epic_internal> := union{Square : int, Circle : float, Name : string, Empty : void}
                 tree<public> := union{Leaf : int, Node : tree}
 
-    expected_digest(Package := P0, ?Variant := PublicAndEpicInternal):
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            shape<epic_internal> := union:
+                Square : int
+                Circle : float
+                Name : string
+                Empty : void
+            tree<public> := union:
+                Leaf : int
+                Node : tree
+
+    expected_filtered_digest(Package := P0, Scope := /Verse.org/Test):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
@@ -1463,7 +2613,24 @@ assert_digest_generated:
                 shape<public> := union{Square : int, Circle : float, Name : string, Empty : void}
                 tree<public> := union{Leaf : int, Node : tree}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            shape<public> := union:
+                Square : int
+                Circle : float
+                Name : string
+                Empty : void
+
+            tree<public> := union:
+                Leaf : int
+                Node : tree
+
+    expected_digest(Package := P0):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
@@ -1485,7 +2652,17 @@ assert_digest_generated:
             Module<public> := module:
                 u<public> := union<computes>{N : int}
 
-    expected_digest(Package := P0, ?Variant := PublicOnly):
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/Test
+        # Module import path: /Verse.org/Test/Module
+        Module<public> := module:
+            u<public> := union<computes>:
+                N : int
+
+    expected_digest(Package := P0):
         # Verse path: /Verse.org/Test
         # Module import path: /Verse.org/Test/Module
         Module<public> := module:
@@ -1852,5 +3029,27 @@ assert_semantic_error(3512):
     F:type{_(:int)<closed><computes>:union1} = union1.X
     Y:F = 1
 
+assert_semantic_error(3565):
+    invalid_union := union<computes><converges>{ N : int }
+
+# p_u(any) isn't comparable, so it can't be the case value or a value pattern.
+assert_semantic_error(3506, 3618):
+    p_u(t:type) := union { N : t}
+
+    Main():void=
+        case(p_u(int).N(67)):
+            p_u(any).N(4) => 1
+            p_u(any).N(Type : t) =>
+
+assert_semantic_error(3618, 3618):
+    p_u(t:type) := union { N : t}
+
+    F():int = 1
+    G():int = 6
+
+    Main():void=
+        case(p_u(any).N(F())):
+            p_u(any).N(G()) =>
+            p_u(any).N(T : any) =>
 
 } # Verse VM Only

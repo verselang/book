@@ -1,0 +1,34 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Several definitions naming the same asset path. `expected_used_assets` asserts the union of the used-asset paths of the
+# named packages, so a path named twice is one used asset. That a MakeAsset in a
+# member of a content class, or in a module-level function, makes its path used comes from Incremental/08_used_assets_stable
+# and AssetUsage/IncrementalAssetUsage.
+
+incremental_compilation
+{
+    vpackage(AssetsPkg, /DupAssetsPkg, ?PackageType:=Assets, ?Scope:=InternalUser, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            First_asset<epic_internal>:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Shared")
+            Second_asset<epic_internal>:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Shared")
+            Other_asset<epic_internal>:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Other")
+
+    vpackage(P0, /DupP0, ?Scope:=InternalUser, ?Dependencies:=("AssetsPkg/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /DupAssetsPkg }
+            SomeClass := class:
+                A:asset = First_asset
+                B:asset = Second_asset
+                C:asset = Other_asset
+            LocalFunc():void =
+                X := MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Local")
+                Y := MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Local")
+    build_packages{}
+    expected_rebuild_set := array{ "AssetsPkg/Assets", "P0" }
+    expected_used_assets(array{"P0"}) { array{ "/TestAssetPath/Shared", "/TestAssetPath/Other", "/TestAssetPath/Local" } }
+}

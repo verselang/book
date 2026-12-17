@@ -1,8 +1,9 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Glitch broke AST and caused an ensure later in the semantic analyzer.
 
-assert_semantic_error(3502, 3502, 3502, 3509):
+assert_semantic_error(3502, 3509):
     MyMethod(AInterface: my_interface):my_interface=
         if(my_interface[AInterface]) {}
         return AInterface

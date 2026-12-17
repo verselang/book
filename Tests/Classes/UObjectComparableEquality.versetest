@@ -1,0 +1,70 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Equality of `comparable` values of different kinds: a `<unique>` object against a struct, a native struct
+# or an object of another class, and a struct against a struct of another type. Classes and interfaces
+# are comparable only if `<unique>` and are compared by identity, and
+# `comparable` includes `<unique>` classes and structs whose fields are comparable. This determines what `=` computes:
+# an object equals only itself, and a struct equals only a struct of its own type with equal fields, so every
+# cross-kind comparison below is false and every comparison of a value with itself is true.
+#
+# The objects are compared in both of the VVM's representations. A module-toplevel object is always a UObject
+# (Tests/GlobalVariables.versetest) and a local object is a VObject with the default flags (or a UObject for
+# some objects under the harness flag --uobject-probability); the representation is not visible in the
+# language, so the expectations are the same for both. On the BPVM every object is a UObject.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+cmp_unique := class<unique><allocates><computes>:
+    V:int = 0
+
+cmp_other_unique := class<unique><allocates><computes>:
+    V:int = 0
+
+cmp_struct := struct<computes>:
+    V:int = 0
+
+cmp_other_struct := struct<computes>:
+    V:int = 0
+
+CmpGlobal:cmp_unique = cmp_unique{V := 1}
+
+SameComparable(A:comparable, B:comparable)<computes><decides>:void = A = B
+
+verse_vm_only{
+assert:
+    IsUObject[CmpGlobal]
+}
+
+# An object against a struct with the same field
+assert:
+    not SameComparable[cmp_unique{}, cmp_struct{}]
+    not SameComparable[cmp_struct{}, cmp_unique{}]
+    not SameComparable[CmpGlobal, cmp_struct{V := 1}]
+    not SameComparable[cmp_struct{V := 1}, CmpGlobal]
+
+# An object against a native struct of the test library
+assert:
+    not SameComparable[cmp_unique{}, mutable_struct{}]
+    not SameComparable[mutable_struct{}, cmp_unique{}]
+    not SameComparable[CmpGlobal, mutable_struct{X := 1}]
+
+# An object against an object of another class, and against another object of its own class
+assert:
+    not SameComparable[cmp_unique{}, cmp_other_unique{}]
+    not SameComparable[CmpGlobal, cmp_other_unique{V := 1}]
+    not SameComparable[cmp_unique{V := 1}, CmpGlobal]
+    not SameComparable[CmpGlobal, cmp_unique{V := 1}]
+
+# A struct against a struct of another type with the same field values
+assert:
+    not SameComparable[cmp_struct{}, cmp_other_struct{}]
+    not SameComparable[cmp_other_struct{V := 2}, cmp_struct{V := 2}]
+
+# Each value equals itself, and a struct equals another struct of its type with equal fields
+assert:
+    Local := cmp_unique{}
+    SameComparable[Local, Local]
+    SameComparable[CmpGlobal, CmpGlobal]
+    SameComparable[cmp_struct{V := 3}, cmp_struct{V := 3}]
+    SameComparable[mutable_struct{X := 3}, mutable_struct{X := 3}]

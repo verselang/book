@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A failable expression needs a failure context, and
+# array indexing is always failable. The body of a `branch` in a
+# function without <decides> is not a failure context, so indexing there is rejected with 3512
+# (ErrSemantic_EffectNotAllowed).
+assert_semantic_error(3512):
+    G()<suspends>:void = {}
+    F()<suspends>:void =
+        branch:
+            X := array{1}[0]
+            G()
+
+# Control: the failable access in a failure context inside the branch.
+assert_valid:
+    G()<suspends>:void = {}
+    F()<suspends>:void =
+        branch:
+            if (X := array{1}[0]):
+                G()

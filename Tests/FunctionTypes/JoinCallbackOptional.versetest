@@ -1,0 +1,52 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Joining function types with named parameters. Function
+# parameters are contravariant, so the join of two functions meets their parameter types, and the
+# parameter types of a callback parameter are joined in turn.
+# - The "JoinTest" section of DefaultNamed.versetest
+#   establishes that the joined callback type takes the named parameters of both callbacks, each with a
+#   default. Here one callback takes `(X:int, ?A:int)` and the other only `(X:int)`, in both branch
+#   orders, so the joined callback is called with and without `?A`. VVM only, like the matching cases
+#   there (the BPVM reports 3502 at IR generation).
+# - The "Meet" section of DefaultNamed.versetest establishes that a named parameter without a default
+#   that the other function lacks makes the join unusable (3509). Here the other function has a
+#   different named parameter with a default, in both branch orders.
+
+JoinCallbackOptional := module:
+    TakesA<public>(G(X:int, ?A:int):int):int = G(1, ?A := 2)
+    TakesX<public>(G(X:int):int):int = G(1)
+    Both<public>(X:int, ?A:int = 9, ?B:int = 10):int = X + A + B
+
+verse_vm_only
+{
+assert:
+    F := if (true?) { JoinCallbackOptional.TakesA } else { JoinCallbackOptional.TakesX }
+    F(JoinCallbackOptional.Both) = 1 + 2 + 10
+
+assert:
+    F := if (false?) { JoinCallbackOptional.TakesA } else { JoinCallbackOptional.TakesX }
+    F(JoinCallbackOptional.Both) = 1 + 9 + 10
+
+assert:
+    F := if (true?) { JoinCallbackOptional.TakesX } else { JoinCallbackOptional.TakesA }
+    F(JoinCallbackOptional.Both) = 1 + 9 + 10
+
+assert:
+    F := if (false?) { JoinCallbackOptional.TakesX } else { JoinCallbackOptional.TakesA }
+    F(JoinCallbackOptional.Both) = 1 + 2 + 10
+}
+
+assert_semantic_error(3509):
+    Meet := module:
+        F2<public>(?A:int = 2):int = A
+        F3<public>(?B:int):int = B
+    Main():void =
+        F:type{_(?B:int):int} = if (true?) { Meet.F2 } else { Meet.F3 }
+
+assert_semantic_error(3509):
+    Meet := module:
+        F2<public>(?A:int = 2):int = A
+        F3<public>(?B:int):int = B
+    Main():void =
+        F:type{_(?B:int):int} = if (true?) { Meet.F3 } else { Meet.F2 }

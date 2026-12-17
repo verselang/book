@@ -1,0 +1,55 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `when` guards that query an option held in a `var`. For a `when`,
+# the body runs once if the guard initially succeeds and then
+# once per failure-to-success transition of the guard; a write that leaves the guard's outcome unchanged
+# is invisible. `X?` fails for `false` and succeeds with the value of `option{V}`.
+# Live variables and reactive guards are VVM only.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+verse_vm_only{
+option_guard_pair := struct:
+    A:int = 0
+    B:?int = false
+
+assert:
+    var X:?int = false
+    var Y:int = 0
+    when(V := X?, V > 2):
+        set Y += 1
+    Y = 0
+    set X = option{1}
+    Y = 0
+    set X = option{3}
+    Y = 1
+    set X = option{4}
+    Y = 1
+    set X = false
+    Y = 1
+    set X = option{5}
+    Y = 2
+
+assert:
+    var S:option_guard_pair = option_guard_pair{}
+    var Y:int = 0
+    when(V := S.B?, V > 2):
+        set Y += 1
+    Y = 0
+    set S = option_guard_pair{B := option{4}}
+    Y = 1
+
+assert:
+    var O:?option_guard_pair = false
+    var Y:int = 0
+    when(V := O?, V.A > 2):
+        set Y += 1
+    Y = 0
+    set O = option{option_guard_pair{A := 3}}
+    Y = 1
+    set O = option{option_guard_pair{A := 1}}
+    Y = 1
+    set O = option{option_guard_pair{A := 6}}
+    Y = 2
+}

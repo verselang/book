@@ -1,0 +1,29 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `concrete_subtype(t)` value is a
+# dynamically selected concrete subtype of `t`, and a `<concrete>` class is one of its own
+# (MetatypeConcreteSubtype.versetest).
+# ParametricTypes.versetest establishes that `pc(int)` names an instantiated parametric class. Here the
+# bound is an instantiated parametric class: a parameter, a function result and a field of type
+# `concrete_subtype(pc(int))` accept `pc(int)`, and the selected class constructs with `{}`.
+
+pc(t:type) := class<concrete>{ X:?t = false }
+Accept(T:concrete_subtype(pc(int))):int = 1
+Pick(B:logic)<computes>:concrete_subtype(pc(int)) = pc(int)
+
+assert:
+    Accept(pc(int)) = 1
+
+assert:
+    T := Pick(true)
+    V := T{}
+    not V.X?
+
+pk(t:type) := class<concrete>{ Y:int = 3 }
+holder := class:
+    K:concrete_subtype(pk(int)) = pk(int)
+
+assert:
+    H := holder{}
+    H.K{}.Y = 3

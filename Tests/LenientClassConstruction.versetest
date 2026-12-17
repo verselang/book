@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
 # test lenient var evaluation in block
@@ -101,14 +102,15 @@ assert:
 
 # test nested class/struct usage in ctor
 # TODO(SOL-8757): This test relies on initializing T.F without the effect token.
-verse_vm_todo{
+strict_only{
 assert:
     T := f_test{}
     T.F.A[0].A = 10
     T.F.A[0].B = 0
     T.F.B[0].A = 0
     T.F.B[0].B = 20
-} #verse_vm_todo
+} #strict_only
+
 
 #test `SetField` on deeply mutable struct in ctor
 assert:
@@ -130,3 +132,110 @@ assert:
     T.B = 1
 }
 #>
+
+lenient_method_test := class:
+    block:
+        set ValueDuringBlock = GetValue()
+    Value:int
+    var ValueDuringBlock:int = -1
+    GetValue()<transacts>:int = ReadValue()
+    ReadValue()<transacts>:int = Value
+
+assert_bytecode:
+    Instance := lenient_method_test{Value := 42}
+    Instance.ValueDuringBlock = 42
+
+    # CHECK: [[METHOD:r[0-9]+]] = LoadFieldForCall(Object: [[INSTANCE:r[0-9]+]], Name: {{.*}}lenient_method_test:)GetValue{{.*}})
+    # CHECK: [[RESULT:r[0-9]+]] = CallWithSelf(Callee: [[METHOD]], Self: [[INSTANCE]], Arguments: (){{.*}})
+    Instance.GetValue() = 42
+
+lenient_deferred_receiver_test := class:
+    block:
+        set ValueDuringBlock = Receiver.GetValue()
+    Receiver:lenient_method_test = lenient_method_test{Value := 43}
+    var ValueDuringBlock:int = -1
+
+assert:
+    Instance := lenient_deferred_receiver_test{}
+    Instance.ValueDuringBlock = 43
+    Instance.Receiver.GetValue() = 43
+
+lenient_method_arguments_test := class:
+    Combine(Left:int, Right:int, ?Scale:int = 1, ?Offset:int = 0)<transacts>:int =
+        (Left * 10 + Right) * Scale + Offset
+
+assert_bytecode:
+    Instance := lenient_method_arguments_test{}
+    # CHECK: [[POSITIONAL_METHOD:r[0-9]+]] = LoadFieldForCall(Object: [[POSITIONAL_SELF:r[0-9]+]], Name: {{.*}}lenient_method_arguments_test:)Combine{{.*}})
+    # CHECK: {{.*}} = CallWithSelf(Callee: [[POSITIONAL_METHOD]], Self: [[POSITIONAL_SELF]], Arguments: {{.*}})
+    Instance.Combine(3, 7) = 37
+
+    # CHECK: [[NAMED_METHOD:r[0-9]+]] = LoadFieldForCall(Object: [[NAMED_SELF:r[0-9]+]], Name: {{.*}}lenient_method_arguments_test:)Combine{{.*}})
+    # CHECK: {{.*}} = CallWithSelf(Callee: [[NAMED_METHOD]], Self: [[NAMED_SELF]], Arguments: {{.*}})
+    Instance.Combine(3, 7, ?Scale := 2, ?Offset := 5) = 79
+    Instance.Combine(3, 7, ?Offset := 5, ?Scale := 2) = 79
+    Instance.Combine(3, 7, ?Offset := 5) = 42
+
+lenient_deciding_method_test := class:
+    var Value:int = 10
+    AddPositive(Amount:int)<transacts><decides>:int =
+        set Value += Amount
+        Value > 0
+        Value
+
+assert_bytecode:
+    Instance := lenient_deciding_method_test{}
+    # CHECK: [[SUCCESS_METHOD:r[0-9]+]] = LoadFieldForCall(Object: [[SUCCESS_SELF:r[0-9]+]], Name: {{.*}}lenient_deciding_method_test:)AddPositive{{.*}})
+    # CHECK: {{.*}} = CallWithSelf(Callee: [[SUCCESS_METHOD]], Self: [[SUCCESS_SELF]], Arguments: {{.*}})
+    Instance.AddPositive[5] = 15
+    Instance.Value = 15
+
+    # CHECK: [[FAILURE_METHOD:r[0-9]+]] = LoadFieldForCall(Object: [[FAILURE_SELF:r[0-9]+]], Name: {{.*}}lenient_deciding_method_test:)AddPositive{{.*}})
+    # CHECK: {{.*}} = CallWithSelf(Callee: [[FAILURE_METHOD]], Self: [[FAILURE_SELF]], Arguments: {{.*}})
+    if:
+        Instance.AddPositive[-20]
+    then:
+        false?
+    else:
+        Instance.Value = 15
+    Instance.AddPositive[2] = 17
+    Instance.Value = 17
+
+lenient_dispatch_base := class:
+    GetValue()<transacts>:int = 1
+
+lenient_dispatch_derived := class(lenient_dispatch_base):
+    GetValue<override>()<transacts>:int = (super:)GetValue() + 10
+
+assert_bytecode:
+    Instance:lenient_dispatch_base = lenient_dispatch_derived{}
+    # CHECK: [[METHOD:r[0-9]+]] = LoadFieldForCall(Object: [[SELF:r[0-9]+]], Name: {{.*}}lenient_dispatch_base:)GetValue{{.*}})
+    # CHECK: [[RESULT:r[0-9]+]] = CallWithSelf(Callee: [[METHOD]], Self: [[SELF]], Arguments: (){{.*}})
+    Instance.GetValue() = 11
+
+lenient_native_method_self_test := class(native_uobject):
+    var SelfDuringConstruction:?lenient_native_method_self_test = false
+    GetSelf()<transacts>:lenient_native_method_self_test = Self
+    block:
+        set SelfDuringConstruction = option{GetSelf()}
+
+assert:
+    Instance := lenient_native_method_self_test{}
+    ReturnedSelf := Instance.SelfDuringConstruction?
+    IsUObject[ReturnedSelf]
+    ReturnedSelf = Instance
+
+verse_vm_only {
+    lenient_native_local_method_self_test := class(native_uobject):
+        var SelfDuringConstruction:?lenient_native_local_method_self_test = false
+        GetSelf()<transacts>:lenient_native_local_method_self_test = Self
+        block:
+            ForwardSelf()<transacts>:lenient_native_local_method_self_test = GetSelf()
+            set SelfDuringConstruction = option{ForwardSelf()}
+
+    assert:
+        Instance := lenient_native_local_method_self_test{}
+        ReturnedSelf := Instance.SelfDuringConstruction?
+        IsUObject[ReturnedSelf]
+        ReturnedSelf = Instance
+}

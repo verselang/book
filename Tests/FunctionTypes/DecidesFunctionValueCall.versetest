@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    Calling a `<decides>` function is only allowed in a failure context (Effects.versetest, 3512). The
+    same holds when the callee is a function value, here a parameter of function type, rather than a
+    named function.
+
+assert_semantic_error(3512):
+    F(G:type{_()<transacts><decides>:int})<transacts>:int = G[]
+
+assert_valid:
+    F(G:type{_()<transacts><decides>:int})<transacts>:int = if (X := G[]) then X else 0

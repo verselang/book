@@ -1,0 +1,373 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Each case republishes the same island.
+# P0 is the published island and P1 is the edited copy.
+# P2 stands in for /Verse.org/Simulation, which this tool does not load.
+
+# Republishing the same source is allowed
+assert_valid:
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Changing gameplay code and adding a class that is not saved is allowed
+assert_valid:
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 20
+                round_timer := class:
+                    Seconds:int = 60
+                BonusCoins(Level:int):int = Level
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Adding a field with a default to a saved class is allowed
+assert_valid:
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                    Gems:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Adding a new saved map is allowed
+assert_valid:
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+            achievements := module:
+                saved_achievements := class<final><persistable>:
+                    Unlocked:int = 0
+                var Saved:weak_map(player, saved_achievements) = map{}
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Changing the type of a saved field is refused
+assert_semantic_error(3645):
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:float = 0.0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Deleting a saved field is refused
+assert_semantic_error(3643):
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Removing a saved map is refused
+assert_semantic_error(3643):
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Renaming a saved map is refused
+assert_semantic_error(3643):
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Progress:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Adding a field to a saved struct is refused, even with a default
+assert_semantic_error(3647):
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                    ShowTips:logic = false
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}
+
+# Changing the value type of a saved map is refused
+assert_semantic_error(3645):
+    vpackage(P0, /qa@fortnite.com/PersistentIsland, ?Role:=PersistenceCompatConstraint, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, saved_progress) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P1, /qa@fortnite.com/PersistentIsland, ?Role:=Source, ?Scope:=PublicUser, ?Dependencies:=(P2)):
+        snippet:
+            using { /Verse.org/Simulation }
+            progress := module:
+                saved_progress := class<final><persistable>:
+                    Level:int = 1
+                    Coins:int = 0
+                var Saved:weak_map(player, int) = map{}
+            settings := module:
+                saved_settings := struct<persistable>:
+                    Volume:float = 1.0
+                    ShowHints:logic = true
+                var Saved:weak_map(player, saved_settings) = map{}
+            gameplay := module:
+                CoinsForLevel(Level:int):int = Level * 10
+    vpackage(P2, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            player<public> := class<unique><epic_internal><persistent><module_scoped_var_weak_map_key> {}

@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Products whose magnitude exceeds the int64 range on the negative side.
+# On the BPVM 64-bit integer multiplication overflow is a runtime error; on the
+# VVM arithmetic grows into heap integers. BinaryMulInt.versetest covers overflow of a positive
+# product (-9223372036854775808 * -1); these products are negative.
+
+bp_vm_only
+{
+assert_runtime_error("MathIntrinsicCallFailure"){-9223372036854775808 * 2}
+assert_runtime_error("MathIntrinsicCallFailure"){9223372036854775807 * -2}
+assert_runtime_error("MathIntrinsicCallFailure"){var x:int = -9223372036854775808; set x *= 2}
+}
+verse_vm_only
+{
+assert{-9223372036854775808 * 2 = -9223372036854775808 - 9223372036854775807 - 1}
+assert{9223372036854775807 * -2 = -9223372036854775807 - 9223372036854775807}
+assert{var x:int = -9223372036854775808; set x *= 2; x = -9223372036854775808 - 9223372036854775807 - 1}
+}

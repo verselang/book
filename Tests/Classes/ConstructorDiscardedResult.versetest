@@ -1,0 +1,36 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A call of a `<constructor>` function whose result is not used is still evaluated: the
+# constructor's archetype, including its `block`, runs, and the enclosing function goes on to
+# its last expression, which is its value (the last expression is returned
+# implicitly).
+
+counter := class:
+    var Count:int = 0
+
+counted := class:
+    Value:int
+
+MakeCounted<constructor>(C:counter, V:int)<transacts> := counted:
+    Value := V
+    block:
+        set C.Count += 1
+
+DiscardOne(C:counter)<transacts>:int =
+    MakeCounted(C, 1)
+    10
+
+DiscardTwice(C:counter)<transacts>:int =
+    MakeCounted(C, 1)
+    MakeCounted(C, 2)
+    C.Count
+
+assert:
+    C := counter{}
+    DiscardOne(C) = 10
+    C.Count = 1
+
+assert:
+    C := counter{}
+    DiscardTwice(C) = 2

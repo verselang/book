@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 ################################################################################
 # Test discovery of module scoped instances
@@ -54,59 +55,59 @@ my_decoy_class := class:
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(i1) = array:
-        "/verse.org/VerseTests/G0"
-        "/verse.org/VerseTests/MyModule/V1"
-        "/verse.org/VerseTests/MyModule/V3"
-        "/verse.org/VerseTests/MyModule/V4"
-        "/verse.org/VerseTests/MyModule/V5"
-        "/verse.org/VerseTests/MyModule/V6"
-        "/verse.org/VerseTests/MyModule/V7"
-        "/verse.org/VerseTests/MyModule/V8"
-        "/verse.org/VerseTests/MyModule/V9"
-        "/verse.org/VerseTests/MyModule/V10"
-        "/verse.org/VerseTests/MyModule/V11"
+        "/Verse.org/VerseTests/G0"
+        "/Verse.org/VerseTests/MyModule/V1"
+        "/Verse.org/VerseTests/MyModule/V3"
+        "/Verse.org/VerseTests/MyModule/V4"
+        "/Verse.org/VerseTests/MyModule/V5"
+        "/Verse.org/VerseTests/MyModule/V6"
+        "/Verse.org/VerseTests/MyModule/V7"
+        "/Verse.org/VerseTests/MyModule/V8"
+        "/Verse.org/VerseTests/MyModule/V9"
+        "/Verse.org/VerseTests/MyModule/V10"
+        "/Verse.org/VerseTests/MyModule/V11"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(i2) = array:
-        "/verse.org/VerseTests/G0"
-        "/verse.org/VerseTests/MyModule/V2"
-        "/verse.org/VerseTests/MyModule/V7"
+        "/Verse.org/VerseTests/G0"
+        "/Verse.org/VerseTests/MyModule/V2"
+        "/Verse.org/VerseTests/MyModule/V7"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(i3) = array:
-        "/verse.org/VerseTests/MyModule/V9"
-        "/verse.org/VerseTests/MyModule/V10"
-        "/verse.org/VerseTests/MyModule/V11"
+        "/Verse.org/VerseTests/MyModule/V9"
+        "/Verse.org/VerseTests/MyModule/V10"
+        "/Verse.org/VerseTests/MyModule/V11"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(c) = array:
-        "/verse.org/VerseTests/G0"
-        "/verse.org/VerseTests/MyModule/V3"
-        "/verse.org/VerseTests/MyModule/V4"
-        "/verse.org/VerseTests/MyModule/V7"
+        "/Verse.org/VerseTests/G0"
+        "/Verse.org/VerseTests/MyModule/V3"
+        "/Verse.org/VerseTests/MyModule/V4"
+        "/Verse.org/VerseTests/MyModule/V7"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(d) = array:
-        "/verse.org/VerseTests/G0"
-        "/verse.org/VerseTests/MyModule/V4"
-        "/verse.org/VerseTests/MyModule/V7"
+        "/Verse.org/VerseTests/G0"
+        "/Verse.org/VerseTests/MyModule/V4"
+        "/Verse.org/VerseTests/MyModule/V7"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(e) = array:
-        "/verse.org/VerseTests/G0"
-        "/verse.org/VerseTests/MyModule/V7"
+        "/Verse.org/VerseTests/G0"
+        "/Verse.org/VerseTests/MyModule/V7"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(f) = array:
-        "/verse.org/VerseTests/MyModule/V0"
+        "/Verse.org/VerseTests/MyModule/V0"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(g) = array:
-        "/verse.org/VerseTests/MyModule/V10"
-        "/verse.org/VerseTests/MyModule/V11"
+        "/Verse.org/VerseTests/MyModule/V10"
+        "/Verse.org/VerseTests/MyModule/V11"
 
 assert:
     TestUtils.GetVersePathsOfModuleScopedInstances(h) = array:
-        "/verse.org/VerseTests/MyModule/V11"
+        "/Verse.org/VerseTests/MyModule/V11"
 
 }

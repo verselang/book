@@ -1,0 +1,30 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Indexing a <native> nested map field with an int key outside int64, to set an element of the inner map,
+# is a runtime error. VValue to C++ conversions check bounds (e.g. the
+# int64 range) and report errors through `FOpResult::Error`, which is a runtime error
+# (an error, not a failure); the native map's key is a C++ int64. The test
+# library's native_deeply_mutable holds `var MapMap:[int][int]int` as a native field. On the BPVM,
+# computing the key already overflows, which is also a runtime
+# error. Tests/Native/VarFieldOutsideInt64.versetest does the same for native int fields, and
+# Tests/NativeDeepMutability.versetest sets nested native map elements with keys in range.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+P32()<computes>:int = 4294967296
+
+assert_runtime_error:
+    N := native_deeply_mutable{MapMap := map{1 => map{2 => 3}}}
+    set N.MapMap[P32() * P32()][2] = 5
+
+assert_runtime_error:
+    N := native_deeply_mutable{MapMap := map{1 => map{2 => 3}}}
+    set N.MapMap[-P32() * P32() * 2 - 1][2] = 5
+
+# With the same keys inside int64, the write succeeds and reads back.
+assert:
+    N := native_deeply_mutable{MapMap := map{P32() => map{2 => 3}}}
+    set N.MapMap[P32()][2] = 5
+    N.MapMap[P32()][2] = 5
+    N.MapMap[P32()].Length = 1

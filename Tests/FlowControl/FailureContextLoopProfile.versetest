@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Expressions that the VVM code generator must classify when they appear inside a failure
+# context (an `if` condition): a `loop` ended by `break`, and a `profile` block.
+# `loop` repeats until `break`; `block` evaluates to its last
+# expression; `profile` evaluates its body and returns the body's value
+# (Tests/profile_simple.versetest, `innerValue := profile(...)`).
+
+assert:
+    R := if (Y := block{loop{break}; 3}, Y = 3) {true} else {false}
+    R?
+
+assert:
+    R := if (Y := block{var Z:int = 1; loop{set Z += 1; if (Z > 3) {break}}; Z}, Y = 4) {true} else {false}
+    R?
+
+assert:
+    R := if (Y := block{loop{break}; 3}, Y = 4) {false} else {true}
+    R?
+
+assert:
+    R := if (P := profile("Condition"){2}, P > 1) {true} else {false}
+    R?
+
+assert:
+    R := if (P := profile("Condition"){2}, P > 5) {false} else {true}
+    R?

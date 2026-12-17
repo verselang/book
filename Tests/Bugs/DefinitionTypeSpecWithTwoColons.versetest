@@ -1,0 +1,10 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# In `P:p:s=k` the left-hand side of `=` is already the type spec `p:s`, so `P` isn't moved into it. Moving it made a
+# type spec with three children, which the pretty-printer used by `stub` can't print.
+assert_semantic_error(3560){ stub{P:p:s=k} }
+assert_semantic_error(3601, 3549){ P:int:float = 0 }
+assert_semantic_error(3601, 3549){ P:int:float := 0 }
+
+assert_valid{ P:int = 0; Q:int := 1 }

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Test a recursive function.
 fac_recursive(x:int):int=
@@ -75,3 +76,38 @@ assert{isEven(6) = true}
 assert{isOdd(6) = false}
 assert{isEven(7) = false}
 assert{isOdd(7) = true }
+
+verse_vm_only:
+    # Exhausting the Verse frame stack must report a runtime error. Keep the
+    # recursion finite so disabling the limit makes the assertion fail as well.
+    StackDepth(N:int)<transacts>:int =
+        if (N = 0):
+            0
+        else:
+            StackDepth(N - 1) + 1
+
+    assert_runtime_error("StackOverflow"):
+        StackDepth(1000000)
+
+    # A runtime error must restore the stack for subsequent execution.
+    assert{StackDepth(100) = 100}
+
+    # The error must also propagate through an active failure context.
+    assert_runtime_error("StackOverflow"):
+        if:
+            StackDepth(1000000) = 1000000
+
+    assert{StackDepth(100) = 100}
+
+    stack_depth_method := class:
+        Count(N:int):int =
+            if (N = 0):
+                0
+            else:
+                Count(N - 1) + 1
+
+    # Exercise method calls, which pass a receiver in addition to arguments.
+    assert_runtime_error("StackOverflow"):
+        stack_depth_method{}.Count(1000000)
+
+    assert{stack_depth_method{}.Count(100) = 100}

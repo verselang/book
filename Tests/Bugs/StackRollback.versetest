@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+WriteThenFail()<transacts>:void =
+    if (StackRollback.WriteStackInt(42), false?) {}
+
+verse_vm_only{
+assert:
+    if (IsAutoRTFMEnabled[]):
+        StackRollback.WithStackInt(WriteThenFail) = 0
+} #verse_vm_only

@@ -1,0 +1,44 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Super.versetest establishes that `(super:)` may not qualify the special identifiers `Self` and
+# `super` (3552), and that `true` and `false` are special identifiers as well.
+# Explicit qualifiers disambiguate definitions that shadow each other; the special
+# identifiers are not definitions of any class, so a class qualifier on them is rejected the same way.
+
+# (super:) on `true` and `false` inside a method (Super.versetest covers them at module scope only).
+assert_semantic_error(3552):
+    b := class{}
+    c := class(b):
+        F():logic = (super:)true
+
+assert_semantic_error(3552):
+    b := class{}
+    c := class(b):
+        F():logic = (super:)false
+
+# A class qualifier on the special identifiers.
+assert_semantic_error(3552):
+    c := class{}
+    F():logic = (c:)true
+
+assert_semantic_error(3552):
+    c := class{}
+    F():logic = (c:)false
+
+assert_semantic_error(3552):
+    c := class:
+        F():c = (c:)Self
+
+assert_semantic_error(3552):
+    b := class{}
+    c := class(b):
+        F():type = (c:)super
+
+# Control: the unqualified forms are valid.
+assert_valid:
+    b := class{}
+    c := class(b):
+        F():logic = true
+        G():c = Self
+        H():type = super

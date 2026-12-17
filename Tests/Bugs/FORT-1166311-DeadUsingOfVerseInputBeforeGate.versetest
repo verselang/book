@@ -1,0 +1,35 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `/Verse.org/Input` is gated with @available at 40.00, but projects uploaded before that carry
+# `using { /Verse.org/Input }` from before `using` enforced module gates (UE-384188).
+# It is accepted as importing nothing instead of failing the project.
+assert_valid:
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3999):
+        snippet:
+            using { /Verse.org/Input }
+            F<public>():int = 1
+
+# Below the gate the `using` imports nothing even where the module exists.
+assert_semantic_error(3506):
+    vpackage(P1, /Verse.org, ?Scope:=PublicAPI):
+        snippet:
+            Input<public> := module:
+                Answer<public>:int = 42
+
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3999, ?Dependencies:=(P1)):
+        snippet:
+            using { /Verse.org/Input }
+            F<public>():int = Answer
+
+# At the gate the exemption is off, so the `using` imports the module.
+assert_valid:
+    vpackage(P1, /Verse.org, ?Scope:=PublicAPI):
+        snippet:
+            Input<public> := module:
+                Answer<public>:int = 42
+
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4000, ?Dependencies:=(P1)):
+        snippet:
+            using { /Verse.org/Input }
+            F<public>():int = Answer

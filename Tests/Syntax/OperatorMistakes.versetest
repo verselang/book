@@ -1,0 +1,62 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Operators from other languages that Verse spells differently. Each is rejected by the parser
+# with the diagnostic named in the comment (the S-codes are defined in VerseGrammar.h).
+#
+
+# Comparison is `=`, not `==` (grammar: Eq := NotEq {Space ('=') Scan NotEq}).
+assert_syntax_error(<#S65#>3100){"a == b"}
+
+# Compound assignment needs `set` (a bare X += 1 is a syntax error that asks for `set`).
+assert_syntax_error(<#S66#>3100){"X += 1"}
+assert_syntax_error(<#S66#>3100){"X -= 1"}
+assert_syntax_error(<#S66#>3100){"X *= 1"}
+assert_syntax_error(<#S66#>3100){"X /= 1"}
+assert_valid_syntax             {"set X += 1"}
+
+# Logical operators are the keywords `and`, `or` and `not` (the grammar's Not, And and Or).
+assert_syntax_error(<#S62#>3100){"!a"}
+assert_syntax_error(<#S62#>3100){"a \&\& b"}
+assert_syntax_error(<#S62#>3100){"a || b"}
+assert_valid_syntax             {"not a and b or c"}
+
+# Line comments start with `#` (grammar: LineCmt := "#" ...).
+assert_syntax_error(<#S68#>3100){"a // b"}
+
+# `with` introduces a specifier list (grammar: Specs := [ScanKey "with" Key] '<' ...).
+assert_syntax_error(<#S78#>3100){"a with b"}
+assert_syntax_error(<#S79#>3100){"F with \<a b():void = \{\}"}
+
+# A compound assignment needs a right-hand side (3104 ErrSyntax_DanglingEquals).
+assert_syntax_error(3104){"set X +=\n"}
+assert_syntax_error(3104){"set X -=\n"}
+assert_syntax_error(3104){"set X *=\n"}
+assert_syntax_error(3104){"set X /=\n"}
+
+# Several conditions in a `where` clause are not implemented (3101 ErrSyntax_Unimplemented).
+assert_syntax_error(3101){"X where \{a; b\}"}
+assert_valid_syntax             {"X where a:int, b:int"}
+
+# Number units other than the float `f` suffix are not implemented (BetaVerse
+# supports only f64); the rational `r` and the character `c` suffixes report 3101.
+assert_syntax_error(3101){"1r"}
+assert_syntax_error(3101){"1c"}
+
+# A definition or assignment needs a right-hand side (3104 ErrSyntax_DanglingEquals).
+assert_syntax_error(3104){"X :=\n"}
+assert_syntax_error(3104){"set X =\n"}
+
+# `=` directly followed by a unary operator is valid but warned about, since it looks like a
+# misspelled compound assignment (2301 WarnParser_SpaceBetweenEqualsAndUnary). With a space after
+# `=` there is no warning.
+assert_syntax_error(2301){"set X =-1"}
+assert_syntax_error(2301){"set X =+1"}
+assert_valid_syntax             {"set X = -1"}
+
+# The grammar recognizes `over`, `when` and `while` after an expression (Fun := Def {Space
+# ("over" | "when" | "while") Key ...}), but no BetaVerse construct uses them (the grammar includes forms
+# that BetaVerse rejects), so they are rejected as unimplemented (3101).
+assert_syntax_error(3101){"a over b"}
+assert_syntax_error(3101){"a when b"}
+assert_syntax_error(3101){"a while b"}

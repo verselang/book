@@ -1,0 +1,152 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Persistable fields whose types are declared later in the file must load.
+holder := class<final><persistable>:
+    C:c_late = c_late{}
+    OC:?c_late = false
+    AC:[]c_late = array{}
+    AOC:[]?c_late = array{}
+    OAC:?[]c_late = false
+    OOC:??c_late = false
+    AAC:[][]c_late = array{}
+    MIC:[int]c_late = map{}
+    MSOC:[string]?c_late = map{}
+    MIAC:[int][]c_late = map{}
+    TIC:tuple(int, c_late) = (0, c_late{})
+    TOCI:tuple(?c_late, int) = (false, 0)
+    OTCI:?tuple(c_late, int) = false
+    ATIOC:[]tuple(int, ?c_late) = array{}
+    S:s_late = s_late{}
+    OS:?s_late = false
+    AOS:[]?s_late = array{}
+    MIS:[int]s_late = map{}
+    TSI:tuple(s_late, int) = (s_late{}, 0)
+    E:e_late = e_late.A
+    OE:?e_late = false
+    AOE:[]?e_late = array{}
+    MIE:[int]e_late = map{}
+    MEI:[e_late]int = map{}
+    TEI:tuple(e_late, int) = (e_late.A, 0)
+    Chain:?chain_a_late = false
+
+c_late := class<final><persistable><computes>:
+    X:int = 1
+
+s_late := struct<persistable>:
+    Y:int = 2
+
+e_late := enum<persistable>:
+    A
+    B
+
+chain_a_late := class<final><persistable><computes>:
+    B:?chain_b_late = false
+
+chain_b_late := class<final><persistable><computes>:
+    Z:int = 3
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{C := c_late{X := 7}}], holder]
+    V.C.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{OC := option{c_late{X := 7}}}], holder]
+    V.OC?.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{AC := array{c_late{X := 7}}}], holder]
+    V.AC[0].X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{AOC := array{option{c_late{X := 7}}, false}}], holder]
+    V.AOC[0]?.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{OAC := option{array{c_late{X := 7}}}}], holder]
+    V.OAC?[0].X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{OOC := option{option{c_late{X := 7}}}}], holder]
+    V.OOC??.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{AAC := array{array{c_late{X := 7}}}}], holder]
+    V.AAC[0][0].X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{MIC := map{1 => c_late{X := 7}}}], holder]
+    V.MIC[1].X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{MSOC := map{"k" => option{c_late{X := 7}}}}], holder]
+    V.MSOC["k"]?.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{MIAC := map{1 => array{c_late{X := 7}}}}], holder]
+    V.MIAC[1][0].X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{TIC := (1, c_late{X := 7})}], holder]
+    V.TIC(1).X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{TOCI := (option{c_late{X := 7}}, 1)}], holder]
+    V.TOCI(0)?.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{OTCI := option{(c_late{X := 7}, 1)}}], holder]
+    V.OTCI?(0).X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{ATIOC := array{(1, option{c_late{X := 7}})}}], holder]
+    V.ATIOC[0](1)?.X = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{S := s_late{Y := 7}}], holder]
+    V.S.Y = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{OS := option{s_late{Y := 7}}}], holder]
+    V.OS?.Y = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{AOS := array{option{s_late{Y := 7}}, false}}], holder]
+    V.AOS[0]?.Y = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{MIS := map{1 => s_late{Y := 7}}}], holder]
+    V.MIS[1].Y = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{TSI := (s_late{Y := 7}, 1)}], holder]
+    V.TSI(0).Y = 7
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{E := e_late.B}], holder]
+    V.E = e_late.B
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{OE := option{e_late.B}}], holder]
+    V.OE? = e_late.B
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{AOE := array{option{e_late.B}, false}}], holder]
+    V.AOE[0]? = e_late.B
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{MIE := map{1 => e_late.B}}], holder]
+    V.MIE[1] = e_late.B
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{MEI := map{e_late.B => 1}}], holder]
+    V.MEI[e_late.B] = 1
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{TEI := (e_late.B, 1)}], holder]
+    V.TEI(0) = e_late.B
+
+assert:
+    V := Persistence.FromJson[Persistence.ToJson[holder{Chain := option{chain_a_late{B := option{chain_b_late{Z := 7}}}}}], holder]
+    V.Chain?.B?.Z = 7

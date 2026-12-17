@@ -1,0 +1,45 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `/Verse.org/SceneGraph/UI` is gated with @available at 44.00. The module is pruned from the digests
+# of a project uploaded before that, so a `using` of the path in such a project resolves to nothing.
+# Live projects carry that `using` from when the module was still path-resolvable, so it is accepted
+# as importing nothing instead of failing the project.
+assert_valid:
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Verse.org/SceneGraph/UI }
+            F<public>():int = 1
+
+# At the gate the path has to resolve like any other.
+assert_semantic_error(3587):
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/SceneGraph/UI }
+            F<public>():int = 1
+
+# Only that path is exempt.
+assert_semantic_error(3587):
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            using { /Verse.org/SceneGraph/UX }
+            F<public>():int = 1
+
+# Nothing is exempt in a qualifier: the exemption is limited to `using` clauses.
+assert_semantic_error(3587):
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4300):
+        snippet:
+            F<public>():int = (/Verse.org/SceneGraph/UI:)Answer
+
+# The exemption does not look at whether the path resolves: below the gate the `using` imports nothing
+# even where the module exists, so such a project cannot reach the module through this path.
+assert_semantic_error(3506):
+    vpackage(P1, /Verse.org/SceneGraph, ?Scope:=PublicAPI):
+        snippet:
+            UI<public> := module:
+                Answer<public>:int = 42
+
+    vpackage(P0, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4300, ?Dependencies:=(P1)):
+        snippet:
+            using { /Verse.org/SceneGraph/UI }
+            F<public>():int = Answer

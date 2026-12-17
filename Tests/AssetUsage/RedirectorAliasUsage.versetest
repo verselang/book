@@ -1,0 +1,108 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Asset reflection turns a UObjectRedirector into deprecated aliases of the renamed asset's definitions (see
+# FInstancedAssetQueryOutput::AddRedirectorFragment). User code that only refers to such an alias must still pull in the
+# destination asset. The redirector asset itself is only recorded when the asset registry knows it, and this harness has
+# no assets; that half is covered by Verse.Assets.RedirectorDependencyTracking in the VerseAssetTests plugin.
+# The user definitions below are @deprecated themselves so that using the deprecated aliases doesn't raise
+# use-of-deprecated-definition warnings.
+assert_used_assets<depends_on_library>:
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?PackageType:=Assets, ?Scope:=InternalUser, ?EnableAssetRedirectorReflection:=true, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Native }
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+
+            mesh_component<epic_internal> := class((/Verse.org/Tests/VerseTestScriptCmd:)asset):
+
+            Meshes<epic_internal> := module:
+                NewMesh<epic_internal> := class(mesh_component):
+                    Mesh:(/Verse.org/Tests/VerseTestScriptCmd:)asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Meshes/NewMesh")
+                NewMesh_asset<epic_internal>:(/Verse.org/Tests/VerseTestScriptCmd:)asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Meshes/NewMesh_asset")
+
+            # Redirectors:
+            OldMeshes<epic_internal> := module:
+                @deprecated{Message := "This asset has been renamed or moved."}
+                OldMesh<epic_internal> := (/Verse.org/VerseTests/AssetUsage:)Meshes.NewMesh
+
+                @deprecated{Message := "This asset has been renamed or moved."}
+                OldMesh_asset<epic_internal>:(/Verse.org/Tests/VerseTestScriptCmd:)asset = (/Verse.org/VerseTests/AssetUsage:)Meshes.NewMesh_asset
+    expected_used_assets:= array{} # Asset packages are not Content packages so their compilation has no consequence on used asset dependencies
+
+
+    # Instantiation and return type through the class alias
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            @deprecated{Message := "Test only."}
+            instantiates_through_alias := class:
+                MakeMesh():OldMeshes.OldMesh = OldMeshes.OldMesh{}
+    expected_used_assets:= array:
+        "/TestAssetPath/Meshes/NewMesh"
+
+
+    # Class alias used in type positions only
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            @deprecated{Message := "Test only."}
+            annotates_with_alias := class:
+                MaybeMesh:?OldMeshes.OldMesh = false
+                Describe(Mesh:OldMeshes.OldMesh):void = {}
+    expected_used_assets:= array:
+        "/TestAssetPath/Meshes/NewMesh"
+
+
+    # Subclassing through the class alias
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            @deprecated{Message := "Test only."}
+            derives_from_alias := class(OldMeshes.OldMesh):
+    expected_used_assets:= array:
+        "/TestAssetPath/Meshes/NewMesh"
+
+
+    # User-defined alias of the redirector alias
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            @deprecated{Message := "Test only."}
+            my_mesh := OldMeshes.OldMesh
+            @deprecated{Message := "Test only."}
+            aliases_the_alias := class:
+                MakeMesh():my_mesh = my_mesh{}
+    expected_used_assets:= array:
+        "/TestAssetPath/Meshes/NewMesh"
+
+
+    # The _asset alias resolves to the renamed MakeAsset variable
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            @deprecated{Message := "Test only."}
+            uses_asset_alias := class:
+                Mesh:asset = OldMeshes.OldMesh_asset
+    expected_used_assets:= array:
+        "/TestAssetPath/Meshes/NewMesh_asset"
+
+
+    # Both alias kinds from one definition
+    vpackage(UserCode, /Verse.org/VerseTests/AssetUsage, ?Scope:=InternalUser, ?Dependencies:=("UserCode/Assets", "VerseTestScript/VerseTestScriptCore")):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+            using { /Verse.org/VerseTests/AssetUsage }
+            @deprecated{Message := "Test only."}
+            uses_both_aliases := class:
+                Component:OldMeshes.OldMesh = OldMeshes.OldMesh{}
+                Mesh:asset = OldMeshes.OldMesh_asset
+    expected_used_assets:= array:
+        "/TestAssetPath/Meshes/NewMesh",
+        "/TestAssetPath/Meshes/NewMesh_asset"

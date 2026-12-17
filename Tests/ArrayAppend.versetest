@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -26,6 +27,114 @@ assert:
         # TODO (SOL-9022): This doesn't produce the same result as the non-native array. Either it should or we should runtime error.
         # N.ArrayArray = array{array{0}}
 } # verse_vm_only
+
+# Result-producing += with an effectful RHS must append in place, not replace the array.
+# Each test holds an element reference across the append and saves the expression result: the outer write
+# must reach the current array, while the saved result must remain a frozen snapshot after later mutations.
+# These are the three distinct VVM codegen paths: RefSet, SetField, and CallSet.
+verse_vm_only {
+append_result_holder := class:
+    var Values:[]int = array{1}
+    var Calls:int = 0
+    Rhs()<transacts>:[]int =
+        set Calls += 1
+        array{2}
+
+# RefSet: local var.
+assert:
+    Effects := append_result_holder{}
+    var Values:[]int = array{1}
+    var Snapshot:[]int = array{}
+    if (set Values[0] = block:
+        set Snapshot = set Values += Effects.Rhs()
+        9
+    ) {}
+    set Values += array{3}
+    Values = array{9, 2, 3} and Snapshot = array{1, 2} and Effects.Calls = 1
+
+# SetField: class var.
+assert:
+    H := append_result_holder{}
+    var Snapshot:[]int = array{}
+    if (set H.Values[0] = block:
+        set Snapshot = set H.Values += H.Rhs()
+        9
+    ) {}
+    set H.Values += array{3}
+    H.Values = array{9, 2, 3} and Snapshot = array{1, 2} and H.Calls = 1
+
+# CallSet: map entry.
+assert:
+    Effects := append_result_holder{}
+    var Values:[int][]int = map{0 => array{1}}
+    var Snapshot:[]int = array{}
+    if (set Values[0][0] = block:
+        if (Result := set Values[0] += Effects.Rhs()):
+            set Snapshot = Result
+        9
+    ) {}
+    if (set Values[0] += array{3}) {}
+    Values[0] = array{9, 2, 3} and Snapshot = array{1, 2} and Effects.Calls = 1
+
+# The store resumes a task awaiting the var before it returns; the result is the array the append produced, without
+# what the resumed task appends.
+append_awaited_holder := class:
+    var Values:[]int = array{1}
+
+AppendWhenAppended(H:append_awaited_holder)<suspends>:void =
+    await{H.Values.Length = 2}
+    set H.Values += array{3}
+
+assert:
+    H := append_awaited_holder{}
+    spawn { AppendWhenAppended(H) }
+    Result := (set H.Values += array{2})
+    Result = array{1, 2} and H.Values = array{1, 2, 3}
+
+# The same when the resumed task writes an element.
+WriteWhenAppended(H:append_awaited_holder)<suspends>:void =
+    await{H.Values.Length = 2}
+    if (set H.Values[0] = 9) {}
+
+assert:
+    H := append_awaited_holder{}
+    spawn { WriteWhenAppended(H) }
+    Result := (set H.Values += array{2})
+    Result = array{1, 2} and H.Values = array{9, 2}
+
+# The same through a map entry.
+append_awaited_map_holder := class:
+    var Entries:[int][]int = map{0 => array{1}}
+
+AppendEntryWhenAppended(H:append_awaited_map_holder)<suspends>:void =
+    await{H.Entries[0].Length = 2}
+    if (set H.Entries[0] += array{3}) {}
+
+assert:
+    H := append_awaited_map_holder{}
+    spawn { AppendEntryWhenAppended(H) }
+    if (Result := set H.Entries[0] += array{2}):
+        Result = array{1, 2}
+    H.Entries[0] = array{1, 2, 3}
+
+# The same for a local var, awaited in a branch.
+local_append_results := class:
+    var Result:[]int = array{}
+    var Values:[]int = array{}
+
+LocalAppendWhileAwaited(Out:local_append_results)<suspends>:void =
+    var Values:[]int = array{1}
+    branch:
+        await{Values.Length = 2}
+        set Values += array{3}
+    set Out.Result = (set Values += array{2})
+    set Out.Values = Values
+
+assert:
+    Out := local_append_results{}
+    spawn { LocalAppendWhileAwaited(Out) }
+    Out.Result = array{1, 2} and Out.Values = array{1, 2, 3}
+}
 
 assert:
     N := native_deeply_mutable{Array := array{1,2,3}}
@@ -96,7 +205,7 @@ box := class:
     var X:[]int = array{}
 
 WaitForChanges(Box:box)<suspends>:void =
-    when(Box.X):
+    when(Box.X.Length > 0):
         set Box.Count += 1
 
 assert:
@@ -104,7 +213,7 @@ assert:
     spawn:
         WaitForChanges(Box)
     set Box.X += (2, 3)
-    Box.Count = 2
+    Box.Count = 1
 
 } # verse_vm_only
 

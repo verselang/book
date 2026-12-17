@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# ToDiagnostic of a struct whose field has type `any` prints the value the field holds, like a field of the
+# value's own type. Tests/Intrinsics/ToDiagnostic.versetest establishes the struct form
+# `(/path:)name{Field := Value, ...}` ("Structs") and the forms of ints and logic values ("Integers",
+# "Booleans"); a `diagnostic` is a log-only description of any value.
+# On the BPVM an `any` field is a dynamically typed property, which this prints through its runtime type.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+any_field_struct := struct:
+    A:any = 5
+
+any_and_int_struct := struct:
+    A:any = true
+    B:int = 2
+
+assert:
+    ToDiagnostic(any_field_struct{}).String = "(/Verse.org/VerseTests:)any_field_struct\{A := 5\}"
+
+assert:
+    ToDiagnostic(any_field_struct{A := 42}).String = "(/Verse.org/VerseTests:)any_field_struct\{A := 42\}"
+
+assert:
+    ToDiagnostic(any_and_int_struct{}).String = "(/Verse.org/VerseTests:)any_and_int_struct\{A := true, B := 2\}"

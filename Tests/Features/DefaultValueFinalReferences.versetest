@@ -1,0 +1,27 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Restrictions on <final> fields referenced from the default value of another data member, beyond
+# those in DefaultValueAssignment.versetest. That file establishes that an instance field initializer
+# may only read a <final> field with a default value that precedes it in the same class body, and
+# that a violation is reported as 3502.
+
+# A <final> field's default value may not read the field itself: a field does not precede itself.
+assert_semantic_error(3502):
+    c0 := class:
+        M0<final>:int = M0 + 1
+
+# A <final> field inherited from a superclass may not be read: it is initialized by the superclass
+# constructor, which runs after this class's field initializers (DefaultValueAssignment.versetest
+# covers the non-<final> inherited field, which is rejected for not being <final>).
+assert_semantic_error(3502):
+    c1 := class:
+        M0<final>:int = 1
+    c2 := class(c1):
+        M1:int = M0
+
+# Control: the same field read from within its own class body is accepted.
+assert_valid:
+    c3 := class:
+        M0<final>:int = 1
+        M1:int = M0

@@ -1,0 +1,71 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# UE-395681: storing the task of a spawned parametric coroutine crashed in BPVM.
+#
+# BPVM erases type parameters, so the IR generator wraps a call to a parametric
+# coroutine in a coercion to the instantiated type. Inside `spawn` that wrapper sat
+# between the spawn and the invocation, and codegen stored the task in the wrapper's
+# temp instead of the spawn's destination. The spawned call's value is never
+# produced (the `spawn`'s value is the task, recovered and coerced when awaited), so
+# the IR generator now emits the spawned call without a result coercion. Each test
+# stores the task of a spawned parametric call and awaits it to prove the task was
+# stored; the shapes cover the ways the spawned call is generated.
+#
+# Original report: `AwaitTask := spawn { Device.SpawnedEvent.Await() }` on a
+# Fortnite server, where SpawnedEvent is a listenable(agent).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Concurrency }
+
+payload_class := class:
+    Value:int
+    GetValue():int = Value
+
+int_ref := class:
+    var Contents:int = 0
+
+# Native parametric callee through an interface receiver, the shape of the original report.
+# Natives take their prototype from the base overridden definition. The task is still pending
+# when awaited, as in the report.
+AwaitViaInterface(A:awaitable(payload_class), Result:int_ref)<suspends>:void =
+    T := spawn { A.Await() }
+    X := T.Await()
+    set Result.Contents = X.GetValue()
+
+assert:
+    E := event(payload_class){}
+    Result := int_ref{}
+    spawn{AwaitViaInterface(E, Result)}
+    CoroUtils.Tick(1)
+    E.Signal(payload_class{Value := 42})
+    CoroUtils.Tick(1)
+    Result.Contents = 42
+
+# Verse-defined parametric callee, which takes its prototype from its own definition. The
+# argument still has to be coerced to the erased parameter type even though the result is not.
+Identity(X:t where t:type)<suspends>:t = X
+
+AwaitIdentity(Result:int_ref)<suspends>:void =
+    T := spawn { Identity(5) }
+    set Result.Contents = T.Await()
+
+assert:
+    Result := int_ref{}
+    spawn{AwaitIdentity(Result)}
+    CoroUtils.Tick(1)
+    Result.Contents = 5
+
+# A `spawn` nested in the spawned call's argument: the inner spawned call is generated the same
+# way while the outer call's argument is generated normally.
+AwaitTaskArg(T:task(int))<suspends>:int = T.Await()
+
+NestedSpawnArgument(Result:int_ref)<suspends>:void =
+    T := spawn { AwaitTaskArg(spawn { Identity(6) }) }
+    set Result.Contents = T.Await()
+
+assert:
+    Result := int_ref{}
+    spawn{NestedSpawnArgument(Result)}
+    CoroUtils.Tick(1)
+    Result.Contents = 6

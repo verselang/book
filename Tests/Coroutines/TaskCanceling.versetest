@@ -1,0 +1,34 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `task.Canceling[]` succeeds only while a task is executing a cancel. Per the phase rules documented on
+# `task` (Engine/Source/Runtime/Solaris/VerseNative/Verse/Concurrency/Task.native.verse): an active task is
+# not canceling, and a task canceled with no `defer` code skips the "Canceling" phase and goes straight to
+# "Canceled". SpawnAndTask.versetest covers the other phase queries.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Restricted }
+using { /Verse.org/Concurrency }
+
+WaitForever()<suspends>:void =
+    loop:
+        CoroUtils.WaitTicks(1)
+
+TaskCancelingPhase():void =
+    Task1:task(void) = spawn{WaitForever()}
+    CoroUtils.Tick(1)
+    if (Task1.Canceling[]):
+        CoroUtils.LogEvent("canceling-while-active")
+    if (Task1.Active[]):
+        CoroUtils.LogEvent("active")
+    spawn{Task1.Cancel()}
+    CoroUtils.Tick(1)
+    if (Task1.Canceling[]):
+        CoroUtils.LogEvent("canceling-after-cancel")
+    if (Task1.Canceled[]):
+        CoroUtils.LogEvent("canceled")
+
+assert:
+    TaskCancelingPhase()
+    # Events within a tick are concatenated and each tick adds a ",".
+    CoroUtils.GetEventLogString() = ",active,canceled"

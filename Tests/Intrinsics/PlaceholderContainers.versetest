@@ -1,0 +1,352 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Arrays, strings, maps, options, tuples, structs and logic values that are placeholders, are indexed by placeholders or
+# hold placeholders. Code that needs the missing part waits for it. Every expected value is what the same code gives
+# when each binding directly follows its MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# An index that waits in the assert's own failure context, where its failure would fail the assert.
+assert:
+    A:[]int = array{10, 20, 30}
+    I := MakePlaceholder(int)
+    E := A[I]
+    I = 1
+    E = 20
+
+PlaceholderElementOr(Elements:[]int, Index:int, Default:int)<transacts>:int =
+    if (Element := Elements[Index]) then Element else Default
+
+# Whether an index is in range is decided only once the index, or the array, is known.
+assert:
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    A := MakePlaceholder([]int)
+    InRange := PlaceholderElementOr(array{10, 20, 30}, I, -1)
+    OutOfRange := PlaceholderElementOr(array{10, 20, 30}, J, -1)
+    FromPlaceholderArray := PlaceholderElementOr(A, 0, -1)
+    PastPlaceholderArray := PlaceholderElementOr(A, 1, -1)
+    I = 2
+    J = 3
+    A = array{7}
+    InRange = 30
+    OutOfRange = -1
+    FromPlaceholderArray = 7
+    PastPlaceholderArray = -1
+
+# Both the array and the index are placeholders. The index arrives first, so the lookup waits once, on the array. The
+# other order is in Bugs/2026-11-17-PlaceholderLeniencyDefects.versetest.
+assert:
+    I := MakePlaceholder(int)
+    A := MakePlaceholder([]int)
+    R := PlaceholderElementOr(A, I, -1)
+    I = 1
+    A = array{7, 8}
+    R = 8
+
+# An array literal that holds placeholders: an element read gives the placeholder, which the sum then waits on, and
+# the whole array equals its strict value once the elements are bound.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    A := array{X, 5, Y}
+    L := A.Length
+    Sum := A[0] + A[1] + A[2]
+    Y = 2
+    X = 1
+    L = 3
+    Sum = 8
+    A = array{1, 5, 2}
+
+# Concatenation waits for both arrays, on either side, and the length of its result waits for the concatenation.
+assert:
+    A := MakePlaceholder([]int)
+    B := MakePlaceholder([]int)
+    AB := A + B
+    BA := B + A + array{9}
+    L := AB.Length
+    B = array{3}
+    A = array{1, 2}
+    AB = array{1, 2, 3}
+    BA = array{3, 1, 2, 9}
+    L = 3
+
+# A placeholder array of arrays, indexed twice, the second time by a placeholder.
+assert:
+    Rows := MakePlaceholder([][]int)
+    I := MakePlaceholder(int)
+    Cell := Rows[1][I]
+    RowLength := Rows[0].Length
+    Rows = array{array{1}, array{2, 3}}
+    I = 1
+    Cell = 3
+    RowLength = 1
+
+PlaceholderSliceOr(Elements:[]int, Start:int, Stop:int)<transacts>:[]int =
+    if (Slice := Elements.Slice[Start, Stop]) then Slice else array{}
+
+# A slice waits for its array, its start or its stop, and fails late when the stop turns out to be past the end.
+assert:
+    A := MakePlaceholder([]int)
+    Start := MakePlaceholder(int)
+    Stop := MakePlaceholder(int)
+    FromPlaceholderArray := PlaceholderSliceOr(A, 1, 3)
+    FromStart := PlaceholderSliceOr(array{1, 2, 3, 4}, Start, 3)
+    PastEnd := PlaceholderSliceOr(array{1, 2, 3, 4}, 0, Stop)
+    A = array{5, 6, 7, 8}
+    Start = 2
+    Stop = 9
+    FromPlaceholderArray = array{6, 7}
+    FromStart = array{3}
+    PastEnd = array{}
+
+# A native function that needs the elements waits for a placeholder inside its array argument.
+assert:
+    X := MakePlaceholder(int)
+    A := array{1, X, 3}
+    Found := if (I := A.Find[2]) then I else -1
+    NotFound := if (I := A.Find[4]) then I else -1
+    X = 2
+    Found = 1
+    NotFound = -1
+
+# Native functions that take whole containers: each waits for a placeholder array, map or string it is given, and
+# Join for a placeholder string among the elements of its array.
+assert:
+    A := MakePlaceholder([]int)
+    X := MakePlaceholder(int)
+    M := MakePlaceholder([int]string)
+    N := MakePlaceholder([int]string)
+    S := MakePlaceholder(string)
+    Separator := MakePlaceholder(string)
+    Arrays := Concatenate(A, array{X})
+    Maps := ConcatenateMaps(M, N)
+    Joined := Join(array{"a", S}, Separator)
+    X = 3
+    A = array{1}
+    N = map{2 => "b"}
+    M = map{1 => "a"}
+    Separator = "-"
+    S = "b"
+    Arrays = array{1, 3}
+    Maps = map{1 => "a", 2 => "b"}
+    Joined = "a-b"
+
+PlaceholderVarElementOr(Index:int, Default:int)<transacts>:int =
+    var Elements:[]int = array{10, 20}
+    set Elements += array{30}
+    if (Element := Elements[Index]) then Element else Default
+
+PlaceholderVarValueOr(Key:int, Default:int)<transacts>:int =
+    var Values:[int]int = map{1 => 10}
+    if (set Values[2] = 20) {}
+    if (Value := Values[Key]) then Value else Default
+
+# A `var` array and a `var` map, read at a placeholder index and key after they have been written to.
+assert:
+    I := MakePlaceholder(int)
+    J := MakePlaceholder(int)
+    K := MakePlaceholder(int)
+    L := MakePlaceholder(int)
+    InRange := PlaceholderVarElementOr(I, -1)
+    OutOfRange := PlaceholderVarElementOr(J, -1)
+    Found := PlaceholderVarValueOr(K, -1)
+    NotFound := PlaceholderVarValueOr(L, -1)
+    L = 3
+    K = 2
+    J = 3
+    I = 2
+    InRange = 30
+    OutOfRange = -1
+    Found = 20
+    NotFound = -1
+
+# A placeholder string is an array of characters: concatenation, length and indexing wait for it.
+assert:
+    S := MakePlaceholder(string)
+    T := MakePlaceholder(string)
+    ST := S + T
+    Suffixed := S + "!"
+    L := ST.Length
+    C := S[1]
+    T = "cd"
+    S = "ab"
+    ST = "abcd"
+    Suffixed = "ab!"
+    L = 4
+    C = 'b'
+
+# A placeholder character held by a string, and compared in a condition.
+assert:
+    C := MakePlaceholder(char)
+    S := array{C, 'b'}
+    IsA := if (C = 'a') then 1 else 0
+    C = 'a'
+    S = "ab"
+    IsA = 1
+
+# String interpolation waits for every interpolated value, of whatever type.
+assert:
+    S := MakePlaceholder(string)
+    I := MakePlaceholder(int)
+    F := MakePlaceholder(float)
+    Text := "{S}:{I}:{F}"
+    Converted := ToString(I)
+    I = 7
+    F = 1.5
+    S = "x"
+    Text = "x:7:1.500000"
+    Converted = "7"
+
+PlaceholderLookupOr(Names:[int]string, Key:int)<transacts>:string = if (Name := Names[Key]) then Name else "none"
+
+# A lookup waits for its key or for its map, and fails late when the key turns out to be missing.
+assert:
+    K := MakePlaceholder(int)
+    Missing := MakePlaceholder(int)
+    M := MakePlaceholder([int]string)
+    Found := PlaceholderLookupOr(map{1 => "one", 2 => "two"}, K)
+    NotFound := PlaceholderLookupOr(map{1 => "one", 2 => "two"}, Missing)
+    FromPlaceholderMap := PlaceholderLookupOr(M, 3)
+    L := M.Length
+    K = 2
+    Missing = 5
+    M = map{3 => "three"}
+    Found = "two"
+    NotFound = "none"
+    FromPlaceholderMap = "three"
+    L = 1
+
+# Both the map and the key are placeholders, bound in either order.
+assert:
+    K := MakePlaceholder(int)
+    M := MakePlaceholder([int]string)
+    R := PlaceholderLookupOr(M, K)
+    M = map{3 => "three"}
+    K = 3
+    R = "three"
+
+assert:
+    K := MakePlaceholder(int)
+    M := MakePlaceholder([int]string)
+    R := PlaceholderLookupOr(M, K)
+    K = 3
+    M = map{3 => "three"}
+    R = "three"
+
+# A map literal with a placeholder key and a placeholder value: every lookup in it needs the key, whichever entry it
+# finds.
+assert:
+    K := MakePlaceholder(int)
+    V := MakePlaceholder(string)
+    M := map{K => "k", 10 => V}
+    AtK := PlaceholderLookupOr(M, 4)
+    AtTen := PlaceholderLookupOr(M, 10)
+    V = "v"
+    K = 4
+    AtK = "k"
+    AtTen = "v"
+
+PlaceholderCountOr(Counts:[string]int, Key:string)<transacts>:int = if (Count := Counts[Key]) then Count else 0
+
+# A key that is itself a container.
+assert:
+    K := MakePlaceholder(string)
+    M := MakePlaceholder([string]int)
+    FromKey := PlaceholderCountOr(map{"a" => 1, "b" => 2}, K)
+    FromMap := PlaceholderCountOr(M, "b")
+    K = "a"
+    M = map{"b" => 5}
+    FromKey = 1
+    FromMap = 5
+
+PlaceholderValueOr(Option:?int, Default:int)<transacts>:int = if (Value := Option?) then Value else Default
+
+# A query waits for a placeholder option, which turns out set or unset, and gives the placeholder that an option
+# literal holds.
+assert:
+    Set := MakePlaceholder(?int)
+    Unset := MakePlaceholder(?int)
+    X := MakePlaceholder(int)
+    FromSet := PlaceholderValueOr(Set, -1)
+    FromUnset := PlaceholderValueOr(Unset, -1)
+    FromLiteral := PlaceholderValueOr(option{X}, -1)
+    Set = option{4}
+    Unset = false
+    X = 6
+    FromSet = 4
+    FromUnset = -1
+    FromLiteral = 6
+
+# A query that waits in the assert's own failure context.
+assert:
+    O := MakePlaceholder(?int)
+    V := O?
+    Twice := V * 2
+    O = option{21}
+    Twice = 42
+
+PlaceholderSwap(Pair:tuple(int, string))<computes>:tuple(string, int) = (Pair(1), Pair(0))
+
+# Element access and a callee wait for a placeholder tuple.
+assert:
+    T := MakePlaceholder(tuple(int, string))
+    First := T(0)
+    Second := T(1)
+    Swapped := PlaceholderSwap(T)
+    T = (3, "three")
+    First = 3
+    Second = "three"
+    Swapped = ("three", 3)
+
+placeholder_vector := struct<computes>:
+    X:int = 0
+    Y:int = 0
+
+PlaceholderDot(A:placeholder_vector, B:placeholder_vector)<computes>:int = A.X * B.X + A.Y * B.Y
+
+# Field access, a callee and a comparison wait for a placeholder struct.
+assert:
+    V := MakePlaceholder(placeholder_vector)
+    W := MakePlaceholder(placeholder_vector)
+    VX := V.X
+    Dot := PlaceholderDot(V, W)
+    Same := if (V = placeholder_vector{X := 1, Y := 2}) then 1 else 0
+    W = placeholder_vector{X := 3, Y := 4}
+    V = placeholder_vector{X := 1, Y := 2}
+    VX = 1
+    Dot = 11
+    Same = 1
+
+# A struct literal that holds a placeholder. The struct is `<computes>`, and a struct has no identity and no `var`
+# field, so making one has no effect that could wait for the field's value: it holds the placeholder as a tuple
+# would, and code that reads the field waits on the placeholder itself.
+assert:
+    P := MakePlaceholder(int)
+    V := placeholder_vector{X := P, Y := 2}
+    VX := V.X
+    Dot := PlaceholderDot(V, V)
+    P = 3
+    VX = 3
+    Dot = 13
+    V = placeholder_vector{X := 3, Y := 2}
+
+PlaceholderLogicToInt(Flag:logic)<transacts>:int = if (Flag?) then 1 else 0
+
+# A query waits for a placeholder logic, and `logic{}` for the comparison it holds.
+assert:
+    T := MakePlaceholder(logic)
+    F := MakePlaceholder(logic)
+    X := MakePlaceholder(int)
+    FromTrue := PlaceholderLogicToInt(T)
+    FromFalse := PlaceholderLogicToInt(F)
+    FromComparison := PlaceholderLogicToInt(logic{X > 0})
+    T = true
+    F = false
+    X = 1
+    FromTrue = 1
+    FromFalse = 0
+    FromComparison = 1
+}

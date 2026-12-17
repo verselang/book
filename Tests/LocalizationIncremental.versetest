@@ -1,0 +1,198 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+incremental_compilation
+{
+    # Cold build: every package is compiled and records its `<localizes>` definitions and string literals.
+    vpackage(P0, /Verse.org/VerseTest, ?Scope := PublicAPI, ?Dependencies := ("Verse/Verse")):
+        snippet(?Name := "SnippetP0"):
+            Module<public> := module:
+                Greeting<public><localizes>:message = "Hello"
+                Farewell<public><localizes>(Name:string):message = "Goodbye {Name}"
+                Plain<public>:string = "Not localized"
+
+    vpackage(U0, /A, ?Scope := PublicUser, ?Dependencies := ("Verse/Verse", P0)):
+        snippet(?Name := "SnippetU0"):
+            using {/Verse.org/VerseTest}
+            UserGreeting<localizes>:message = "Welcome"
+
+    vpackage(U1, /B, ?Scope := PublicUser, ?Dependencies := ("Verse/Verse")):
+        snippet(?Name := "SnippetU1"):
+            Label:string = "No localizations yet"
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "U0", "U1" }
+
+    expected_localization_info(array{"P0"})
+    {
+        array{
+            "/Verse.org/VerseTest/Module/Greeting|Hello|SnippetP0(2,5,2,50)",
+            "/Verse.org/VerseTest/Module/Farewell|Goodbye \{Name\}|SnippetP0(3,5,3,72)"
+        }
+    }
+    expected_localization_info(array{"U0"})
+    {
+        array{
+            "/A/UserGreeting|Welcome|SnippetU0(2,1,2,44)"
+        }
+    }
+    expected_localization_info(array{"U1"}) { array{ } }
+    expected_string_info(array{"P0"})
+    {
+        array{
+            "/Verse.org/VerseTest/Module/Greeting|SnippetP0(2,5,2,13)",
+            "Hello|SnippetP0(2,5,2,50)",
+            "/Verse.org/VerseTest/Module/Farewell|SnippetP0(3,5,3,13)",
+            "Goodbye \{Name\}|SnippetP0(3,5,3,72)",
+            "Name|SnippetP0(3,33,3,37)",
+            "Not localized|SnippetP0(4,29,4,42)"
+        }
+    }
+    expected_string_info(array{"U1"})
+    {
+        array{
+            "No localizations yet|SnippetU1(1,17,1,37)"
+        }
+    }
+
+    # Editing P0 rebuilds P0 and its dependent U0, while the skipped U1 keeps its data.
+    vpackage(P0, /Verse.org/VerseTest, ?Scope := PublicAPI, ?Dependencies := ("Verse/Verse")):
+        snippet(?Name := "SnippetP0"):
+            Module<public> := module:
+                Greeting<public><localizes>:message = "Hi there"
+                Farewell<public><localizes>(Name:string):message = "Goodbye {Name}"
+                Plain<public>:string = "Still not localized"
+                Thanks<public><localizes>:message = "Thank you"
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "U0" }
+
+    expected_localization_info(array{"P0"})
+    {
+        array{
+            "/Verse.org/VerseTest/Module/Greeting|Hi there|SnippetP0(2,5,2,53)",
+            "/Verse.org/VerseTest/Module/Farewell|Goodbye \{Name\}|SnippetP0(3,5,3,72)",
+            "/Verse.org/VerseTest/Module/Thanks|Thank you|SnippetP0(5,5,5,52)"
+        }
+    }
+    expected_localization_info(array{"U0"})
+    {
+        array{
+            "/A/UserGreeting|Welcome|SnippetU0(2,1,2,44)"
+        }
+    }
+    expected_localization_info(array{"U1"}) { array{ } }
+    expected_string_info(array{"P0"})
+    {
+        array{
+            "/Verse.org/VerseTest/Module/Greeting|SnippetP0(2,5,2,13)",
+            "Hi there|SnippetP0(2,5,2,53)",
+            "/Verse.org/VerseTest/Module/Farewell|SnippetP0(3,5,3,13)",
+            "Goodbye \{Name\}|SnippetP0(3,5,3,72)",
+            "Name|SnippetP0(3,33,3,37)",
+            "Still not localized|SnippetP0(4,29,4,48)",
+            "/Verse.org/VerseTest/Module/Thanks|SnippetP0(5,5,5,11)",
+            "Thank you|SnippetP0(5,5,5,52)"
+        }
+    }
+    expected_string_info(array{"U1"})
+    {
+        array{
+            "No localizations yet|SnippetU1(1,17,1,37)"
+        }
+    }
+
+    # Adding a `<localizes>` definition to U1 rebuilds only U1, while the skipped P0 and U0 keep their data.
+    vpackage(U1, /B, ?Scope := PublicUser, ?Dependencies := ("Verse/Verse")):
+        snippet(?Name := "SnippetU1"):
+            Label:string = "Now localized"
+            Added<localizes>:message = "Added later"
+
+    build_packages{}
+    expected_rebuild_set := array{ "U1" }
+
+    expected_localization_info(array{"P0"})
+    {
+        array{
+            "/Verse.org/VerseTest/Module/Greeting|Hi there|SnippetP0(2,5,2,53)",
+            "/Verse.org/VerseTest/Module/Farewell|Goodbye \{Name\}|SnippetP0(3,5,3,72)",
+            "/Verse.org/VerseTest/Module/Thanks|Thank you|SnippetP0(5,5,5,52)"
+        }
+    }
+    expected_localization_info(array{"U0"})
+    {
+        array{
+            "/A/UserGreeting|Welcome|SnippetU0(2,1,2,44)"
+        }
+    }
+    expected_localization_info(array{"U1"})
+    {
+        array{
+            "/B/Added|Added later|SnippetU1(2,1,2,41)"
+        }
+    }
+    expected_string_info(array{"U1"})
+    {
+        array{
+            "Now localized|SnippetU1(1,17,1,30)",
+            "/B/Added|SnippetU1(2,1,2,6)",
+            "Added later|SnippetU1(2,1,2,41)"
+        }
+    }
+
+    # Removing every `<localizes>` definition from P0 and U0 clears theirs, while the skipped U1 keeps its data.
+    vpackage(P0, /Verse.org/VerseTest, ?Scope := PublicAPI, ?Dependencies := ("Verse/Verse")):
+        snippet(?Name := "SnippetP0"):
+            Module<public> := module:
+                Plain<public>:string = "Nothing localized"
+
+    vpackage(U0, /A, ?Scope := PublicUser, ?Dependencies := ("Verse/Verse", P0)):
+        snippet(?Name := "SnippetU0"):
+            using {/Verse.org/VerseTest}
+            Other:string = "Unrelated"
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "U0" }
+
+    expected_localization_info(array{"P0"}) { array{ } }
+    expected_localization_info(array{"U0"}) { array{ } }
+    expected_localization_info(array{"U1"})
+    {
+        array{
+            "/B/Added|Added later|SnippetU1(2,1,2,41)"
+        }
+    }
+    expected_string_info(array{"P0"})
+    {
+        array{
+            "Nothing localized|SnippetP0(2,29,2,46)"
+        }
+    }
+    expected_string_info(array{"U0"})
+    {
+        array{
+            "Unrelated|SnippetU0(2,17,2,26)"
+        }
+    }
+
+    # A build with no changes skips every package, and each keeps its data.
+    build_packages{}
+    expected_rebuild_set := array{ }
+
+    expected_localization_info(array{"P0", "U0", "U1"})
+    {
+        array{
+            "/B/Added|Added later|SnippetU1(2,1,2,41)"
+        }
+    }
+    expected_string_info(array{"U1"})
+    {
+        array{
+            "Now localized|SnippetU1(1,17,1,30)",
+            "/B/Added|SnippetU1(2,1,2,6)",
+            "Added later|SnippetU1(2,1,2,41)"
+        }
+    }
+}
+

@@ -1,0 +1,72 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A `defer` that raises while its task is being cancelled makes the cancellation raise.
+# Defers run during cancellation, defers registered before the cancel are run,
+# and they execute completely. `Err` aborts execution with an unhandleable runtime
+# error. The cancellation comes from losing a `race` or from `task.Cancel()`, and reaches the
+# defer either in the cancelled task itself or in a `branch` child of it.
+# VVM only: the BPVM may skip defers in cancelled arms.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+DeferErrs()<suspends>:void =
+    defer:
+        Err("defer of a cancelled task")
+    CoroUtils.WaitTicks(100)
+
+BranchDeferErrs()<suspends>:void =
+    branch:
+        defer:
+            Err("defer of a cancelled branch")
+        CoroUtils.WaitTicks(100)
+    CoroUtils.WaitTicks(100)
+
+LoseRace()<suspends>:void =
+    race:
+        DeferErrs()
+        CoroUtils.WaitTicks(1)
+
+LoseRaceWithBranch()<suspends>:void =
+    race:
+        BranchDeferErrs()
+        CoroUtils.WaitTicks(1)
+
+LoseNestedRaceWithBranch()<suspends>:void =
+    race:
+        race:
+            BranchDeferErrs()
+            CoroUtils.WaitTicks(50)
+        CoroUtils.WaitTicks(1)
+
+CancelTask()<suspends>:void =
+    T := spawn{DeferErrs()}
+    CoroUtils.WaitTicks(1)
+    T.Cancel()
+
+CancelTaskWithBranch()<suspends>:void =
+    T := spawn{BranchDeferErrs()}
+    CoroUtils.WaitTicks(1)
+    T.Cancel()
+
+verse_vm_only {
+assert_runtime_error:
+    spawn{LoseRace()}
+    CoroUtils.Tick(3)
+
+assert_runtime_error:
+    spawn{LoseRaceWithBranch()}
+    CoroUtils.Tick(3)
+
+assert_runtime_error:
+    spawn{LoseNestedRaceWithBranch()}
+    CoroUtils.Tick(3)
+
+assert_runtime_error:
+    spawn{CancelTask()}
+    CoroUtils.Tick(3)
+
+assert_runtime_error:
+    spawn{CancelTaskWithBranch()}
+    CoroUtils.Tick(3)
+}

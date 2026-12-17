@@ -1,0 +1,16 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A class field's default value may not have side effects. Effects.versetest establishes that class
+# member initializers are restricted to converging, side-effect-free code and that a violation is
+# 3582 (ErrSemantic_CannotInitDataMemberWithSideEffect, "Expressions with potential side effects
+# cannot be used when defining data-members."), and that an effect the context does not allow is
+# 3512. Features/DefaultValueAssignment.versetest establishes that an initializer may only read
+# <final> fields, 3502.
+#
+# Here the initializer assigns a sibling `var` field directly: the read of the non-final field is
+# 3502, the assignment is 3582, and its `transacts` effect is 3512.
+assert_semantic_error(3502, 3582, 3512):
+    c := class:
+        var Y:int = 0
+        X:int = (set Y = 1)

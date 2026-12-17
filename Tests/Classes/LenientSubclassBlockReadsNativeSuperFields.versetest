@@ -1,0 +1,36 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A class block of a Verse subclass of the test library's native class class_a_interface_a (test_vni.native.verse)
+# that reads the superclass's native fields: a native struct (Elem0, struct_f{Elem0 := 7}), a tuple (Elem1,
+# (8, 9.0)), an array (ConstArray, array{1, 2, 3}) and a `var` array (VarArray, array{4, 5, 6}), each given its
+# value by class_a_interface_a's own defaults.
+#
+# With UObject leniency the subclass's fields and blocks run before the superclass's (on the VVM with
+# verse.UObjectLeniency=true, class fields and blocks are
+# evaluated together, subclass before superclass), so the block reads native fields that are not yet set and
+# waits for them; the superclass constructor then sets them through the native constructor wrapper
+# (VVMInterpreter.cpp UnifyField, the FProperty case on a UObject). Without leniency the block runs after every
+# field. Either way a block runs when the instance is created and sees each field's value (as
+# Tests/Classes/LenientNativeClassBlockReadsLaterFields.versetest and Tests/LenientClassConstruction.versetest
+# establish it for fields of the class itself), so the expectations follow from the defaults above.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+native_super_reader := class(class_a_interface_a):
+    var SeenStruct:int = -1
+    var SeenTuple:int = -1
+    var SeenConst:int = -1
+    var SeenVar:int = -1
+    block:
+        set SeenStruct = Elem0.Elem0
+        set SeenTuple = Elem1(0)
+        if (C := ConstArray[0]) then set SeenConst = C
+        if (V := VarArray[2]) then set SeenVar = V
+
+assert:
+    R := native_super_reader{}
+    R.SeenStruct = 7
+    R.SeenTuple = 8
+    R.SeenConst = 1
+    R.SeenVar = 6
+    R.GetInt(false) = 1

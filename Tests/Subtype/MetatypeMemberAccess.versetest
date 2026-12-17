@@ -1,0 +1,41 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A metatype value names a class, not an instance of it, so instance fields cannot be read through
+# it. Fields are members of objects, read with
+# `Object.Field`, and a field read through a class name (`c.Id`) is 3506 (ErrSemantic_UnknownIdentifier,
+# "Unknown member"), checked here as the control. The same holds for `castable_subtype(c)` and
+# `concrete_subtype(c)` values, whether
+# they are parameters or locals: the instance is reached with a cast `T[X]` or a construction `T{}`.
+
+assert_semantic_error(3506):
+    c := class<concrete>{ Id:int = 1 }
+    F():int = c.Id
+
+assert_semantic_error(3506):
+    c := class<castable>{ Id:int = 1 }
+    F(T:castable_subtype(c)):int = T.Id
+
+assert_semantic_error(3506):
+    c := class<concrete>{ Id:int = 1 }
+    F(T:concrete_subtype(c)):int = T.Id
+
+assert_semantic_error(3506):
+    c := class<concrete>{ Id:int = 1 }
+    F():void =
+        T:concrete_subtype(c) = c
+        X := T.Id
+
+assert_semantic_error(3506):
+    c := class<castable>{ Id:int = 1 }
+    F():void =
+        T:castable_subtype(c) = c
+        X := T.Id
+
+# Control: the instance members through a construction and a cast.
+assert_valid:
+    c := class<castable><concrete>{ Id:int = 1 }
+    F():int =
+        T:concrete_subtype(c) = c
+        T{}.Id
+    G(T:castable_subtype(c), X:c)<decides>:int = T[X].Id

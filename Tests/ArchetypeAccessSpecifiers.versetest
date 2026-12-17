@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Test that class<internal> forces folks outside the owning module to use a constructor function.
 Foo := module:
@@ -48,3 +49,23 @@ assert_valid:
     my_class<public> := class<protected>{x<public>:int}
 assert_semantic_error(3594):
     my_class<public> := class<private>{x<public>:int}
+
+# A class specifier may be qualified.
+assert_semantic_error(3593):
+    Foo := module:
+        my_class<public> := class<(/Verse.org/Verse:)internal>{x<public>:int}
+    Bar()<transacts><decides>:void =
+        Foo.my_class{x := 100}.x = 100
+
+assert_valid:
+    Foo := module:
+        my_class<public> := class<(/Verse.org/Verse:)concrete>{x<public>:int = 0}
+    Bar():Foo.my_class = Foo.my_class{}
+
+# A class specifier may be named through a type alias.
+assert_semantic_error(3593):
+    my_internal := internal
+    Foo := module:
+        my_class<public> := class<my_internal>{x<public>:int}
+    Bar()<transacts><decides>:void =
+        Foo.my_class{x := 100}.x = 100

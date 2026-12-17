@@ -1,0 +1,22 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Invalid definition qualifiers report errors at the qualifier expression
+# rather than at an unmapped replacement definition or an unrelated digest node.
+assert_semantic_error(3612, 3502){ (2.5:)Thing:=class }
+assert_semantic_error(3612, 3547){ (2.5:)T:=0 }
+assert_semantic_error(3612){ (2.5:)Thing:=class{} }
+assert_semantic_error(3612){ (2.5:)Thing:=interface{} }
+assert_semantic_error(3612){ (2.5:)Thing:=struct{} }
+assert_semantic_error(3612){ (2.5:)Thing:=module{} }
+assert_semantic_error(3612){ (2.5:)Thing:=enum{A} }
+assert_semantic_error(3612){ (2.5:)Thing:=int }
+assert_semantic_error(3612){ (2.5:)Thing():int=0 }
+assert_semantic_error(3612){ (int:)Thing:=class{} }
+assert_semantic_error(3612){ M:=module{}; (M:)Thing:=class{} }
+assert_semantic_error(3612){ F():int=0; (F:)Thing:=class{} }
+verse_vm_only{ assert_semantic_error(3552, 3612){ (2.5:)Thing:=union{N:int} } }
+assert_semantic_error(3560, 3612, 3502){
+    class
+    (2.5:)Thing:=class
+}

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -136,6 +137,16 @@ assert_semantic_error(3506):
         snippet:
             using{M1}
             G():void=F()
+
+# Every segment of a `using` path is checked for access, not only the imported module.
+assert_semantic_error(3593):
+    vpackage(Proj, /owner@example.com/proj):
+        snippet:
+            hidden<internal> := module:
+                inner<public> := module{}
+    vpackage(Consumer, /owner@example.com/consumer, ?Dependencies:=("Proj")):
+        snippet:
+            using { /owner@example.com/proj/hidden/inner }
 
 assert_semantic_error(3614, 3547, 3598):
     using {a():1}

@@ -1,0 +1,121 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+CanonicalNaNBits:int = 0x7FF8000000000000
+
+# Hides a value from any compile-time evaluation.
+Id(X:float)<transacts>:float = X
+
+### ToBits
+
+assert { 0.0.ToBits() = 0 }
+assert { 1.0.ToBits() = 0x3FF0000000000000 }
+assert { 2.0.ToBits() = 0x4000000000000000 }
+assert { 0.5.ToBits() = 0x3FE0000000000000 }
+assert { 1.7976931348623157e308.ToBits() = 0x7FEFFFFFFFFFFFFF }
+assert { Inf.ToBits() = 0x7FF0000000000000 }
+
+# Both zeroes encode as +0.0.
+assert { (-0.0).ToBits() = 0 }
+assert { Id(-0.0).ToBits() = 0 }
+assert { (-Id(0.0)).ToBits() = 0 }
+assert { (-1.0 * Id(0.0)).ToBits() = 0 }
+assert { (Id(0.0) / -1.0).ToBits() = 0 }
+
+# Every NaN encodes as the canonical NaN, whatever sign and payload the operation produced.
+assert { NaN.ToBits() = CanonicalNaNBits }
+assert { (-NaN).ToBits() = CanonicalNaNBits }
+assert { (Id(0.0) / 0.0).ToBits() = CanonicalNaNBits }
+assert { (Id(Inf) - Inf).ToBits() = CanonicalNaNBits }
+assert { (Id(Inf) * 0.0).ToBits() = CanonicalNaNBits }
+assert { Sqrt(Id(-1.0)).ToBits() = CanonicalNaNBits }
+
+### BitsToFloat
+
+assert { 0.BitsToFloat[] = 0.0 }
+assert { (0x3FF0000000000000).BitsToFloat[] = 1.0 }
+assert { (0x7FEFFFFFFFFFFFFF).BitsToFloat[] = 1.7976931348623157e308 }
+assert { (0x7FF0000000000000).BitsToFloat[] = Inf }
+
+# The smallest subnormal: positive, and halving it rounds to even, i.e. to zero.
+assert:
+    SmallestSubnormal := 1.BitsToFloat[]
+    SmallestSubnormal > 0.0
+    SmallestSubnormal / 2.0 = 0.0
+
+# Every NaN encoding decodes as the canonical NaN.
+assert:
+    for (Bits : array{0x7FF0000000000001, 0x7FF8000000000000, 0x7FFFFFFFFFFFFFFF}):
+        Bits.BitsToFloat[] = NaN
+        Bits.BitsToFloat[].ToBits() = CanonicalNaNBits
+
+# Encodings of non-NaN floats round-trip.
+assert:
+    for (Bits : array{1, 0x000FFFFFFFFFFFFF, 0x0010000000000000, 0x3FF0000000000000, 0x7FEFFFFFFFFFFFFF, 0x7FF0000000000000}):
+        Bits.BitsToFloat[].ToBits() = Bits
+
+# Fails for negative ints.
+assert { not (-1).BitsToFloat[] }
+assert { not (-0x8000000000000000).BitsToFloat[] }
+
+### Negative floats
+
+# Their encodings have the sign bit set, so are at least 2^63: beyond the BPVM's 64-bit ints, and
+# beyond the range of an integer literal.
+verse_vm_only
+{
+SignBit:int = 0x4000000000000000 * 2
+
+assert { (-1.0).ToBits() = SignBit + 0x3FF0000000000000 }
+assert { (-0.5).ToBits() = SignBit + 0x3FE0000000000000 }
+assert { (-1.7976931348623157e308).ToBits() = SignBit + 0x7FEFFFFFFFFFFFFF }
+assert { (-Inf).ToBits() = SignBit + 0x7FF0000000000000 }
+
+assert { (SignBit + 0x3FF0000000000000).BitsToFloat[] = -1.0 }
+assert { (SignBit + 0x7FF0000000000000).BitsToFloat[] = -Inf }
+
+# The encoding of -0.0 decodes as +0.0.
+assert { SignBit.BitsToFloat[] = 0.0 }
+assert { SignBit.BitsToFloat[].ToBits() = 0 }
+assert { 1.0 / SignBit.BitsToFloat[] = Inf }
+
+# NaN encodings with the sign bit set decode as the canonical NaN.
+assert:
+    for (Bits : array{SignBit + 0x7FF0000000000001, SignBit + 0x7FF8000000000000, 2 * SignBit - 1}):
+        Bits.BitsToFloat[] = NaN
+        Bits.BitsToFloat[].ToBits() = CanonicalNaNBits
+
+assert:
+    for (Bits : array{SignBit + 1, SignBit + 0x3FF0000000000000, SignBit + 0x7FEFFFFFFFFFFFFF, SignBit + 0x7FF0000000000000}):
+        Bits.BitsToFloat[].ToBits() = Bits
+
+# Fails outside the range of a 64-bit unsigned integer.
+assert { not (2 * SignBit).BitsToFloat[] }
+
+# Floats that compare equal encode equally, and only those.
+assert:
+    Values := array{-Inf, -1.0, -0.5, -Id(0.0), -0.0, 0.0, 0.5, 1.0, Inf, NaN, Id(0.0) / 0.0, Id(Inf) - Inf}
+    for (A : Values, B : Values):
+        logic{A = B} = logic{A.ToBits() = B.ToBits()}
+
+# Floats round-trip.
+assert:
+    Values := array{-Inf, -1.7976931348623157e308, -1.0, -0.0, 0.0, 1.BitsToFloat[], 0.1, 1.0, 1.7976931348623157e308, Inf, NaN}
+    for (X : Values):
+        X.ToBits().BitsToFloat[] = X
+}
+
+bp_vm_only
+{
+assert_runtime_error { (-1.0).ToBits() }
+assert_runtime_error { (-Inf).ToBits() }
+assert_runtime_error { (-2.4703282292062328e-324).ToBits() }
+
+# Floats that compare equal encode equally, and only those.
+assert:
+    Values := array{-Id(0.0), -0.0, 0.0, 0.5, 1.0, Inf, NaN, Id(0.0) / 0.0, Id(Inf) - Inf}
+    for (A : Values, B : Values):
+        logic{A = B} = logic{A.ToBits() = B.ToBits()}
+}

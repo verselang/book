@@ -1,0 +1,54 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A parameter type must be a type. Option.versetest establishes 3547 (ErrSemantic_ExpectedType) for a
+# value written where a type is expected (`f(x:?1.0)`, `f(x:?"1")`), and FunctionAsType.versetest
+# and generators.versetest do the same for other positions. These cases put other kinds of value
+# expression in the parameter type position: container and option constructors, a tuple, a code block,
+# literals and arithmetic.
+
+assert_semantic_error(3547):
+    F(X:array{1}):void = {}
+
+assert_semantic_error(3547):
+    F(X:map{1=>2}):void = {}
+
+assert_semantic_error(3547):
+    F(X:option{1}):void = {}
+
+assert_semantic_error(3547):
+    F(X:(1, 2)):void = {}
+
+assert_semantic_error(3547):
+    F(X:block{1}):void = {}
+
+assert_semantic_error(3547):
+    F(X:'a'):void = {}
+
+assert_semantic_error(3547):
+    F(X:1.0):void = {}
+
+assert_semantic_error(3547):
+    F(X:(-1)):void = {}
+
+assert_semantic_error(3547):
+    F(X:"s"):void = {}
+
+assert_semantic_error(3547):
+    F(X:(1 + 2)):void = {}
+
+assert_semantic_error(3547):
+    F(X:(1 * 2)):void = {}
+
+assert_semantic_error(3547):
+    F(X:(1 - 2)):void = {}
+
+# A tuple element access in the type position of a local definition.
+assert_semantic_error(3547):
+    F():void =
+        T := (1, 2)
+        X:(T(0)) = 1
+
+# Control: a type.
+assert_valid:
+    F(X:[]int):void = {}

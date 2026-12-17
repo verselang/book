@@ -1,0 +1,27 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# /Verse.org/SceneGraph is assembled from a dozen separate UE modules that all publish to the same
+# Verse path, and the version-gated UI module only comes from one of them. Mirror that shape: the
+# gate has to hold when the enclosing module is contributed to by several packages.
+assert_valid:
+    vpackage(P0, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200):
+        snippet:
+            using { /Verse.org/Native }
+            entity<public> := class {}
+
+    vpackage(P1, /Verse.org/SceneGraph, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4200, ?Dependencies:=(P0)):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4120}
+            UI<public> := module:
+                widget<public> := class {}
+
+    vpackage(P2, /user@fn.com/Proj, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4000, ?Dependencies:=(P0, P1)):
+        snippet:
+            using { /Verse.org/SceneGraph }
+            UI<public> := module:
+                my_thing<public> := class(entity) {}
+            using { UI }
+            F<public>():my_thing =
+                my_thing{}

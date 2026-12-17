@@ -1,0 +1,15 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An unnamed or malformed parameter after a named parameter is reported, and the function's parameter type
+# stays well formed, so that overloading and calling the function do not fail a check.
+assert_semantic_error(3629){ F(?X:int = 0, Y:int, ?Z:int):int = Z; F(?X:float = 0.0, ?Z:float = 0.0):float = Z }
+assert_semantic_error(3540){ F(?X:int = 0, Y = 0, ?Z:int):int = Z; F(?X:float = 0.0, ?Z:float = 0.0):float = Z }
+assert_semantic_error(3629, 3509){ F(?A:int = 0, B:int, ?C:int = 0):int = B; G():int = F(?C := 1) }
+
+# A tuple parameter is positional, so it can't follow a named parameter either, even when its elements are named.
+assert_semantic_error(3629){ F(?X:int = 0, (A:int, B:int)):int = A }
+assert_semantic_error(3629){ F(?X:int = 0, (?A:int = 0, ?B:int = 0)):int = A }
+assert_semantic_error(3629){ F(?X:int = 0, ()):int = X }
+assert_semantic_error(3629){ F(?X:int = 0, (A:int, B:int)):int = A; F(?X:float = 0.0):int = 1 }
+assert_valid{ F((A:int, ?B:int = 0), ?X:int = 0):int = A + B + X; G():int = F((1, ?B := 2), ?X := 3) }

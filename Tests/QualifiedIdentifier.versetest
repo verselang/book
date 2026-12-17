@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 ModuleWithShadowedDefinitions  := import(/Verse.org/Tests/VerseTestScriptCmd/ModuleWithShadowedDefinitions)
 ModuleWithShadowingDefinitions := import(/Verse.org/Tests/VerseTestScriptCmd/ModuleWithShadowedDefinitions/ModuleWithShadowingDefinitions)
@@ -163,14 +164,31 @@ assert_semantic_error(3587):
     B<public> := module:
         Test := import( /Verse.org/VerseTests/A/C )
 
-# Test that 'scoped' with a literal path to a class raises an error
-assert_semantic_error(3587):
+# 'scoped' with a literal path to a class cannot be diagnosed: whether the class is visible depends
+# on what else is compiled, so the path simply grants nothing
+assert_valid:
     vpackage(P0,/A):
         snippet:
             a := class{}
     vpackage(P1,/B):
         snippet:
             b<scoped{/A/a}> := class{}
+
+# Control for the case above - the same shape with the path naming a real module does grant access
+assert_valid:
+    Grantee<public> := module:
+        Use(X:Definer.c):void = {}
+    Definer<public> := module:
+        c<scoped{/Verse.org/VerseTests/Grantee}> := class {}
+
+# The path names a class instead, so nothing is granted - not even to a member of that very class
+# which is a current implementation limitation
+assert_semantic_error(3593):
+    Grantee<public> := module:
+        marker<public> := class:
+            Use(X:Definer.c):void = {}   # 3593 - scoped to marker which is not a module
+    Definer<public> := module:
+        c<scoped{/Verse.org/VerseTests/Grantee/marker}> := class {}
 
 # Test `(local:)` qualifier usage.
 assert_valid:

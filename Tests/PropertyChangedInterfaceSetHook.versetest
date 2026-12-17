@@ -1,0 +1,87 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A write to a var of a property_changed_interface class calls OnPropertyChangedFromVerse with the var's name, also when the write is partial.
+
+assert:
+    C := TestPropertyChanged.changed_class{}
+    set C.I = 1
+    C.I = 1
+    C.Changes.Entries = array{"I"}
+
+assert:
+    C := TestPropertyChanged.changed_class{}
+    set C.I += 1
+    C.I = 1
+    C.Changes.Entries = array{"I"}
+
+assert:
+    C := TestPropertyChanged.changed_class{}
+    if (set C.Arr[0] = 5) {}
+    C.Arr = array{5, 2, 3}
+    C.Changes.Entries = array{"Arr"}
+
+assert:
+    C := TestPropertyChanged.changed_class{}
+    if (set C.Arr[1] += 10) {}
+    C.Arr = array{1, 12, 3}
+    C.Changes.Entries = array{"Arr"}
+
+# A failed write doesn't call the hook.
+assert:
+    C := TestPropertyChanged.changed_class{}
+    if (set C.Arr[10] = 5) {}
+    C.Arr = array{1, 2, 3}
+    C.Changes.Entries = array{}
+
+assert:
+    C := TestPropertyChanged.changed_class{}
+    set C.Map[1] = 2
+    C.Map[1] = 2
+    C.Changes.Entries = array{"Map"}
+
+# Members of a native struct are writable in place, like vector3.Left.
+assert:
+    C := TestPropertyChanged.changed_class{}
+    set C.S.X = 1
+    C.S.X = 1
+    C.Changes.Entries = array{"S"}
+
+assert:
+    C := TestPropertyChanged.changed_class{}
+    if (set C.Ss[0].X = 1) {}
+    C.Ss[0].X = 1
+    C.Changes.Entries = array{"Ss"}
+
+# The hook is called on the object that owns the written var: set H.Inner.I notifies H.Inner with "I", not H.
+assert:
+    H := TestPropertyChanged.changed_holder{}
+    set H.Inner.I = 1
+    H.Inner.I = 1
+    H.Inner.Changes.Entries = array{"I"}
+    H.Changes.Entries = array{}
+
+assert:
+    H := TestPropertyChanged.changed_holder{}
+    if (set H.Objs[1].I = 1) {}
+    H.Objs[1].I = 1
+    H.Objs[1].Changes.Entries = array{"I"}
+    H.Objs[0].Changes.Entries = array{}
+    H.Changes.Entries = array{}
+
+assert:
+    H := TestPropertyChanged.changed_holder{}
+    if (set H.ObjsObjs[0][1].I = 1) {}
+    H.ObjsObjs[0][1].I = 1
+    H.ObjsObjs[0][1].Changes.Entries = array{"I"}
+    H.ObjsObjs[0][0].Changes.Entries = array{}
+    H.Changes.Entries = array{}
+
+# Nested subscripts are a partial write of the outermost var.
+assert:
+    H := TestPropertyChanged.changed_holder{}
+    if (set H.ArrArr[1][0] = 5) {}
+    H.ArrArr = array{array{1, 2}, array{5, 4}}
+    H.Changes.Entries = array{"ArrArr"}

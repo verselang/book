@@ -1,0 +1,113 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Tests/VerseTestScriptCmd/TestUFunctionMarshalling }
+
+# UFunction parameter marshalling of dynamically typed values on the BPVM, continued from
+# TestUFunctionMarshalling/Dynamic.versetest, which describes the text form `<type>(<value>)` read by
+# `CallUFunctionByName` (TestUFunctionMarshalling.native.verse) for a `comparable` or `any` parameter.
+# Here the texts are those of an `any` nested in an `any` (`any(<type>(<value>))`, the form
+# `ExportRuntimeTypeToText` writes for a value whose type is itself dynamic),
+# of a Verse struct, and of a function.
+#
+# A nested `any` holds the value its inner text denotes, so the method receives that value. The tests
+# then read it back in two ways:
+# - through a parametric class, whose method parameter of type `t` is also an `FVerseDynamicProperty` on the
+#   BPVM; reading the stored `?t` as `?int`, `?logic`, ... converts the dynamic value to the concrete type;
+# - by comparing the stored `comparable` with the value the text denotes, with the literal on the left.
+# Dynamic comparison is by component:
+# Tests/Comparable/Dynamic.versetest. `NaN = NaN` holds, and map equality includes insertion order.
+#
+# Everything is BPVM-only for the reason TestUFunctionMarshalling/Dynamic.versetest gives: the VerseVM has
+# no text form for dynamically typed values and generates no UFunction for these methods.
+
+nested_box(t:type) := class:
+    var Value:?t = false
+    Store(X:t)<transacts>:void =
+        set Value = option{X}
+
+nested_target := class:
+    var Stored:?comparable = false
+    Store(X:comparable)<transacts>:void =
+        set Stored = option{X}
+    TakeAny(X:any):void =
+        CoroUtils.LogEvent("ran;")
+
+# The same definition as in Tests/Serialization/Struct.versetest, in the same package (/Verse.org/VerseTests), so its
+# UE object is /SolIdeDataSources/_Verse.simple_struct and its field `A` has the UE name `__verse_0x44E0EC02_A`, as the
+# serialized data in that test shows. The struct's text is its UE text form, `(<field>=<value>)`.
+simple_struct := struct:
+    A:int
+
+# Calls `Store` on a fresh `nested_target` with the argument text and returns the stored value.
+StoreText(Text:string)<decides><transacts>:comparable =
+    T := nested_target{}
+    CallUFunctionByName(T, "Store {Text}") = ""
+    T.Stored?
+
+bp_vm_only {
+# A nested `any` received by a parameter of type `t` reads back as the concrete type `t` names.
+assert:
+    B := nested_box(logic){}
+    CallUFunctionByName(B, "Store any(logic(true))") = ""
+    B.Value? = true
+assert:
+    B := nested_box(int){}
+    CallUFunctionByName(B, "Store any(int64(-12))") = ""
+    B.Value? = -12
+assert:
+    B := nested_box(float){}
+    CallUFunctionByName(B, "Store any(float(0.25))") = ""
+    B.Value? = 0.25
+assert:
+    B := nested_box(?int){}
+    CallUFunctionByName(B, "Store any(option(int64)((4)))") = ""
+    B.Value? = option{4}
+assert:
+    B := nested_box([]string){}
+    CallUFunctionByName(B, "Store any(array(string)((\"p\",\"q\")))") = ""
+    B.Value? = array{"p", "q"}
+assert:
+    B := nested_box([int]string){}
+    CallUFunctionByName(B, "Store any(map(int64,string)(((5,\"five\"))))") = ""
+    B.Value? = map{5 => "five"}
+assert:
+    B := nested_box(tuple(int, string)){}
+    CallUFunctionByName(B, "Store any(tuple(int64,string)((6,\"six\")))") = ""
+    B.Value? = (6, "six")
+assert:
+    B := nested_box(simple_struct){}
+    CallUFunctionByName(B, "Store any(struct(/SolIdeDataSources/_Verse.simple_struct)((__verse_0x44E0EC02_A=7)))") = ""
+    B.Value? = simple_struct{A := 7}
+
+# A value equals a `comparable` holding a nested `any` of an equal value.
+assert:
+    true = StoreText["any(logic(true))"]
+    -12 = StoreText["any(int64(-12))"]
+    0.25 = StoreText["any(float(0.25))"]
+    NaN = StoreText["any(float(NaN))"]
+    option{4} = StoreText["any(option(int64)((4)))"]
+    array{"p", "q"} = StoreText["any(array(string)((\"p\",\"q\")))"]
+    map{5 => "five"} = StoreText["any(map(int64,string)(((5,\"five\"))))"]
+    (6, "six") = StoreText["any(tuple(int64,string)((6,\"six\")))"]
+    simple_struct{A := 7} = StoreText["any(struct(/SolIdeDataSources/_Verse.simple_struct)((__verse_0x44E0EC02_A=7)))"]
+
+# A float differs from a nested `any` of another float or of another type.
+assert:
+    not (0.5 = StoreText["any(float(0.25))"])
+    not (0.25 = StoreText["any(int64(0))"])
+
+# A Verse struct, and an option of one, arrive as the values their texts denote.
+assert:
+    StoreText["struct(/SolIdeDataSources/_Verse.simple_struct)((__verse_0x44E0EC02_A=5))"] = simple_struct{A := 5}
+    StoreText["option(struct(/SolIdeDataSources/_Verse.simple_struct))(((__verse_0x44E0EC02_A=5)))"] = option{simple_struct{A := 5}}
+
+# A function named `<object>.<function>` (the form the header of FVerseFunctionProperty::ImportValueFromText
+# describes) for an `any` parameter: the call succeeds and the method runs (the native returns an empty
+# string on success).
+assert:
+    CoroUtils.ResetThenLogEvent("")
+    CallUFunctionByName(nested_target{}, "TakeAny function(Default__Object.ExecuteUbergraph)") = ""
+    CoroUtils.GetEventLogString() = "ran;"
+}

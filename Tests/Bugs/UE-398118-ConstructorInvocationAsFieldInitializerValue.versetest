@@ -1,0 +1,44 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A <constructor> invocation used as the value of a field initializer in an archetype instantiation
+# is not a delegating constructor call, so it must be rejected instead of crashing code generation.
+
+assert_semantic_error(3627):
+    stat := class:
+        Value:int
+    MakeStat<constructor>(NewValue:int)<transacts> := stat:
+        Value := NewValue
+    stat_table := class:
+        Kills:stat
+    Main():void =
+        stat_table:
+            Kills := MakeStat<constructor>(1)
+
+assert_semantic_error(3627):
+    stat := class:
+        Value:int
+    MakeStat<constructor>(NewValue:int)<transacts> := stat:
+        Value := NewValue
+    stat_table := class:
+        Kills:stat
+    MakeStatTable<constructor>() := stat_table:
+        Kills := MakeStat<constructor>(1)
+
+stat := class:
+    Value:int
+MakeStat<constructor>(NewValue:int)<transacts> := stat:
+    Value := NewValue
+stat_table := class:
+    Kills:stat
+
+assert:
+    Stat := stat:
+        MakeStat<constructor>(3)
+    Stat.Value = 3
+
+assert:
+    Table := stat_table:
+        Kills := stat:
+            MakeStat<constructor>(3)
+    Table.Kills.Value = 3

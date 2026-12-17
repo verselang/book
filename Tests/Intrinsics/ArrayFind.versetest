@@ -1,6 +1,9 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 assert{not array{1,2,3,1,2,3}.Find[0]}
 assert{    array{1,2,3,1,2,3}.Find[1]=0}
 assert{    array{1,2,3,1,2,3}.Find[2]=1}
 assert{    array{1,2,3,1,2,3}.Find[3]=2}
+assert{    array{1,2,3,1,2,4}.Find[4]=5}
+assert{X:[]int=array{}; not X.Find[0]}

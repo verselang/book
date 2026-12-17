@@ -1,0 +1,71 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Joining function types meets their parameter types
+# (parameters are contravariant), and FunctionTypes.versetest and DefaultNamed.versetest
+# establish that a joined function accepts only arguments that both functions accept (3509 otherwise).
+# FunctionTypes/JoinParams.versetest covers parameter lists of
+# the same shape; here the parameter lists differ in arity or kind:
+# - an array parameter against a positional parameter followed by a named parameter without a
+#   default: an array cannot supply the named argument, so the join accepts neither;
+# - one positional parameter against two: neither argument list fits both functions;
+# - a single defaulted named parameter against two other defaulted named parameters: as in the
+#   "Meet" section of DefaultNamed.versetest (F2 joined with F4 is called as `F()`), unmatched
+#   defaulted named parameters are dropped and the join is called with no arguments. Calls through
+#   such a join are VVM only (DefaultNamed.versetest: IR error 3502 on the BPVM).
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+assert_semantic_error(3509):
+    G := module:
+        TakesArray<public>(X:[]int):int = 0
+        NeedA<public>(X:int, ?A:int):int = X + A
+    Main():void =
+        F:type{_(:[]int):int} = if (true?) { G.TakesArray } else { G.NeedA }
+
+assert_semantic_error(3509):
+    G := module:
+        NeedA<public>(X:int, ?A:int):int = X + A
+        TakesArray<public>(X:[]int):int = 0
+    Main():void =
+        F:type{_(:[]int):int} = if (true?) { G.NeedA } else { G.TakesArray }
+
+assert_semantic_error(3509):
+    G := module:
+        Two<public>(X:int, Y:int):int = X + Y
+        One<public>(X:int):int = X
+    Main():void =
+        F:type{_(:int, :int):int} = if (true?) { G.Two } else { G.One }
+
+assert_semantic_error(3509):
+    G := module:
+        One<public>(X:int):int = X
+        Two<public>(X:int, Y:int):int = X + Y
+    Main():void =
+        F:type{_(:int, :int):int} = if (true?) { G.One } else { G.Two }
+
+assert_semantic_error(3509):
+    G := module:
+        One<public>(X:int):int = X
+        Two<public>(X:int, Y:int):int = X + Y
+    Main():void =
+        F:type{_(:int):int} = if (true?) { G.One } else { G.Two }
+
+verse_vm_only
+{
+assert_valid:
+    G := module:
+        WithA<public>(?A:int = 1):int = A
+        WithBC<public>(?B:int = 2, ?C:int = 3):int = B + C
+    Main()<decides>:void =
+        F:type{_():int} = if (true?) { G.WithA } else { G.WithBC }
+        F() = 1
+
+assert_valid:
+    G := module:
+        WithA<public>(?A:int = 1):int = A
+        WithBC<public>(?B:int = 2, ?C:int = 3):int = B + C
+    Main()<decides>:void =
+        F:type{_():int} = if (false?) { G.WithBC } else { G.WithA }
+        F() = 1
+}

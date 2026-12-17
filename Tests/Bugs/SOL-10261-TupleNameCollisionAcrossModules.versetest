@@ -1,0 +1,30 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Tuple types whose elements differ only in the module of a same-named struct, such as
+# tuple(ModuleA.s, int) and tuple(ModuleB.s, int), are distinct types and must keep their own
+# element types.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+ModuleA<public> := module:
+    s<public> := struct<persistable>:
+        Value<public>:int = 0
+
+ModuleB<public> := module:
+    s<public> := struct<persistable>:
+        X<public>:float = 0.0
+        Y<public>:float = 0.0
+
+tuple_holder := class<persistable><final>:
+    PairA:tuple(ModuleA.s, int) = (ModuleA.s{}, 0)
+    PairB:tuple(ModuleB.s, int) = (ModuleB.s{}, 0)
+
+assert:
+    Holder := tuple_holder{PairA := (ModuleA.s{Value := 1}, 2), PairB := (ModuleB.s{X := 3.0, Y := 4.0}, 5)}
+    RoundTrip := Persistence.FromJson[Persistence.ToJson[Holder], tuple_holder]
+    RoundTrip.PairA(0).Value = 1
+    RoundTrip.PairA(1) = 2
+    RoundTrip.PairB(0).X = 3.0
+    RoundTrip.PairB(0).Y = 4.0
+    RoundTrip.PairB(1) = 5

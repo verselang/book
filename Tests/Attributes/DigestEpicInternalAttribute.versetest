@@ -1,0 +1,40 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A use of an epic_internal attribute class is dropped from the public digest, which strips the class
+# itself; naming it there would make the digest fail to compile. The epic_internal digest keeps both.
+# DigestGeneration.versetest establishes that epic_internal definitions appear only in the
+# PublicAndEpicInternal variant, and drops an attribute argument naming an epic_internal field for
+# the same reason.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI):
+        snippet:
+            Module<public> := module:
+                @attribscope_data
+                hidden_attr<epic_internal> := class<computes>(attribute):
+                    Value<public>:logic = false
+
+                Class<public> := class:
+                    @hidden_attr{Value := true}
+                    Field<protected>:int = 0
+
+    expected_filtered_digest(Package := P0, Scope := ""):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            Class<public> := class:
+                Field<protected>:int = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        # Module import path: /Verse.org/A/Module
+        Module<public> := module:
+            @attribscope_data
+            hidden_attr<epic_internal> := class<computes>(attribute):
+                Value<public>:logic = external {}
+
+            Class<public> := class:
+                @hidden_attr {Value := true}
+                Field<protected>:int = external {}
+}

@@ -1,0 +1,66 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Subscribe and Cancel inside a failure context that fails are rolled back.
+# Event.native.verse declares `Subscribe<native><override>(Callback(:t):void)<transacts>:cancelable` and
+# `event_subscription.Cancel<override><native>()<transacts>:void`; Subscribe's @doc: "Registers `Callback` to be
+# invoked each time `Signal` is called.\n Call `Cancel` on the returned `cancelable` to unregister `Callback`."
+# Effects made in a failure context are rolled back when it fails,
+# and an event's subscriptions are transactional (rolled back on failure).
+# Tests/Event/MultipleSubscribers.versetest covers subscribing and cancelling outside failure contexts.
+#
+# The second half awaits an event across a full garbage collection (the harness native RunGCFull), so the
+# event holds a suspended Await while it is collected. Event.native.verse, Await: "Suspends the current task
+# until another task calls `Signal`."; Signal: "Concurrently resumes the tasks that were suspended by `Await`
+# calls before this call to `Signal`."
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+rollback_subscribe_test := class:
+    Event:subscribable_event_intrnl(int) = subscribable_event_intrnl(int){}
+    var Calls:int = 0
+
+    Handle(Value:int):void=
+        set Calls += 1
+
+    # A Subscribe whose enclosing failure context fails leaves no subscription behind.
+    RunSubscribe()<decides>:void=
+        if (Event.Subscribe(Handle), Calls > 100) {}
+        Event.Signal(1)
+        Calls = 0
+
+    # A Cancel whose enclosing failure context fails leaves the subscription in place.
+    RunCancel()<decides>:void=
+        Subscription := Event.Subscribe(Handle)
+        if (Subscription.Cancel(), Calls > 100) {}
+        Event.Signal(1)
+        Calls = 1
+        # A Cancel that is not rolled back still unsubscribes.
+        Subscription.Cancel()
+        Event.Signal(2)
+        Calls = 1
+
+assert:
+    Test := rollback_subscribe_test{}
+    Test.RunSubscribe[]
+
+assert:
+    Test := rollback_subscribe_test{}
+    Test.RunCancel[]
+
+gc_await_test := class:
+    Event:event(int) = event(int){}
+    var Got:int = 0
+
+    Waiter()<suspends>:void=
+        set Got = Event.Await()
+
+AwaitAcrossGC()<suspends>:void=
+    Test := gc_await_test{}
+    spawn{Test.Waiter()}
+    RunGCFull()
+    Test.Event.Signal(7)
+    Test.Got = 7 or Err("expected the awaiting task to receive 7 after a garbage collection, got {Test.Got}")
+
+assert:
+    spawn{AwaitAcrossGC()}

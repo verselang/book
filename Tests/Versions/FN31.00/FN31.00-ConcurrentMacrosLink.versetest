@@ -1,0 +1,50 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# FN31.00-ConcurrentMacrosIntroduceScopes.versetest: before 31.00 the arms of `race`, `rush`,
+# `sync`, `branch` and `spawn` share the enclosing scope, so a definition in an arm is visible after
+# the macro. That test checks the old programs with assert_valid, which stops after IR generation.
+# A valid program must also link, which on the VVM compiles the macros to bytecode; `spawn` and
+# `branch` of such a package carry no scope of their own.
+
+assert_link_valid():
+  vpackage(P0, /OldSpawnScope, ?UploadedAtFNVersion:=3099):
+    snippet:
+      Suspends(I:int)<suspends>:int = I
+      test := class:
+        Test()<suspends>:int =
+          spawn:
+            Suspends(X:int = 1)
+          X
+
+assert_link_valid():
+  vpackage(P0, /OldBranchScope, ?UploadedAtFNVersion:=3099):
+    snippet:
+      Suspends(I:int)<suspends>:int = I
+      test := class:
+        Test()<suspends>:int =
+          branch:
+            X:int = Suspends(1)
+          X
+
+assert_link_valid():
+  vpackage(P0, /OldSyncScope, ?UploadedAtFNVersion:=3099):
+    snippet:
+      Suspends(I:int)<suspends>:int = I
+      test := class:
+        Test()<suspends>:int =
+          sync:
+            X:int = Suspends(1)
+            Y:int = Suspends(X+1)
+          Y
+
+assert_link_valid():
+  vpackage(P0, /OldRaceScope, ?UploadedAtFNVersion:=3099):
+    snippet:
+      Suspends(I:int)<suspends>:int = I
+      test := class:
+        Test()<suspends>:int =
+          race:
+            X:int = Suspends(1)
+            Y:int = Suspends(X+1)
+          Y

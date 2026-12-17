@@ -1,0 +1,65 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# editable.EditorIgnoreAccessSpecifiers is set by Epic libraries that must keep compiling for projects on every Verse language
+# version, so the field has no version gate. The stand-in /Verse.org/Simulation mirrors Editable.native.verse.
+
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute):
+                EditorIgnoreAccessSpecifiers<epic_internal>:logic = false
+
+    vpackage(P1, /Fortnite.com/Devices, ?Scope:=InternalAPI, ?VerseVersion:=1, ?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            device<public> := class:
+                @editable{EditorIgnoreAccessSpecifiers := true}
+                Field<private>:int = 0
+
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute):
+                EditorIgnoreAccessSpecifiers<epic_internal>:logic = false
+
+    vpackage(P1, /Fortnite.com/Devices, ?Scope:=InternalAPI, ?VerseVersion:=2, ?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            device<public> := class:
+                @editable{EditorIgnoreAccessSpecifiers := true}
+                Field<private>:int = 0
+
+# Creators can't set it.
+assert_semantic_error(3593):
+    vpackage(P0, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute):
+                EditorIgnoreAccessSpecifiers<epic_internal>:logic = false
+
+    vpackage(P1, /UserPackage, ?Scope:=PublicUser, ?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            device := class:
+                @editable{EditorIgnoreAccessSpecifiers := true}
+                Field<private>:int = 0
+
+# EditorIgnoreAccessSpecifiers doesn't change what Verse code can access: the field stays private to its class.
+assert_semantic_error(3593):
+    vpackage(P0, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute):
+                EditorIgnoreAccessSpecifiers<epic_internal>:logic = false
+
+    vpackage(P1, /Fortnite.com/Devices, ?Scope:=InternalAPI, ?VerseVersion:=2, ?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            device<public> := class:
+                @editable{EditorIgnoreAccessSpecifiers := true}
+                Field<private>:int = 0
+
+            MakeDevice<public>():device = device{Field := 1}

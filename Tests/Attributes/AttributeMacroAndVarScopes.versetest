@@ -1,0 +1,25 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An attribute class declares where it may be used with
+# `@attribscope_*` annotations. CustomAttributes.versetest establishes that an attribute used outside
+# its declared scope is 3596 (ErrSemantic_InvalidAttributeScope, "Attribute does not have the right
+# attribute scope."), and AttributeScopeSources.versetest does the same for the position it is
+# written in.
+
+# An attribute scoped to the struct macro (`struct<attr>`) or the enum macro (`enum<attr>`) used as a
+# prefix attribute on the definition.
+assert_semantic_error(3596):
+    @attribscope_structmacro attr := class(attribute){}
+    @attr s := struct{}
+
+assert_semantic_error(3596):
+    @attribscope_enummacro attr := class(attribute){}
+    @attr e := enum{a}
+
+# Specifiers on the `var` keyword are written as
+# `var<...> Name`. A class-scoped attribute there is outside its scope.
+assert_semantic_error(3596):
+    @attribscope_class attr := class(attribute){}
+    c := class:
+        var<attr> X:int = 0

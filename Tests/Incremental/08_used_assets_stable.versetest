@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Fixture 08 - used-asset stability across an incremental recompile.
 
@@ -9,13 +10,13 @@
 # staling the used-asset calculation.
 incremental_compilation
 {
-    vpackage(AssetsPkg, /AssetsPkg, ?PackageType:=Assets, ?Scope:=InternalUser, ?Dependencies:=("Engine/VerseTestScriptCmd")):
+    vpackage(AssetsPkg, /AssetsPkg, ?PackageType:=Assets, ?Scope:=InternalUser, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Native }
             using { /Verse.org/Tests/VerseTestScriptCmd }
             Asset_asset<epic_internal>:asset = MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/TestAssetPath/Asset")
 
-    vpackage(P0, /P0, ?Scope:=InternalUser, ?Dependencies:=("AssetsPkg/Assets", "Engine/VerseTestScriptCmd")):
+    vpackage(P0, /P0, ?Scope:=InternalUser, ?Dependencies:=("AssetsPkg/Assets", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /AssetsPkg }
@@ -36,14 +37,14 @@ incremental_compilation
 # The bug was that the first compile would let us see AssetA was used, but upon recompile, we would lose the reference which is incorrect. 
 incremental_compilation
 {
-    vpackage(P0, /P0, ?Scope:=InternalUser, ?Dependencies:=("Engine/VerseTestScriptCmd")):
+    vpackage(P0, /P0, ?Scope:=InternalUser, ?Dependencies:=("VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Native }
             using { /Verse.org/Tests/VerseTestScriptCmd }
             P0Func<public>():void=
                 SomeAsset := MakeAsset((/Verse.org/Tests/VerseTestScriptCmd:)asset, "/AssetA")
 
-    vpackage(P1, /P1, ?Scope:=InternalUser, ?Dependencies:=("P0", "Engine/VerseTestScriptCmd")):
+    vpackage(P1, /P1, ?Scope:=InternalUser, ?Dependencies:=("P0", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /P0 }
@@ -57,7 +58,7 @@ incremental_compilation
 
     # Make a change to P1 which is using P0 which holds the asset reference that won't be rebuilt.
     # We should still be able to see that P1 is using AssetA via P0 in this case.
-    vpackage(P1, /P1, ?Scope:=InternalUser, ?Dependencies:=("P0", "Engine/VerseTestScriptCmd")):
+    vpackage(P1, /P1, ?Scope:=InternalUser, ?Dependencies:=("P0", "VerseTestScript/VerseTestScriptCore")):
         snippet:
             using { /Verse.org/Tests/VerseTestScriptCmd }
             using { /P0 }

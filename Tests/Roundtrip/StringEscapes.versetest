@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Pretty-printing a string literal reproduces each escape of its source. The grammar of characters
+# and strings: String := '"' {Interp | CharEsc | ...} '"', CharEsc := '\' ('r' | 'n' | 't' | ''' |
+# '"' | Special) and Special := '\' | '{' | '}' | '#' | '<' | '>' | '&' | '~'. The assert_roundtrip
+# contract is that the printed clause equals the source text.
+
+# Control-character escapes.
+assert_roundtrip{"tab\tnewline\nreturn\r"}
+
+# Quote, backslash and apostrophe.
+assert_roundtrip{"quote\" backslash\\ apostrophe\'"}
+
+# Every Special character.
+assert_roundtrip{"\#\&\<\>\{\}\~"}
+
+# Escapes next to an interpolant.
+assert_roundtrip{"before {X} \t after\{\}"}

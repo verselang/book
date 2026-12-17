@@ -1,0 +1,339 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+FRSimple():int = 7
+FRLeaf():int = 5
+FRCallsLeaf():int = FRLeaf() + 1
+FRCallsNative():int = FunctionReportUtils.ReportedNativeLeaf(1)
+FRNeverCalled():int = 13
+
+fr_counter := class:
+    Value:int = 2
+    FRMethod(X:int):int = X + Value
+
+# A Verse-bodied function called once is reported once.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 0
+    FRSimple() = 7
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A Verse-bodied function called three times is reported three times.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRSimple() = 7
+    FRSimple() = 7
+    FRSimple() = 7
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 3
+    FunctionReportUtils.EndFunctionReport()
+
+# An Epic function calling another Epic function reports each of them once, and nothing else defined here.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRCallsLeaf() = 6
+    FunctionReportUtils.GetReportedCallCount("FRCallsLeaf") = 1
+    FunctionReportUtils.GetReportedCallCount("FRLeaf") = 1
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 0
+    FunctionReportUtils.GetReportedCallCount("FRCallsNative") = 0
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 0
+    FunctionReportUtils.GetReportedCallCount("FRMethod") = 0
+    FunctionReportUtils.GetReportedCallCount("FRNeverCalled") = 0
+    FunctionReportUtils.EndFunctionReport()
+
+# A native called once is reported once (not double counted), under its module's qualifier.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FunctionReportUtils.ReportedNativeLeaf(41) = 42
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.GetReportedCallCountInScope("ReportedNativeLeaf", "/Verse.org/Tests/VerseTestScriptCmd/FunctionReportUtils") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A native called three times is reported three times.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FunctionReportUtils.ReportedNativeLeaf(1) = 2
+    FunctionReportUtils.ReportedNativeLeaf(2) = 3
+    FunctionReportUtils.ReportedNativeLeaf(3) = 4
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 3
+    FunctionReportUtils.EndFunctionReport()
+
+# A native called from an Epic function: each reported once.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRCallsNative() = 2
+    FunctionReportUtils.GetReportedCallCount("FRCallsNative") = 1
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A method on a class instance is reported once per call.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    Counter := fr_counter{}
+    Counter.FRMethod(1) = 3
+    FunctionReportUtils.GetReportedCallCount("FRMethod") = 1
+    Counter.FRMethod(2) = 4
+    Counter.FRMethod(3) = 5
+    FunctionReportUtils.GetReportedCallCount("FRMethod") = 3
+    FunctionReportUtils.EndFunctionReport()
+
+# A function that is never called is not reported, and the report is empty again after a reset.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRSimple() = 7
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 1
+    FunctionReportUtils.BeginFunctionReport()
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 0
+    FunctionReportUtils.GetReportedCallCount("FRNeverCalled") = 0
+    FunctionReportUtils.EndFunctionReport()
+
+############################################
+# Call path coverage: every reported call path counts each call exactly once.
+
+FRInc(X:int)<transacts>:int = X + 1
+FRApply(F(:int)<transacts>:int, X:int)<transacts>:int = F(X)
+FRNamed(X:int, ?Y:int = 1):int = X + Y
+FROverload(X:int):int = X + 1
+FROverload(X:float):float = X + 1.0
+
+fr_ctor_class := class:
+    Value:int
+
+MakeFRCtor<constructor>(X:int)<transacts> := fr_ctor_class:
+    Value := X
+
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FunctionReportUtils.ReportedNativeNamed(1) = 11
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeNamed") = 1
+    FunctionReportUtils.ReportedNativeNamed(1, ?Y := 2) = 3
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeNamed") = 2
+    FunctionReportUtils.ReportedNativeTuple(1, (2, 3)) = 6
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeTuple") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A Verse function with a named (optional) parameter, called with and without it.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRNamed(1) = 2
+    FunctionReportUtils.GetReportedCallCount("FRNamed") = 1
+    FRNamed(1, ?Y := 5) = 6
+    FunctionReportUtils.GetReportedCallCount("FRNamed") = 2
+    FunctionReportUtils.EndFunctionReport()
+
+# Native methods on native classes: a plain one, and one with named parameters (wrapped on the VerseVM).
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    Callable := callable_class{}
+    Callable.NativeMethod("Arg") = true
+    FunctionReportUtils.GetReportedCallCount("NativeMethod") = 1
+    SumClass := TestNestedNamedTupleParameters.sum_class{Const1 := 1}
+    SumClass.AddThreeMethod() = 3
+    FunctionReportUtils.GetReportedCallCount("AddThreeMethod") = 1
+    SumClass.AddThreeMethod(?X := 9) = 11
+    FunctionReportUtils.GetReportedCallCount("AddThreeMethod") = 2
+    FunctionReportUtils.EndFunctionReport()
+
+# Calls through a function value, for a Verse function and a native.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    F := FRSimple
+    F() = 7
+    FunctionReportUtils.GetReportedCallCount("FRSimple") = 1
+    G := FunctionReportUtils.ReportedNativeLeaf
+    G(1) = 2
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A function passed as a parameter and called by Verse, for a Verse function and a native.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRApply(FRInc, 1) = 2
+    FunctionReportUtils.GetReportedCallCount("FRApply") = 1
+    FunctionReportUtils.GetReportedCallCount("FRInc") = 1
+    FRApply(FunctionReportUtils.ReportedNativeLeaf, 1) = 2
+    FunctionReportUtils.GetReportedCallCount("FRApply") = 2
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A <constructor> function.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    Object := MakeFRCtor(5)
+    Object.Value = 5
+    FunctionReportUtils.GetReportedCallCount("MakeFRCtor") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# Overloads are distinct report entries.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FROverload(1) = 2
+    FROverload(1.0) = 2.0
+    FunctionReportUtils.GetReportedCallCount("FROverload(:int)") = 1
+    FunctionReportUtils.GetReportedCallCount("FROverload(:float)") = 1
+    FunctionReportUtils.GetReportedCallCount("FROverload") = 2
+    FunctionReportUtils.EndFunctionReport()
+
+# C++ calling a Verse function value N times (on the VerseVM, through InvokeWithSelf).
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    # InvokeNTimes returns how many times C++ called FRInc; the report must agree.
+    FunctionReportUtils.InvokeNTimes(FRInc, 3) = 3
+    FunctionReportUtils.GetReportedCallCount("FRInc") = 3
+    # One more call from C++ (FunctionUtils.Invoke returns FRInc(4) = 5), so 4 in total.
+    FunctionUtils.Invoke(FRInc, 4) = 5
+    FunctionReportUtils.GetReportedCallCount("FRInc") = 4
+    FunctionReportUtils.EndFunctionReport()
+
+# C++ calling a Verse-bodied method and a native method on an object.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    Callable := callable_class{}
+    test_vni.CallClassMethodFromNative(Callable, "Arg1") = "MethodArg1Data1"
+    FunctionReportUtils.GetReportedCallCountInScope("Method", "/Verse.org/Tests/VerseTestScriptCmd/callable_class") = 1
+    test_vni.CallClassNativeMethodFromNative(Callable, "Arg1") = true
+    FunctionReportUtils.GetReportedCallCount("NativeMethod") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+FRSpawned()<suspends>:void =
+    CoroUtils.WaitTicks(1)
+    FunctionReportUtils.ReportedNativeLeaf(1)
+
+FRAwaited()<suspends>:int =
+    CoroUtils.WaitTicks(1)
+    FunctionReportUtils.ReportedNativeLeaf(2)
+
+FRAwaiter()<suspends>:void =
+    FRAwaited()
+
+# A <suspends> function started with spawn, calling a native after it resumes.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    spawn{FRSpawned()}
+    CoroUtils.Tick(2)
+    FunctionReportUtils.GetReportedCallCount("FRSpawned") = 1
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A <suspends> function called from another <suspends> function.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    spawn{FRAwaiter()}
+    CoroUtils.Tick(2)
+    FunctionReportUtils.GetReportedCallCount("FRAwaiter") = 1
+    FunctionReportUtils.GetReportedCallCount("FRAwaited") = 1
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# A <decides> native and a <decides> Verse function that succeed inside a failure context.
+FRSucceeds(X:int)<transacts><decides>:int = { X > 0; X }
+
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    if (X := FunctionReportUtils.ReportedNativeFails[3], Y := FRSucceeds[4]):
+        X = 3
+        Y = 4
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeFails") = 1
+    FunctionReportUtils.GetReportedCallCount("FRSucceeds") = 1
+    FunctionReportUtils.EndFunctionReport()
+
+# Failure contexts that roll back: the VerseVM keeps its counts (it counts in the open); the BPVM rolls them back,
+# unless AutoRTFM is off.
+FRFails()<transacts><decides>:int = { false?; 1 }
+
+# A failing Verse-bodied function, alone and after a call that succeeded within the same failure context.
+verse_vm_only {
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    if (FRFails[]) {}
+    if (FRSucceeds[2], FRFails[]) {}
+    FunctionReportUtils.GetReportedCallCount("FRFails") = 2
+    FunctionReportUtils.GetReportedCallCount("FRSucceeds") = 1
+    FunctionReportUtils.EndFunctionReport()
+}
+bp_vm_only {
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    if (FRFails[]) {}
+    if (FRSucceeds[2], FRFails[]) {}
+    # The BPVM reports a Verse function when its body completes, so FRFails is never counted.
+    FunctionReportUtils.GetReportedCallCount("FRFails") = 0
+    FunctionReportUtils.GetReportedCallCount("FRSucceeds") = (if (IsAutoRTFMEnabled[]) then 0 else 1)
+    FunctionReportUtils.EndFunctionReport()
+}
+
+# A failing native, and a native that succeeds inside a failure context that then fails.
+verse_vm_only {
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    if (FunctionReportUtils.ReportedNativeFails[-1]) {}
+    if (FunctionReportUtils.ReportedNativeLeaf(1) = 5) {}
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeFails") = 1
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+    FunctionReportUtils.EndFunctionReport()
+}
+bp_vm_only {
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    if (FunctionReportUtils.ReportedNativeFails[-1]) {}
+    if (FunctionReportUtils.ReportedNativeLeaf(1) = 5) {}
+    ExpectedNative := if (IsAutoRTFMEnabled[]) then 0 else 1
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeFails") = ExpectedNative
+    FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = ExpectedNative
+    FunctionReportUtils.EndFunctionReport()
+}
+
+# Nested functions are only supported by the VerseVM (the BPVM gives a link error, see NestedFunctions.versetest).
+verse_vm_only {
+FRWithNested(X:int):int =
+    FRNestedInner(Y:int):int = X + Y
+    FRNestedInner(1) + FRNestedInner(2)
+
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FRWithNested(10) = 23
+    FunctionReportUtils.GetReportedCallCount("FRWithNested") = 1
+    FunctionReportUtils.GetReportedCallCount("FRNestedInner") = 2
+    FunctionReportUtils.EndFunctionReport()
+}
+
+############################################
+verse_vm_only {
+# An entry is harvested with all its calls.
+assert:
+    FunctionReportUtils.BeginFunctionReport()
+    FunctionReportUtils.AddTestReportedCalls("FRInjectedEpic", "/Verse.org/Tests/FRInjected/Epic", 3)
+    FunctionReportUtils.GetReportedCallCount("FRInjectedEpic") = 3
+    FunctionReportUtils.GetReportedCallCountUnderPath("/Verse.org/Tests/FRInjected/Epic") = 3
+    FunctionReportUtils.EndFunctionReport()
+}
+
+auto_qualify_todo{
+vpackage(FunctionReportCreator, /mytest.com/FunctionReport, ?Dependencies:=("VerseTestScript/VerseTestScriptCore", "Verse/Verse")):
+    vmodule(FunctionReportCreatorMod):
+        snippet:
+            using { /Verse.org/Tests/VerseTestScriptCmd }
+
+            FRCreatorFunction(X:int)<transacts>:int = FunctionReportUtils.ReportedNativeLeaf(X)
+
+            fr_creator_class := class:
+                FRCreatorMethod(X:int):int = X + 1
+
+            assert:
+                FunctionReportUtils.BeginFunctionReport()
+                FRCreatorFunction(1) = 2
+                FunctionReportUtils.GetReportedCallCount("FRCreatorFunction") = 0
+                FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 1
+                fr_creator_class{}.FRCreatorMethod(1) = 2
+                FunctionReportUtils.GetReportedCallCount("FRCreatorMethod") = 0
+                # A creator function called back from C++ by a native.
+                FunctionReportUtils.InvokeNTimes(FRCreatorFunction, 3) = 3
+                FunctionReportUtils.GetReportedCallCount("FRCreatorFunction") = 0
+                FunctionReportUtils.GetReportedCallCount("ReportedNativeLeaf") = 4
+                FunctionReportUtils.GetReportedCallCount("InvokeNTimes") = 1
+                FunctionReportUtils.GetReportedCallCountUnderPath("/mytest.com") = 0
+                FunctionReportUtils.EndFunctionReport()
+}

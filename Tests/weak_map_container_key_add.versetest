@@ -1,0 +1,395 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Adding a key to a map inside a persistent `var` `weak_map` entry must be reported to the save
+# service. Each case checks right after the change, because a later change to an already-saved
+# key saves the whole entry, new key included, and would hide a missing report. A change inside
+# an `if:` is reported only when the top-level `assert:` around it commits. Kept in its own
+# package for the limit tested in `weak_map.versetest` (three non-`class` values plus one `class`
+# value), so the other container types are fields of `key_add_struct`.
+
+key_add_join<public> := class<final><persistable>:
+    Visits<public>:int = 0
+
+var JoinData<public>:weak_map(persistent_key, key_add_join) = map{}
+
+var MapData<public>:weak_map(persistent_key, [string]int) = map{}
+
+var NestedMapData<public>:weak_map(persistent_key, [string][string]int) = map{}
+
+key_add_item<public> := struct<persistable><computes>:
+    X<public>:int = 0
+
+key_add_struct<public> := struct<persistable><computes>:
+    Values<public>:[string]int = map{}
+    Items<public>:[string]key_add_item = map{}
+    Rows<public>:[][string]int = array{}
+    Lists<public>:[string][]int = map{}
+
+var StructData<public>:weak_map(persistent_key, key_add_struct) = map{}
+
+# `Persistence.TakeRecordedUpdates` returns each update as (path, `weak_map` name, key, value).
+LastRecordedValue<public>(Updates:[]tuple(string, string, persistent_key, comparable), Name:string, Key:persistent_key)<decides><transacts>:comparable =
+    Indexes := for (Index -> Update : Updates, Update(1) = Name, Update(2) = Key) { Index }
+    Updates[Indexes[Indexes.Length - 1]](3)
+
+# Compares as text because under BPVM, `=` on a recorded struct value fails even when both print the same.
+RecordedStructMatches<public>(Updates:[]tuple(string, string, persistent_key, comparable), Name:string, Key:persistent_key, Expected:key_add_struct)<decides><transacts>:void =
+    DebugToString(LastRecordedValue[Updates, Name, Key]) = DebugToString(Expected)
+
+# Add a key, with a nested transaction that updates an existing key and fails
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set MapData[Key] = map{"a" => 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["b"] = 3
+        if:
+            set MapData[Key]["a"] = 2
+            false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(100)
+    Updates := Persistence.TakeRecordedUpdates()
+    MapData[Key]["a"] = 1
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 1, "b" => 3}
+
+# Update an existing key, then add a key, in one transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(101)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set MapData[Key] = map{"a" => 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(101)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["a"] = 5
+        set MapData[Key]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(101)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 5, "b" => 2}
+
+# Update an existing key, then add a key in the next transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set MapData[Key] = map{"a" => 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["a"] = 5
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 5}
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(102)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 5, "b" => 2}
+
+# Add a key to a map nested in a map
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set NestedMapData[Key] = map{"x" => map{"a" => 1}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    Persistence.RecordUpdates()
+    if:
+        set NestedMapData[Key]["x"]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(103)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "NestedMapData", Key] = map{"x" => map{"a" => 1, "b" => 2}}
+
+# Add a key whose value is a map
+
+assert:
+    Key := Persistence.GetOrCreateKey(104)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set NestedMapData[Key] = map{"x" => map{"a" => 1}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(104)
+    Persistence.RecordUpdates()
+    if:
+        set NestedMapData[Key]["y"] = map{"c" => 3}
+
+assert:
+    Key := Persistence.GetOrCreateKey(104)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "NestedMapData", Key] = map{"x" => map{"a" => 1}, "y" => map{"c" => 3}}
+
+# Add a struct to a map, then set its field in the next transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(105)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set StructData[Key] = key_add_struct{Items := map{"a" => key_add_item{X := 1}}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(105)
+    Persistence.RecordUpdates()
+    if:
+        set StructData[Key].Items["b"] = key_add_item{X := 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(105)
+    Updates := Persistence.TakeRecordedUpdates()
+    Expected := key_add_struct{Items := map{"a" => key_add_item{X := 1}, "b" => key_add_item{X := 1}}}
+    RecordedStructMatches[Updates, "StructData", Key, Expected]
+
+assert:
+    Key := Persistence.GetOrCreateKey(105)
+    Persistence.RecordUpdates()
+    if:
+        set StructData[Key].Items["b"].X = 5
+
+assert:
+    Key := Persistence.GetOrCreateKey(105)
+    Updates := Persistence.TakeRecordedUpdates()
+    Expected := key_add_struct{Items := map{"a" => key_add_item{X := 1}, "b" => key_add_item{X := 5}}}
+    RecordedStructMatches[Updates, "StructData", Key, Expected]
+
+# Add a key to a map in an array
+
+assert:
+    Key := Persistence.GetOrCreateKey(106)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set StructData[Key] = key_add_struct{Rows := array{map{"a" => 1}}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(106)
+    Persistence.RecordUpdates()
+    if:
+        set StructData[Key].Rows[0]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(106)
+    Updates := Persistence.TakeRecordedUpdates()
+    Expected := key_add_struct{Rows := array{map{"a" => 1, "b" => 2}}}
+    RecordedStructMatches[Updates, "StructData", Key, Expected]
+
+# Add a key whose value is an array
+
+assert:
+    Key := Persistence.GetOrCreateKey(107)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set StructData[Key] = key_add_struct{Lists := map{"a" => array{1}}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(107)
+    Persistence.RecordUpdates()
+    if:
+        set StructData[Key].Lists["b"] = array{2}
+
+assert:
+    Key := Persistence.GetOrCreateKey(107)
+    Updates := Persistence.TakeRecordedUpdates()
+    Expected := key_add_struct{Lists := map{"a" => array{1}, "b" => array{2}}}
+    RecordedStructMatches[Updates, "StructData", Key, Expected]
+
+# Add a key from a spawned task
+
+AddKeyFromTask := module:
+    F<public>(Key:persistent_key)<suspends>:void =
+        if:
+            set MapData[Key]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(108)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set MapData[Key] = map{"a" => 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(108)
+    Persistence.RecordUpdates()
+    spawn:
+        AddKeyFromTask.F(Key)
+
+assert:
+    Key := Persistence.GetOrCreateKey(108)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 1, "b" => 2}
+
+# Create the entry and add a key in one transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(109)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+
+assert:
+    Key := Persistence.GetOrCreateKey(109)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key] = map{}
+        set MapData[Key]["a"] = 1
+
+assert:
+    Key := Persistence.GetOrCreateKey(109)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 1}
+
+# Replace the entry and add a key in one transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set MapData[Key] = map{"a" => 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key] = map{"a" => 5}
+        set MapData[Key]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(110)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 5, "b" => 2}
+
+# Create the entry, then add a key in the next transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(111)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+
+assert:
+    Key := Persistence.GetOrCreateKey(111)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key] = map{}
+
+assert:
+    Key := Persistence.GetOrCreateKey(111)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{}
+
+assert:
+    Key := Persistence.GetOrCreateKey(111)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["a"] = 1
+
+assert:
+    Key := Persistence.GetOrCreateKey(111)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 1}
+
+# Create a struct entry and add a key to its map field in one transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(112)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+
+assert:
+    Key := Persistence.GetOrCreateKey(112)
+    Persistence.RecordUpdates()
+    if:
+        set StructData[Key] = key_add_struct{}
+        set StructData[Key].Values["a"] = 1
+
+assert:
+    Key := Persistence.GetOrCreateKey(112)
+    Updates := Persistence.TakeRecordedUpdates()
+    Expected := key_add_struct{Values := map{"a" => 1}}
+    RecordedStructMatches[Updates, "StructData", Key, Expected]
+
+# Add a key and replace the entry in another `weak_map` for the same key, in one transaction
+
+assert:
+    Key := Persistence.GetOrCreateKey(113)
+    Persistence.Joined["JoinData", Key, key_add_join{}]
+    if:
+        set MapData[Key] = map{"a" => 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(113)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["b"] = 2
+        set JoinData[Key] = key_add_join{Visits := 1}
+
+assert:
+    Key := Persistence.GetOrCreateKey(113)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 1, "b" => 2}
+
+# Add a key in one entry and replace another entry, in one transaction
+
+assert:
+    Key1 := Persistence.GetOrCreateKey(114)
+    Key2 := Persistence.GetOrCreateKey(115)
+    Persistence.Joined["JoinData", Key1, key_add_join{}]
+    Persistence.Joined["JoinData", Key2, key_add_join{}]
+    if:
+        set MapData[Key1] = map{"a" => 1}
+        set MapData[Key2] = map{"a" => 1}
+
+assert:
+    Key1 := Persistence.GetOrCreateKey(114)
+    Key2 := Persistence.GetOrCreateKey(115)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key1]["b"] = 2
+        set MapData[Key2] = map{"a" => 1, "z" => 9}
+
+assert:
+    Key1 := Persistence.GetOrCreateKey(114)
+    Key2 := Persistence.GetOrCreateKey(115)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key1] = map{"a" => 1, "b" => 2}
+    LastRecordedValue[Updates, "MapData", Key2] = map{"a" => 1, "z" => 9}
+
+# Add a key to a map loaded at join
+
+assert:
+    Key := Persistence.GetOrCreateKey(116)
+    Persistence.Joined["MapData", Key, map{"a" => 1}]
+
+assert:
+    Key := Persistence.GetOrCreateKey(116)
+    Persistence.RecordUpdates()
+    if:
+        set MapData[Key]["b"] = 2
+
+assert:
+    Key := Persistence.GetOrCreateKey(116)
+    Updates := Persistence.TakeRecordedUpdates()
+    LastRecordedValue[Updates, "MapData", Key] = map{"a" => 1, "b" => 2}

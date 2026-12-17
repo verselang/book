@@ -1,0 +1,34 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An `upon` watching an entry of a persistent `var` `weak_map` runs its body when a write adds the key;
+# a body that raises makes that write raise. Suspended guards re-evaluate
+# synchronously at the write, and an `upon` body runs at the guard's failure-to-success transition;
+# `Err` aborts execution with an unhandleable runtime error.
+# Tests/LiveVariables/ReactiveRuntimeErrors.versetest establishes the same for a local `var` map; this is the
+# module-scoped persistent `weak_map` case. Keys come from persistent_key with SetValid(true), as in
+# Tests/weak_map_container_updates.versetest. The file is VVM only, like LiveVariables/ReactiveRuntimeErrors.versetest
+# (the BPVM does not have `upon`).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+var WatchedScores:weak_map(persistent_key, int) = map{}
+
+verse_vm_only{
+assert_runtime_error:
+    K := persistent_key{}
+    K.SetValid(true)
+    upon(WatchedScores[K] > 0):
+        Err("upon body")
+    set WatchedScores[K] = 1
+
+# Control: the body runs at the write that adds the key.
+assert:
+    K := persistent_key{}
+    K.SetValid(true)
+    var Seen:int = 0
+    upon(WatchedScores[K] > 0):
+        set Seen = 1
+    set WatchedScores[K] = 1
+    Seen = 1
+}

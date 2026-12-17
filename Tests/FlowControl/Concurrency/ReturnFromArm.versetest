@@ -1,0 +1,52 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `return` inside a concurrency arm returns from the enclosing function.
+# A return from a sync arm returns from
+# the enclosing function immediately, and a return from the winning race arm becomes the
+# function's return value.
+# These asserts hold on both VMs.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+ReturnFromRaceArm()<suspends>:int =
+    race:
+        block:
+            CoroUtils.WaitTicks(1)
+            return 5
+        block:
+            CoroUtils.WaitTicks(3)
+            0
+    7
+
+ReturnFromSyncArm(Early:logic)<suspends>:int =
+    sync:
+        block:
+            CoroUtils.WaitTicks(1)
+            if (Early?):
+                return 6
+        block:
+            CoroUtils.WaitTicks(2)
+            0
+    8
+
+return_from_arm_result := class:
+    var Value:int = 0
+
+RunReturnFromRaceArm(R:return_from_arm_result)<suspends>:void =
+    set R.Value = ReturnFromRaceArm()
+
+RunReturnFromSyncArm(R:return_from_arm_result)<suspends>:void =
+    set R.Value = ReturnFromSyncArm(true)
+
+assert:
+    R := return_from_arm_result{}
+    spawn{RunReturnFromRaceArm(R)}
+    CoroUtils.Tick(5)
+    R.Value = 5
+
+assert:
+    R := return_from_arm_result{}
+    spawn{RunReturnFromSyncArm(R)}
+    CoroUtils.Tick(5)
+    R.Value = 6

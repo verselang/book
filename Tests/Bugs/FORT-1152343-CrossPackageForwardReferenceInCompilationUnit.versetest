@@ -1,0 +1,49 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Function bodies calling into the sibling package in both directions.
+assert_link_valid():
+    vpackage(P0, /mytest.com/CycleTest0, ?Dependencies:=(P1)):
+        snippet:
+            using { /mytest.com/CycleTest1 }
+            A<public>():int = 42
+            C<public>():int = B() + 1
+    vpackage(P1, /mytest.com/CycleTest1, ?Dependencies:=(P0)):
+        snippet:
+            using { /mytest.com/CycleTest0 }
+            B<public>():int = 4711
+            D<public>():int = A() + 1
+
+# Superclasses defined in the sibling package in both directions, so whichever package is compiled first has a superclass that has not been compiled yet.
+assert_link_valid():
+    vpackage(P0, /mytest.com/CycleTest0, ?Dependencies:=(P1)):
+        snippet:
+            using { /mytest.com/CycleTest1 }
+            base0<public> := class:
+                X<public>:int = 0
+            derived1<public> := class(base1):
+                Y<public>:int = 1
+    vpackage(P1, /mytest.com/CycleTest1, ?Dependencies:=(P0)):
+        snippet:
+            using { /mytest.com/CycleTest0 }
+            base1<public> := class:
+                X<public>:int = 0
+            derived0<public> := class(base0):
+                Y<public>:int = 1
+
+# Interfaces defined in the sibling package.
+assert_link_valid():
+    vpackage(P0, /mytest.com/CycleTest0, ?Dependencies:=(P1)):
+        snippet:
+            using { /mytest.com/CycleTest1 }
+            interface0<public> := interface:
+                Get0<public>():int
+            implements1<public> := class(interface1):
+                Get1<override>():int = 1
+    vpackage(P1, /mytest.com/CycleTest1, ?Dependencies:=(P0)):
+        snippet:
+            using { /mytest.com/CycleTest0 }
+            interface1<public> := interface:
+                Get1<public>():int
+            implements0<public> := class(interface0):
+                Get0<override>():int = 0

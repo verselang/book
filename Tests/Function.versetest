@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -177,10 +178,10 @@ assert_semantic_error(3502){ C<native> := class { var f<native>():int } }
 
 # Test capturing a reference to a native function, and calling the reference.
 assert:
-    f := TestUtils.BitcastFloatToInt
-    f(0.0) = 0
-    f(1.0) = 0x3ff0000000000000
-    f(2.0) = 0x4000000000000000
+    f := TestUtils.GetAndSetNativeStatic
+    Old := f(1)
+    f(2) = 1
+    f(Old) = 2
 
 # Test taking a reference to a inner module coroutine, an instance coroutine, and a outer module coroutine.
 C6 := class:
@@ -306,3 +307,24 @@ assert_semantic_error(3509):
         X := true
         F:type{_(:int)<transacts>:int} := if (X?) { DecidesIdentity } else { TransactsIdentity }
         F(1) = 1
+
+function_receiver_order := class<computes>:
+    ReceiverId:int
+    Read(Value:int)<computes>:int = ReceiverId + Value
+
+assert:
+    First := function_receiver_order{ReceiverId := 10}
+    Second := function_receiver_order{ReceiverId := 20}
+    var Receiver:function_receiver_order = First
+    Result := Receiver.Read(block{set Receiver = Second; 1})
+    Result = 11
+    Receiver.Read(1) = 21
+
+assert:
+    First := function_receiver_order{ReceiverId := 10}
+    Second := function_receiver_order{ReceiverId := 20}
+    var Receiver:function_receiver_order = First
+    BoundRead := Receiver.Read
+    set Receiver = Second
+    BoundRead(3) = 13
+    Receiver.Read(3) = 23

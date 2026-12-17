@@ -1,0 +1,148 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Fixture 15 - a `using` or `import` of a deprecated module is one deprecated use (SOL-7497).
+#
+# The analyzer warns 2009 on the `using` itself, so the count must not depend on a member being referenced.
+# The deprecated module lives in an API package, since only Epic API definitions are counted.
+
+# A bare path-literal `using` with nothing else referenced counts once, and the count survives a skip.
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewApi instead."}
+            Api<public> := module:
+                payload<public> := class{}
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Verse.org/A/Api }
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=1", "discontinued_uses=0" }
+
+    build_packages{}
+    expected_rebuild_set := array{ }
+    expected_statistics := array{ "deprecated_uses=1", "discontinued_uses=0" }
+
+    # A member reference adds to the `using`, it does not replace it
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Verse.org/A/Api }
+            G<public>(X:payload):int = 1
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=2", "discontinued_uses=0" }
+}
+
+# The identifier form resolves the module through its identifier and counts once, not twice.
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewApi instead."}
+            Api<public> := module{}
+    vpackage(P1, /Verse.org/A, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { Api }
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=1", "discontinued_uses=0" }
+}
+
+# A dotted `using` through a deprecated module names two deprecated segments, as the two warnings do.
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewOuter instead."}
+            Outer<public> := module:
+                Inner<public> := module{}
+    vpackage(P1, /Verse.org/A, ?Dependencies:=("P0"), ?Scope:=InternalUser):
+        snippet:
+            using { Outer.Inner }
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=2", "discontinued_uses=0" }
+}
+
+# A user package's own deprecated module is not counted, only Epic API definitions are.
+incremental_compilation
+{
+    vpackage(P1, /Creator, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewOwn instead."}
+            Own<public> := module:
+                payload<public> := class{}
+            using { Own }
+            G<public>(X:payload):int = 1
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=0", "discontinued_uses=0" }
+}
+
+# An `import` of a deprecated module counts once, the count survives a skip, and a member reference
+# through the alias adds to it.
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            @deprecated{Message := "Use NewApi instead."}
+            Api<public> := module:
+                payload<public> := class{}
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            Alias := import(/Verse.org/A/Api)
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=1", "discontinued_uses=0" }
+
+    build_packages{}
+    expected_rebuild_set := array{ }
+    expected_statistics := array{ "deprecated_uses=1", "discontinued_uses=0" }
+
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            Alias := import(/Verse.org/A/Api)
+            G<public>(X:Alias.payload):int = 1
+    build_packages{}
+    expected_rebuild_set := array{ "P1" }
+    expected_diagnostics := array{ "2009" }
+    expected_statistics := array{ "deprecated_uses=2", "discontinued_uses=0" }
+}
+
+# An `import` of a module that is not deprecated counts nothing.
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            Api<public> := module{}
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            Alias := import(/Verse.org/A/Api)
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ }
+    expected_statistics := array{ "deprecated_uses=0", "discontinued_uses=0" }
+}
+
+# A `using` of a module that is not deprecated counts nothing.
+incremental_compilation
+{
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            Api<public> := module{}
+    vpackage(P1, /Creator, ?Dependencies:=("P0"), ?Scope:=PublicUser):
+        snippet:
+            using { /Verse.org/A/Api }
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1" }
+    expected_diagnostics := array{ }
+    expected_statistics := array{ "deprecated_uses=0", "discontinued_uses=0" }
+}

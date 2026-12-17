@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# CustomClassVarAccessors.versetest establishes the `var X<getter(GetX)><setter(SetX)>:int = external{}`
+# form. Features/DefaultValueAssignment.versetest establishes that a field's default value may only
+# read <final> fields and that reading any other field is 3502. A field with custom accessors is a
+# `var`, so it is never <final>, and reading it from another field's default is 3502.
+assert_semantic_error<depends_on_library>(3502):
+    c := class:
+        var X<getter(GetX)><setter(SetX)>:int = external{}
+        GetX(:accessor)<transacts>:int = 0
+        SetX(:accessor, :int)<transacts>:void = false
+        Y:int = X

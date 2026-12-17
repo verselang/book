@@ -1,0 +1,30 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `@ignore_unreachable` suppresses unreachable-case diagnostics, and
+# Enum.versetest establishes that it suppresses both the error and the warning for arms after an
+# exhaustive enum case. Union.versetest establishes that once every variant of a union is matched, a
+# further wildcard is warning 2302 and a repeated variant is 3616. With `@ignore_unreachable` those
+# arms are accepted. Unions exist only on the VVM.
+verse_vm_only
+{
+assert_valid:
+    u := union{ P : void }
+    U : u = u.P()
+
+    Fun():void=
+        case(U):
+            u.P() =>
+            @ignore_unreachable _=>
+
+assert_valid:
+    u := union{ P : void, Q : void }
+    U : u = u.P()
+
+    Fun():void=
+        case(U):
+            u.P() =>
+            u.Q() =>
+            @ignore_unreachable u.P() =>
+            @ignore_unreachable _=>
+}

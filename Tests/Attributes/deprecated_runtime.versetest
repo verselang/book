@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A program that defines @deprecated classes and enumerations, but does not use them, compiles
+# and runs. Tests/Attributes/deprecated.versetest establishes that these declarations are valid
+# (with assert_valid, which stops before VM code generation); this file also generates and runs
+# code for them.
+
+@deprecated
+deprecated_runtime_class := class{X:int = 1}
+
+@deprecated{Message := "Use another enumeration."}
+deprecated_runtime_enum := enum:
+    A
+    B
+
+non_deprecated_runtime_class := class{Y:int = 2}
+
+assert{non_deprecated_runtime_class{}.Y = 2}

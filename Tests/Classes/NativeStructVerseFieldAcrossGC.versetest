@@ -1,0 +1,34 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A native struct of the test library whose field is not native (native_persistable_struct2, whose field A
+# holds an external_persistable_class1 object), kept in a `var` field of an object and in a local array while
+# the harness native RunGCFull runs a full garbage collection, and read back afterwards. On the VVM the struct
+# is a VNativeStruct and the collector visits its non-native field (VNativeStruct::VisitReferencesImpl). A
+# collection is not visible in the language: the values read back are the ones stored before it, the pattern
+# of Tests/Event/SubscribeRollback.versetest (AwaitAcrossGC).
+#
+#
+# The holder derives from the test library's native class native_uobject, so on the VVM it is a UObject in
+# every run (Tests/LenientClassConstruction.versetest), and its `var` field is a Verse field of that UObject.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+gc_struct_holder := class(native_uobject):
+    var S:native_persistable_struct2 = native_persistable_struct2{A := external_persistable_class1{A := 0}}
+
+StructAcrossGC()<suspends>:void =
+    Holder := gc_struct_holder{}
+    set Holder.S = native_persistable_struct2{A := external_persistable_class1{A := 5}}
+    Local := array{native_persistable_struct2{A := external_persistable_class1{A := 6}}}
+    RunGCFull()
+    Holder.S.A.A = 5 or Err("expected the struct in the object's field to keep its value across a garbage collection")
+    Local[0].A.A = 6 or Err("expected the struct in the array to keep its value across a garbage collection")
+
+verse_vm_only{
+assert:
+    IsUObject[gc_struct_holder{}]
+}
+
+assert:
+    spawn{StructAcrossGC()}

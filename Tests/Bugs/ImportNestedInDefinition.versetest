@@ -1,0 +1,10 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An `import` nested in another definition at module scope, such as in a data definition's type, is reported like an
+# `import` outside module scope. Its expression isn't kept, so completing the module alias read a null AST node.
+assert_semantic_error(3601, 3502){ p:(D:=import(/t)) }
+assert_semantic_error(3502){ p:(D:=import(/Verse.org/Verse)) = 0 }
+assert_semantic_error(3502){ X:=(1, D:=import(/Verse.org/Verse)) }
+
+assert_valid{ D := import(/Verse.org/Verse) }

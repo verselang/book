@@ -1,0 +1,22 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Auto-qualification of an unnamed parameter and of a tuple literal. AutoQualification.versetest
+# establishes the qualified form: an identifier is qualified with the path of the scope that defines it, a
+# local with (local:), and everything else is printed as written, with the definition layout used there.
+# An unnamed parameter `:int` (a parameter without a name, as in `H(:comparable_class):void`) keeps its colon and has its type qualified;
+# a tuple literal `(1, 2)` holds no identifier and is printed as written.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert_auto_qualification(
+    vpackage(P0, /A):
+      snippet:
+        F(:int):int = 1
+        G():tuple(int, int) = (1, 2)
+){
+(/A:)F(:(/Verse.org/Verse:)int):(/Verse.org/Verse:)int = 
+        1
+(/A:)G():tuple((/Verse.org/Verse:)int, (/Verse.org/Verse:)int) = 
+        (1, 2)
+}

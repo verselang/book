@@ -1,0 +1,25 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# TestUtils.GetOwnPropertyCount returns the number of properties declared on a class itself, not inherited
+# from its superclass (TestUtils.native.verse): one per Verse field given storage in the class.
+# SOL-10034-InterfaceAccessorsAcrossPackages.versetest checks classes with no storage; these have some.
+# As there, the VVM does not implement it yet.
+verse_vm_todo {
+
+two_fields := class:
+    A:int = 1
+    var B:string = "b"
+
+one_more_field := class(two_fields):
+    C:float = 3.0
+
+assert:
+    TestUtils.GetOwnPropertyCount(two_fields) = 2
+
+assert:
+    TestUtils.GetOwnPropertyCount(one_more_field) = 1
+
+} # verse_vm_todo

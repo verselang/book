@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # ################
 # <castable> attribute can only be used on class macros and interface macros
@@ -54,14 +55,19 @@ assert_valid:
 assert_semantic_error(3678):
     class1(t:type) := class<castable> {}       # Parametrics are not themselves castable
 
-assert_semantic_error(3678):
+assert_valid:
     class1 := class<castable>{}
-    class2(t:type) := class(class1) {}        # because parametrics cannot be castable, inheriting a castable is also not allowed
+    class2(t:type) := class(class1) {}        # a parametric subclass of a <castable> class is allowed; it is not castable
 
-assert_semantic_error(3678):
+assert_valid:
     class1 := class<castable>{}
     class2 := class(class1) {}
-    class3(t:type) := class(class2) {}        # the castable attribute is heritable
+    class3(t:type) := class(class2) {}        # likewise through a non-parametric intermediary
+
+assert_semantic_error(3509):
+    class1 := class<castable>{}
+    class2(t:type) := class(class1) {}
+    Value:castable_subtype(class1) = class2(int)   # class2(int) is parametric, so not castable; <castable> on class1 is irrelevant
 
 # ################
 # Castable Interfaces
@@ -72,18 +78,23 @@ assert_valid:
 assert_semantic_error(3678):
     iface1(t:type) := interface<castable> {}        # parametric interfaces cannot be castable
 
-assert_semantic_error(3678):
+assert_valid:
     iface1 := interface<castable>{}
-    iface2(t:type) := interface(iface1) {}          # because parametrics cannot be castable, inheriting a castable is also not allowed
+    iface2(t:type) := interface(iface1) {}          # a parametric subinterface of a <castable> interface is allowed; it is not castable
 
-assert_semantic_error(3678):
+assert_valid:
     iface1 := interface<castable>{}
     iface2 := interface(iface1) {}
-    iface3(t:type) := interface(iface2) {}          # the castable attribute is heritable
+    iface3(t:type) := interface(iface2) {}          # likewise through a non-parametric intermediary
 
-assert_semantic_error(3678):
+assert_valid:
     iface1 := interface<castable>{}
-    class1(t:type) := class(iface1) {}             # class1 cannot be castable and so can't inherit iface1
+    class1(t:type) := class(iface1) {}             # likewise for a class
+
+assert_semantic_error(3509):
+    iface1 := interface<castable>{}
+    iface2(t:type) := interface(iface1) {}
+    Value:castable_subtype(iface1) = iface2(int)   # iface2(int) is parametric, so not castable; <castable> on iface1 is irrelevant
 
 # ################
 # castable_subtype
@@ -92,32 +103,32 @@ assert_valid:
     class1 := class<castable>{}
     Value: castable_subtype(class1) = class1
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class{}
-    Value: castable_subtype(class1) = class1       # class1 is not castable, so cannot be assigned. The arg to castable_subtype is ok.
+    Value: castable_subtype(class1) = class1       # any non-parametric class is castable; <castable> plays no role in the type system
 
 assert_valid:
     class1 := class<castable> {}
-    Func() : castable_subtype(class1) = class1      # class1 inherits castable from iface1
+    Func() : castable_subtype(class1) = class1      # non-parametric, so castable
 
 assert_valid:
     class1 := class<castable>{}
     class2 := class(class1) {}
-    Func() : castable_subtype(class1) = class2      # class1 inherits castable from iface1
+    Func() : castable_subtype(class1) = class2      # non-parametric, so castable
 
 assert_valid:
     iface1 := interface<castable>{}
     class1 := class(iface1) {}
-    Func() : castable_subtype(class1) = class1      # class1 inherits castable from iface1
+    Func() : castable_subtype(class1) = class1      # non-parametric, so castable
 
 assert_valid:
     iface1 := interface<castable>{}
-    Func() : castable_subtype(iface1) = iface1      # class1 inherits castable from iface1
+    Func() : castable_subtype(iface1) = iface1      # non-parametric, so castable
 
 assert_valid:
     iface1 := interface<castable>{}
     iface2 := interface(iface1){}
-    Func() : castable_subtype(iface1) = iface2      # class1 inherits castable from iface1
+    Func() : castable_subtype(iface1) = iface2      # non-parametric, so castable
 
 assert_valid:
     class1 := class{}
@@ -142,11 +153,11 @@ assert_valid:
     class2 := class<castable>(class1){}
     Value:[]castable_subtype(class1) = array{class2, class2, class2}     # array-type is []{false, class2} which is castable
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class{}
     class2 := class<castable>(class1){}
     class3 := class<castable>(class1){}
-    Value:[]castable_subtype(class1) = array{class2, class3, class2}    # array-type is []{false, class1} which is NOT castable
+    Value:[]castable_subtype(class1) = array{class2, class3, class2}    # array-type is []castable_subtype(class1), as the join of castable type literals is castable
 
 assert_valid:
     class1 := class<castable>{}
@@ -165,24 +176,24 @@ assert_valid:
     class4 := class(class1){}
     Value:[int]castable_subtype(class1) = map{42=>class2, 666=>class3, 31337=>class4}  # map-values work
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class{}
     class2 := class<castable>(class1){}
     class3 := class<castable>(class1){}
     class4 := class<castable>(class1){}
-    Value:[int]castable_subtype(class1) = map{42=>class2, 666=>class3, 31337=>class4}  # as above, the collective subtype is {false, class1} which is not castable
+    Value:[int]castable_subtype(class1) = map{42=>class2, 666=>class3, 31337=>class4}  # as above, the join of castable type literals is castable
 
-assert_semantic_error(3678):
+assert_valid:
     class1 := class<castable>{}
     class2(t:type) := class(class1) { Value:t }
-    class3 := class(class2(float)) {}
+    class3 := class(class2(float)) {}         # non-parametric, so castable, despite the parametric class2 in between
 
     class4 := class:
         Func(Arg:castable_subtype(class1)):int= 42
         Caller():void=
             Func(class3)
 
-assert_semantic_error(3678):
+assert_valid:
     class1 := class<castable>{}
     class2(t:type) := class(class1) { Value:t }
     class3 := class(class1) {}
@@ -235,13 +246,13 @@ assert_valid:
         T:tuple(castable_subtype(class1), castable_subtype(class1), castable_subtype(class1)) = (class2, class2, class2)
         Func(T)
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class{}
     class2 := class<castable>(class1){}
 
     Func( Arg:[]castable_subtype(class1)):int= 42
     Caller():void=
-        T:tuple(castable_subtype(class1), castable_subtype(class1), castable_subtype(class1)) = (class2, class1, class2)
+        T:tuple(castable_subtype(class1), castable_subtype(class1), castable_subtype(class1)) = (class2, class1, class2)   # class1 is a non-parametric class, so castable
         Func(T)
 
 #####################
@@ -284,8 +295,8 @@ assert_semantic_error(3509):
         C4:class4(float) = class4(float){}
         C4.Func(class3)
 
-# class4 simply doesn't have <castable>, but we're going to put this through a parametric or two
-assert_semantic_error(3509):
+# class3 is a non-parametric subclass of class1, so castable; put this through a parametric or two
+assert_valid:
     class1 := class{}
     class2(t:type) := class(class1) { Value:t }
     class3 := class(class2(int)) {}
@@ -321,7 +332,7 @@ assert_semantic_error(3510):
     single_component<public> := interface:
         SingleComponentType()<transacts>:castable_subtype(component)
 
-    wacky_component<public>(t:type) := class(component, single_component):                                      # 3510 - parametric type cannot inherit <castable> component
+    wacky_component<public>(t:type) := class(component, single_component):                                      # 3510 - parametric wacky_component(t) is not castable
         SingleComponentType<override><final>()<transacts>:castable_subtype(component) = wacky_component(t)
         Value<public>:t
 
@@ -333,36 +344,37 @@ assert_semantic_error(3510):
                 for (OtherComp : Components; CastableType[OtherComp]) {}
                     
 
-assert_semantic_error(3509):
+# A type literal of any non-parametric class is castable, whether or not the class is marked <castable>.
+assert_valid:
     class1 := class{}
     class2 := class(class1){}
     TestType := class:
-        T:castable_subtype(class1) = class2                         # 3509 - class2 is not castable
+        T:castable_subtype(class1) = class2
 
-assert_semantic_error(3510):
+assert_valid:
     class1 := class{}
     class2 := class(class1){}
-    Func():castable_subtype(class1) = class2                        # 3510 - class2 is not castable
+    Func():castable_subtype(class1) = class2
 
-assert_semantic_error(3510):
+assert_valid:
     class1 := class{}
     class2 := class(class1){}
-    Func():tuple(castable_subtype(class1), int) = (class2, 42)     # 3510 - class2 is not castable
+    Func():tuple(castable_subtype(class1), int) = (class2, 42)
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class{}
     class2 := class(class1){}
     Func(A:tuple(?castable_subtype(class1), int)):int = 42
     Func2():void =
-        Func((option{class2}, 42))                                  # 3509 - class2 is not castable
+        Func((option{class2}, 42))
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class{}
     class2 := class(class1){}
     Func(A:tuple(?castable_subtype(class1), int)):int = 42
     Func2():void =
         Result := (option{class2}, 42)
-        Func(Result)                                                # 3509 - class2 is not castable
+        Func(Result)
 
 
 # Some casting 
@@ -376,13 +388,12 @@ assert:
     Value1:classA = classA{}
 
 #####################
-# castable_subtype / concrete_subtype / castable_concrete_subtype parse at all
-# FN versions; below each predicate's introduction version they silently
-# downgrade to plain subtype. Such packages cannot reach any API that
-# distinguishes the wrapped form from plain subtype anyway, so the conversion
-# is semantics-preserving.
+# castable_subtype / concrete_subtype / castable_concrete_subtype form their constrained type at
+# every FN version, so a digest and the native binding it was generated from agree whatever version
+# the project uploaded at. The constraints are enforced from FNv45.00 (see
+# EnforceCastableAndConcreteSubtype); below that a plain class still satisfies them.
 
-# castable_subtype below FNv32.00 - parses and downgrades to plain subtype.
+# castable_subtype below FNv32.00 - parses, constraint not yet enforced.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
@@ -390,15 +401,14 @@ assert_valid:
             F<public>(T:castable_subtype(CT)):int= 42
 
 # castable_subtype at FNv32.00 - parses; semantics are still subtype-equivalent
-# until FNv37.00 (the existing EnforceCastableSubtype gate, unchanged).
+# until FNv45.00 (see EnforceCastableAndConcreteSubtype).
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3200, ?Scope:=PublicAPI):
         snippet:
             CT<public> := class{}
             F<public>(T:castable_subtype(CT)):int= 42
 
-# Below FNv32.00, the downgrade reaches actual call-site semantics: a
-# non-castable class satisfies castable_subtype because it's plain subtype.
+# Below FNv45.00 a non-castable class satisfies castable_subtype at the call site.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
@@ -407,22 +417,21 @@ assert_valid:
             F<public>(:castable_subtype(interface1)):void = {}
             G<public>():void = F(class1)
 
-# concrete_subtype below FNv37.00 - parses and downgrades to plain subtype.
+# concrete_subtype below FNv37.00 - parses, constraint not yet enforced.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
             CT<public> := class{}
             F<public>(T:concrete_subtype(CT)):int= 42
 
-# concrete_subtype at FNv37.00 - parses with enforcement.
+# concrete_subtype at FNv37.00 - parses.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3700, ?Scope:=PublicAPI):
         snippet:
             CT<public> := class<concrete>{}
             F<public>(T:concrete_subtype(CT)):int= 42
 
-# Below FNv37.00, the downgrade reaches semantics: a non-concrete class
-# satisfies concrete_subtype because it's plain subtype.
+# Below FNv45.00 a non-concrete class satisfies concrete_subtype at the call site.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
@@ -430,12 +439,35 @@ assert_valid:
             F<public>(:concrete_subtype(class1)):void = {}
             G<public>():void = F(class1)
 
-# castable_concrete_subtype below FNv40.00 - parses and downgrades.
+# castable_concrete_subtype below FNv37.00 - parses, constraints not yet enforced.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
             CT<public> := class{}
             F<public>(T:castable_concrete_subtype(CT)):int= 42
+
+# `false` is the class with no instances, and so may bound a constrained range.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4000, ?Scope:=PublicAPI):
+        snippet:
+            F<public>(T:castable_subtype(false)):int = 42
+            G<public>(T:concrete_subtype(false)):int = 42
+            H<public>(T:castable_concrete_subtype(false)):int = 42
+
+# But `false` is neither castable (a cast to it fails) nor concrete (it may not be constructed).
+assert_semantic_error(3509):
+    base := class:
+    F(T:castable_subtype(base)):int = 42
+    G():int = F(false)    # 3509 - false is not castable
+
+assert_semantic_error(3509):
+    base := class:
+    F(T:concrete_subtype(base)):int = 42
+    G():int = F(false)    # 3509 - false is not concrete
+
+assert_semantic_error(3509):
+    F(T:castable_subtype(false)):int = 42
+    G():int = F(false)    # 3509 - false is not castable, so castable_subtype(false) is empty
 
 # castable_concrete_subtype at FNv40.00 - parses with enforcement.
 assert_valid:
@@ -444,9 +476,8 @@ assert_valid:
             CT<public> := class<castable><concrete>{}
             F<public>(T:castable_concrete_subtype(CT)):int= 42
 
-# Below FNv40.00, the downgrade reaches semantics: a class with neither
-# <castable> nor <concrete> satisfies castable_concrete_subtype because
-# it's plain subtype.
+# Below FNv45.00 a class with neither <castable> nor <concrete> satisfies
+# castable_concrete_subtype at the call site.
 assert_valid:
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
@@ -456,12 +487,8 @@ assert_valid:
 
 # Below each name's reservation version, a user can legally declare a function
 # or parametric type with that name - only warning #2015 fires, not error 3514.
-# This is why the data-definition routing site preserves the version gate: a
-# user definition `castable_subtype<public>(t:type) := ...` is reachable in
-# low-FN packages. (Call sites in expression positions still flow through the
-# AnalyzeInvocation downgrade; these tests only verify the declaration is
-# permitted with a warning, mirroring the existing FN-default 3514 tests in
-# Subtype.versetest.)
+# These tests verify the declaration is permitted with a warning, mirroring the
+# existing FN-default 3514 tests in Subtype.versetest.
 assert_semantic_error(2015):
     vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
         snippet:
@@ -492,6 +519,67 @@ assert_semantic_error(3514):
         snippet:
             castable_concrete_subtype<public>(t:type) := class { Tag<public>:int = 42 }
 
+# Below the reservation version a definition of the name in scope wins over the built-in
+# predicate, both when invoked and when it defines a type alias.
+assert_semantic_error(2015):
+    vpackage(P1, /User, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3040):
+        snippet:
+            castable_subtype(t:type) := class{}
+            base := class{}
+            Foo := castable_subtype(base)
+            Make():Foo = Foo{}
+
+assert_semantic_error(2015):
+    vpackage(P1, /User, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3040):
+        snippet:
+            castable_subtype(X:int):int = X
+            Use():int = castable_subtype(3)
+
+assert_semantic_error(2015):
+    vpackage(P1, /User, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3040):
+        snippet:
+            concrete_subtype(X:int):int = X
+            Use():int = concrete_subtype(3)
+
+assert_semantic_error(2015):
+    vpackage(P1, /User, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3040):
+        snippet:
+            castable_concrete_subtype(X:int):int = X
+            Use():int = castable_concrete_subtype(3)
+
+# Without such a definition the built-in predicate applies at every version, also as a type alias.
+assert_valid:
+    vpackage(P1, /User, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3040):
+        snippet:
+            base := class<castable>{}
+            Pick(X:base):castable_subtype(base) = base
+            Check(X:base):void =
+                T := Pick(X)
+                if (Y := T[X]) {}
+
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI, ?UploadedAtFNVersion := 3040):
+        snippet:
+            base<public> := class<castable>{}
+            castable_base<public> := castable_subtype(base)
+            PickAlias<public>(X:base):castable_base = base
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/A
+        base<public> := class<castable>:
+        castable_base<public> := castable_subtype(base)
+        PickAlias<public>(X:base):castable_base = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+        base<public> := class<castable>:
+        castable_base<public> := castable_subtype(base)
+        PickAlias<public>(X:base):castable_base = external {}
+}
+
 <#> TODO: Need to address that we can't use versions to hide intrinsic attribute class-types
     assert_semantic_error(2015):
         vpackage(P0, /A, ?UploadedAtFNVersion:=3000, ?Scope:=PublicAPI):
@@ -508,8 +596,11 @@ assert_semantic_error(3532):
 
 #####################
 # usage of X:t where t:castable_subtype(foo)
+#
+# A type variable bounded by `castable_subtype` inferred from a value is bound to the value's static
+# type, which must be castable, i.e. a non-parametric class.  The <castable> attribute plays no role.
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class {}
     F(X:t where t:castable_subtype(class1)):void = {}
     MainFunc(P:logic):void =
@@ -542,6 +633,14 @@ assert_valid:
         c3:class3 = class3{}
         F(c3)
 
+# A value whose static type is parametric cannot bind a `castable_subtype` variable.
+assert_semantic_error(3509):
+    class1(t:type) := class {}
+    F(X:t where t:castable_subtype(class1(int))):void = {}
+    MainFunc(P:logic):void =
+        c1:class1(int) = class1(int){}
+        F(c1)
+
 castable_class1 := class<castable> { Value:int = 42 }
 function_class1 := class<castable>:
     F(X:t where t:castable_subtype(castable_class1)):int = X.Value * 2
@@ -570,23 +669,20 @@ assert_valid:
         c2 := class2{}
         H(c2)
 
-assert_semantic_error(3509):
+assert_valid:
     class1(t:type) := class { Value:int = 42 }
     class2 := class(class1(int)) {}
     F(X:t where t:castable_subtype(class1(int))):void = {}
-    G(X:class1(int)):void = {}
     MainFunc(P:logic):void =
-        H := if (P?) then G else F  # cannot be coerced together
         c2 := class2{}
-        H(c2)
+        F(c2)                   # class2 is a non-parametric class, so castable
 
 assert_semantic_error(3509):
     class1(t:type) := class { Value:int = 42 }
-    class2 := class(class1(int)) {}
     F(X:t where t:castable_subtype(class1(int))):void = {}
     MainFunc(P:logic):void =
-        c2 := class2{}
-        F(c2)                   # c2 is not castable
+        c1 := class1(int){}
+        F(c1)                   # class1(int) is parametric, so not castable
 
 bp_vm_only {
 assert_ir_error(3502):
@@ -609,17 +705,24 @@ assert_valid:
 assert_valid:
     X:[]castable_subtype(any) = array{}
 
-assert_valid:
+# `subtype(class2)` is not castable, even though class2 is marked <castable>.
+assert_semantic_error(3509):
     class1 := class {}
     class2 := class<castable> {}
     F(P:logic, X:castable_subtype(class1), Y:subtype(class2)):void =
         Z:castable_subtype(any) = if (P?) then X else Y
 
-assert_valid:
+assert_semantic_error(3509):
     class1 := class {}
     class2 := class<castable> {}
     F(P:logic, X:castable_subtype(class1), Y:subtype(class2)):void =
         Z:castable_subtype(any) = if (P?) then Y else X
+
+assert_valid:
+    class1 := class {}
+    class2 := class<castable> {}
+    F(P:logic, X:castable_subtype(class1), Y:castable_subtype(class2)):void =
+        Z:castable_subtype(any) = if (P?) then X else Y
 
 assert_semantic_error(3509):
     class1(t:castable_subtype(any)) := class:
@@ -634,22 +737,22 @@ assert_semantic_error(3509):
 assert_valid:
     F(:t where t:castable_subtype(u), u:type):void = {}
 
-# Treat `castable_subtype` like `subtype` before 37.00.
+# Treat `castable_subtype` like `subtype` before 45.00.
 assert_valid:
-    vpackage(P0, /A, ?UploadedAtFNVersion:=3600, ?Scope:=PublicAPI):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4400, ?Scope:=PublicAPI):
         snippet:
             interface1 := interface {}
-            class1 := class(interface1) {}
+            class1(t:type) := class(interface1) {}
             F(:castable_subtype(interface1)):void = {}
-            G():void = F(class1)
+            G():void = F(class1(int))
 
 assert_semantic_error(3509):
-    vpackage(P0, /A, ?UploadedAtFNVersion:=3700, ?Scope:=PublicAPI):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4500, ?Scope:=PublicAPI):
         snippet:
             interface1 := interface {}
-            class1 := class(interface1) {}
+            class1(t:type) := class(interface1) {}
             F(:castable_subtype(interface1)):void = {}
-            G():void = F(class1)
+            G():void = F(class1(int))
 
 assert_valid:
     class1 := class {}
@@ -667,15 +770,15 @@ Canonicalize := module:
     class1<public> := class<castable>:
         Data<public>:int = 0
     F<public>(X:t, H(:t):t where t:type):t = H(X)
-    G<public>(X:t, H(:t):t where t:castable_subtype(any)):t =
-        # This will fail to compiler in the BPVM if the IR generator
+    G<public>(t:castable_subtype(any), X:t, H(:t):t):t =
+        # This will fail to compile in the BPVM if the IR generator
         # incorrectly requires a coerced version of H that does boxing.
-        F(X, H) 
+        F(X, H)
     I<public>(X:class1):class1 = class1:
         Data := X.Data + 1
 
 assert:
-    Canonicalize.G(Canonicalize.class1{}, Canonicalize.I).Data = 1
+    Canonicalize.G(Canonicalize.class1, Canonicalize.class1{}, Canonicalize.I).Data = 1
 
 assert_valid:
     class1 := class {}
@@ -683,19 +786,20 @@ assert_valid:
     F(t:concrete_subtype(u) where u:castable_subtype(class1)):void = {}
     G():void = F(class2)
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class {}
     class2 := class<castable>(class1) {}
     F(t:concrete_subtype(u) where u:castable_subtype(class1)):void = {}
-    G():void = F(class2)
+    G():void = F(class2)   # class2 has no uninitialized data members, so is concrete; <concrete> plays no role in the type system
 
-assert_semantic_error(3509):
+assert_valid:
     class1 := class {}
     class2 := class<concrete>(class1) {}
     F(t:concrete_subtype(u) where u:castable_subtype(class1)):void = {}
-    G():void = F(class2)
+    G():void = F(class2)   # class2 is a non-parametric class, so castable
 
-assert_valid:
+# A `castable_subtype(u)` is not concrete even when `u` is.  A subtype of `u` may add uninitialized data members.
+assert_semantic_error(3509):
     class1 := class {}
     class2 := class<castable><concrete>(class1) {}
     class3 := class<internal>:
@@ -708,8 +812,454 @@ assert_valid:
         X := MakeClass3(class2)
 
 assert_valid:
+    class1 := class {}
+    class2 := class<castable><concrete>(class1) {}
+    class3 := class<internal>:
+        Castable:castable_subtype(class1)
+        Concrete:concrete_subtype(class1)
+    MakeClass3<constructor>(t:castable_concrete_subtype(class1)) := class3:
+        Castable := t
+        Concrete := t
+    Main():void =
+        X := MakeClass3(class2)
+
+assert_valid:
     class1 := class{}
     class2 := class<castable>(class1){}
     class3(t:castable_subtype(class1)) := class{}
     class4 := class:
         Data:class3(class2)
+
+# ################
+# castable_subtype forms a castable type at every upload version, so an API signature written with it
+# means the same thing in a package uploaded before 32.00 as in the native binding it was generated from.
+assert_digest_generated
+{
+    vpackage(P0, /Verse.org/A, ?Scope := PublicAPI, ?UploadedAtFNVersion := 3040):
+        snippet:
+            base<public> := class<castable>{}
+            Pick<public>(X:base):castable_subtype(base) = base
+            Keep<public>(X:base):concrete_subtype(base) = base
+
+    vpackage(User, /user@fortnite.com, ?Scope := PublicUser):
+        snippet:
+
+    expected_filtered_digest(Package := P0, Scope := /user@fortnite.com):
+        # Verse path: /Verse.org/A
+
+        base<public> := class<castable>:
+
+        Pick<public>(X:base):castable_subtype(base) = external {}
+
+        Keep<public>(X:base):concrete_subtype(base) = external {}
+
+    expected_digest(Package := P0):
+        # Verse path: /Verse.org/A
+
+        base<public> := class<castable>:
+
+        Pick<public>(X:base):castable_subtype(base) = external {}
+
+        Keep<public>(X:base):concrete_subtype(base) = external {}
+}
+
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=3040):
+        snippet:
+            base<public> := class<castable>{}
+            Pick<public>(X:base):castable_subtype(base) = base
+            castable_base<public> := castable_subtype(base)
+            PickAlias<public>(X:base):castable_base = base
+    vpackage(P1, /User, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=3040):
+        snippet:
+            using { /Verse.org/A }
+            Check(X:base):void =
+                T := Pick(X)
+                if (Y := T[X]) {}
+                U := PickAlias(X)
+                if (Z := U[X]) {}
+
+# A type variable introduced by `where` stands for no single type that could
+# be chosen as its value, so is not castable, whatever its bound.  Only an
+# explicit type parameter is.
+assert_semantic_error(3678):
+    class1 := class {}
+    F(X:t, Y:class1 where t:castable_subtype(class1))<decides>:t = t[Y]
+
+assert_valid:
+    class1 := class {}
+    F(Y:class1, t:castable_subtype(class1))<decides>:t = t[Y]
+
+assert_semantic_error(3509, 3509):
+    class1 := class {}
+    p(u:castable_subtype(class1)) := class {}
+    F(X:t where t:castable_subtype(class1)):p(t) = p(t){}
+
+assert_valid:
+    class1 := class {}
+    p(u:castable_subtype(class1)) := class {}
+    F(t:castable_subtype(class1)):p(t) = p(t){}
+
+# The bound is still required of what the variable is inferred as, though.
+assert_semantic_error(3509):
+    class1 := class {}
+    p(u:type) := class(class1) {}
+    F(X:t where t:castable_subtype(class1)):void = {}
+    G():void = F(p(int){})      # 3509 - p(int) is not castable
+
+assert_valid:
+    class1 := class {}
+    class2 := class(class1) {}
+    F(X:t where t:castable_subtype(class1)):void = {}
+    G():void = F(class2{})
+
+#####################
+# Dynamic casts require a castable type.  That is a type literal of a non-parametric class (or of
+# an alias of one), or a type constrained by `castable_subtype`.  A plain `subtype(c)` may hide a
+# parametric subtype of `c`, which cannot be cast to, so it is not castable.  The <castable>
+# attribute plays no role.  Enforced from FNv45.00.
+
+cast_target := class:
+    Value:int = 1
+cast_subtarget := class(cast_target):
+    Value<override>:int = 2
+cast_other_subtarget := class(cast_target):
+    Value<override>:int = 3
+cast_castable_subtarget := class<castable>(cast_target):   # the attribute is irrelevant to castability
+    Value<override>:int = 4
+cast_holder(t:type) := class:
+    Data:t
+cast_alias := cast_subtarget
+
+# A type literal of a non-parametric class is castable.
+assert:
+    X:cast_target = cast_subtarget{}
+    cast_subtarget[X].Value = 2
+
+assert:
+    X:cast_target = cast_subtarget{}
+    not cast_other_subtarget[X]
+
+# The castability of a type literal flows through a local.
+assert:
+    X:cast_target = cast_subtarget{}
+    T := cast_subtarget
+    T[X].Value = 2
+
+# The castability of a type literal flows through an alias.
+assert:
+    X:cast_target = cast_subtarget{}
+    cast_alias[X].Value = 2
+
+# The join of two castable type literals is castable.
+assert_valid:
+    c := class:
+    c1 := class(c):
+    c2 := class(c):
+    F(P:logic, X:c)<decides>:c =
+        T := if (P?) then c1 else c2
+        T[X]
+
+# A parametric type literal is not castable.
+assert_semantic_error(3678):
+    c := class:
+    p(t:type) := class(c):
+        Data:?t = false
+    F(X:c)<decides>:p(int) = p(int)[X]
+
+# `subtype(c)` is not castable...
+assert_semantic_error(3678):
+    c := class:
+    F(T:subtype(c), X:c)<decides>:c = T[X]
+
+# ...even if every actual argument happens to be a non-parametric class.
+assert_semantic_error(3678):
+    c := class:
+    c1 := class(c):
+    F(T:subtype(c), X:c)<decides>:c = T[X]
+    G(X:c)<decides>:c = F[c1, X]
+
+# ...including in a function result...
+assert_semantic_error(3678):
+    c := class:
+    c1 := class(c):
+    F():subtype(c) = c1
+    G(X:c)<decides>:c = F()[X]
+
+# ...or data member.
+assert_semantic_error(3678):
+    c := class:
+    caster := class:
+        T:subtype(c)
+        Cast(X:c)<decides>:c = T[X]
+
+# `castable_subtype(c)` is castable.
+assert_valid:
+    c := class:
+    F(T:castable_subtype(c), X:c)<decides>:c = T[X]
+
+assert_valid:
+    c := class:
+    cc := class<castable>(c):
+    F():castable_subtype(c) = cc
+    G(X:c)<decides>:c = F()[X]
+
+assert_valid:
+    c := class:
+    caster := class:
+        T:castable_subtype(c)
+        Cast(X:c)<decides>:c = T[X]
+
+# `castable_subtype(p(int))` is castable, though `p(int)` is not. Only a
+# non-parametric subclass of `p(int)` is castable.
+assert_valid:
+    p(t:type) := class:
+    c := class<castable>(p(int)):
+    F(T:castable_subtype(p(int)), X:p(int))<decides>:T = T[X]
+    G(X:p(int))<decides>:p(int) = F[c, X]
+
+assert_semantic_error(3509):
+    p(t:type) := class:
+    F(T:castable_subtype(p(int)), X:p(int))<decides>:T = T[X]
+    G(X:p(int))<decides>:p(int) = F[p(int), X]    # p(int) is parametric, so not castable
+
+# Structs cannot be cast to, so are not castable.
+assert_semantic_error(3509):
+    s := struct:
+    Value:castable_subtype(any) = s
+
+assert_valid:
+    c := class:
+    Value:castable_subtype(any) = c
+
+# A type variable inferred from values may be any of their static types at runtime, each of which must
+# be castable; their join (here `p(int)`), which the variable's inferred type approximates, need not be.
+assert_valid:
+    base := class:
+    p(t:type) := class(base):
+    c1 := class(p(int)):
+    c2 := class(p(int)):
+    F(X:t, Y:t where t:castable_subtype(base)):base = X
+    G():base = F(c1{}, c2{})
+
+assert_semantic_error(3509):
+    base := class:
+    p(t:type) := class(base):
+    c1 := class(p(int)):
+    F(X:t, Y:t where t:castable_subtype(base)):base = X
+    G():base = F(c1{}, p(int){})    # 3509 - p(int) is not castable
+
+# Likewise when the types flow on through another inferred variable.
+assert_valid:
+    base := class:
+    p(t:type) := class(base):
+    c1 := class(p(int)):
+    c2 := class(p(int)):
+    F(X:t, Y:t where t:castable_subtype(base)):t = X
+    G(Y:u where u:castable_subtype(base)):void = {}
+    H():void = G(F(c1{}, c2{}))
+
+# Repeated calls through one function value share one inference of its type variables.
+assert_semantic_error(3509):
+    base := class:
+    p(t:type) := class(base):
+    F(X:t where t:subtype(base)):t = X
+    H(Y:u where u:castable_subtype(base)):void = {}
+    K():void =
+        G := F
+        G(base{})
+        G(base{})
+        H(G(p(int){}))      # 3509 - p(int), a type of G's argument, is not castable
+
+# A variable bounded by `subtype` of a final class is not castable, although every type it may be
+# is.  The bound is what is known of the variable.
+assert_semantic_error(3509):
+    base := class:
+    cf := class<final>(base):
+    H(Y:u where u:castable_subtype(base)):void = {}
+    K(Z:v where v:subtype(cf)):void = H(Z)    # 3509 - v is not castable_subtype(base)
+
+# Likewise for the join of the branches of a conditional, even within another type.
+assert_valid:
+    base := class:
+    p(t:type) := class(base):
+    c1 := class(p(int)):
+    c2 := class(p(int)):
+    F(X:t where t:castable_subtype(base)):t = X
+    H(P:logic):base = F(if (P?) then c1{} else c2{})
+
+assert_valid:
+    base := class:
+    p(t:type) := class(base):
+    c1 := class(p(int)):
+    c2 := class(p(int)):
+    F(X:?t where t:castable_subtype(base)):?t = X
+    H(P:logic):?base = F(if (P?) then option{c1{}} else option{c2{}})
+
+assert_semantic_error(3509):
+    base := class:
+    p(t:type) := class(base):
+    c1 := class(p(int)):
+    F(X:t where t:castable_subtype(base)):t = X
+    H(P:logic):base = F(if (P?) then c1{} else p(int){})    # 3509 - p(int) is not castable
+
+# A `castable_subtype` of a `castable_concrete_subtype` is castable.
+assert_valid:
+    c := class:
+    F(T:castable_concrete_subtype(c), X:c)<decides>:c =
+        U:castable_subtype(T) = T
+        U[X]
+
+# A `where` clause may give its bound through a type alias.  The bound shows
+# in what a value of the variable's type may be passed as.
+assert_valid:
+    c := class:
+    castable_c := castable_subtype(c)
+    G(Y:u where u:castable_subtype(c)):void = {}
+    F(X:t where t:castable_c):void = G(X)
+
+assert_valid:
+    c := class:
+    castable_sub(u:subtype(c)) := castable_subtype(u)
+    G(Y:u where u:castable_subtype(c)):void = {}
+    F(X:t where t:castable_sub(c)):void = G(X)
+
+assert_semantic_error(3509):
+    c := class:
+    sub_c := subtype(c)
+    F(X:t where t:sub_c):void =
+        Y:castable_subtype(c) = t
+
+# An alias of a non-parametric class is castable, whether declared before or after the class.
+assert_valid:
+    a := c
+    c := class:
+    F(T:castable_subtype(c), X:c)<decides>:c = T[X]
+    G(X:c)<decides>:c = F[a, X]
+
+assert_valid:
+    c := class:
+    a := c
+    Value:castable_subtype(c) = a
+
+# A type alias of a `castable_subtype` type parameter is castable, like the parameter itself.
+assert_valid:
+    c := class:
+    my_t(t:castable_subtype(c)) := t
+    F(T:castable_subtype(c), X:c)<decides>:c = my_t(T)[X]
+
+assert_semantic_error(3678):
+    c := class:
+    my_t(t:subtype(c)) := t
+    F(T:subtype(c), X:c)<decides>:c = my_t(T)[X]
+
+# A `subtype` of a `castable_subtype` is not castable.  It may be a parametric subtype of `T`.
+assert_semantic_error(3678):
+    c := class:
+    F(T:castable_subtype(c), X:c)<decides>:c =
+        U:subtype(T) = T
+        U[X]
+
+assert_valid:
+    c := class:
+    F(T:castable_subtype(c), X:c)<decides>:c =
+        U:castable_subtype(T) = T
+        U[X]
+
+# `subtype(c)` is not castable even when `c` is marked `<castable>`.  The attribute plays no role.
+assert_semantic_error(3678):
+    c := class:
+    cc := class<castable>(c):
+    F(T:subtype(cc), X:c)<decides>:c = T[X]
+
+assert:
+    X:cast_target = cast_castable_subtarget{}
+    T:castable_subtype(cast_target) = cast_castable_subtarget
+    T[X].Value = 4
+
+# `castable_concrete_subtype(c)` is castable.
+assert_valid:
+    c := class:
+    F(T:castable_concrete_subtype(c), X:c)<decides>:c = T[X]
+
+# `concrete_subtype(c)` is not castable.
+assert_semantic_error(3678):
+    c := class:
+    F(T:concrete_subtype(c), X:c)<decides>:c = T[X]
+
+# A type literal is a `subtype`, and a `subtype` is not a `castable_subtype`.
+assert_valid:
+    c := class:
+    c1 := class(c):
+    X:subtype(c) = c1
+    Y:type = c1
+
+assert_semantic_error(3509):
+    c := class:
+    c1 := class(c):
+    X:subtype(c) = c1
+    Y:castable_subtype(c) = X
+
+# A type literal of any non-parametric class is a `castable_subtype`, whether or not the class is `<castable>`.
+assert_valid:
+    c := class:
+    c1 := class(c):
+    X:castable_subtype(c) = c1
+
+# Before FNv45.00, a `subtype` upper bound suffices for a dynamic cast.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4400, ?Scope:=PublicAPI):
+        snippet:
+            c<public> := class:
+            F<public>(T:subtype(c), X:c)<decides>:c = T[X]
+
+assert_semantic_error(3678):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4500, ?Scope:=PublicAPI):
+        snippet:
+            c<public> := class:
+            F<public>(T:subtype(c), X:c)<decides>:c = T[X]
+
+# Type literals used as type arguments do not make the instantiation castable.  `t:type` is not castable.
+assert_semantic_error(3552):
+    c := class:
+    c1 := class(c):
+    holder(t:type) := class:
+        Cast(X:c)<decides>:t = t[X]
+    F(X:c)<decides>:c1 = holder(c1){}.Cast[X]
+
+assert_valid:
+    c := class:
+    cc := class<castable>(c):
+    holder(t:castable_subtype(c)) := class:
+        Cast(X:c)<decides>:t = t[X]
+    F(X:c)<decides>:cc = holder(cc){}.Cast[X]
+
+# Type literals used as type arguments are otherwise unaffected.
+assert:
+    H := cast_holder(cast_subtarget){Data := cast_subtarget{}}
+    H.Data.Value = 2
+    cast_subtarget[H.Data].Value = 2
+    X:cast_target = H.Data
+    X.Value = 2
+
+# A requirement on a parametric function's type parameter holds when the
+# function is called from another parametric function.
+assert_semantic_error(3509):
+    base := class:
+    F(X:t where t:castable_subtype(base)):void = {}
+    G(Y:u where u:subtype(base)):void = F(Y)          # 3509 - u is not castable
+
+assert_semantic_error(3509):
+    base := class:
+    F(X:castable_subtype(base)):void = {}
+    G(Y:subtype(base)):void = F(Y)                    # 3509 - subtype(base) is not castable
+
+assert_semantic_error(3509):
+    base := class:
+    F(X:t where t:castable_subtype(base)):t = X
+    G(Y:u where u:subtype(base)):u = F(Y)             # 3509 - u is not castable
+
+assert_valid:
+    base := class:
+    F(X:t where t:castable_subtype(base)):void = {}
+    G(Y:u where u:castable_subtype(base)):void = F(Y)

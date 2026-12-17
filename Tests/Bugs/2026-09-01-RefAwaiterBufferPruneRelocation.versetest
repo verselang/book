@@ -1,0 +1,85 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A ref's awaiter buffer is threaded with an intrusive registration-order chain
+# of FSetElementIds, so the buffer must keep ids stable across the GC prune's
+# removals. When the buffer was a TSet, removal relocated the last element into
+# the freed slot and every chain link referencing its old id dangled: the next
+# chain traversal asserted on the invalid id in Development, and in Shipping the
+# surviving awaiter silently dropped out of the signal chain and its await never
+# resumed.
+#
+# The prune is the only place awaiter entries are removed, so completed tasks
+# leave stale entries behind; pruning them exercised the relocation of the
+# still-parked awaiters registered after them. The GC runs between two writes
+# so the second write traverses whatever the prune left of the chain.
+#
+# The guards compare against a strictly increasing value so the test means the
+# same thing under edge-triggered await (guard evaluated once per write) and
+# outcome-gated await (guard suspends only while it fails).
+
+verse_vm_only {
+
+int_ref := class:
+    var Contents:int = 0
+
+# Leaves a stale awaiter entry that only the GC prune will remove.
+AwaitOnce(R:int_ref)<suspends>:void =
+    await{R.Contents > 0}
+
+# Its awaiter entry must survive the prune's removals of the stale entries.
+CountWrites(R:int_ref, Count:int_ref)<suspends>:void =
+    var Seen:int = 0
+    loop:
+        await{R.Contents > Seen}
+        set Seen += 1
+        set Count.Contents += 1
+
+Driver()<suspends>:void =
+    R := int_ref{}
+    Count := int_ref{}
+    # Registration order matters: the one-shot awaiters fill the low element
+    # slots, putting the persistent awaiters in the tail slots that a
+    # relocating container moves when the low slots are freed.
+    spawn { AwaitOnce(R) }
+    spawn { AwaitOnce(R) }
+    spawn { CountWrites(R, Count) }
+    spawn { CountWrites(R, Count) }
+    set R.Contents = 1
+    Count.Contents = 2 or Err("a persistent awaiter missed the first write")
+    RunGCFull() # prunes the two completed awaiters' entries
+    set R.Contents = 2
+    Count.Contents = 4 or Err("a persistent awaiter lost its wake to the GC prune")
+    set R.Contents = 3
+    Count.Contents = 6 or Err("a persistent awaiter lost its wake to the GC prune")
+
+assert:
+    spawn { Driver() }
+
+# The same layout, with the one-shot awaiters cancelled while they wait instead of finishing. A cancelled task's
+# entries must be pruned too, and the persistent awaiters must survive that prune.
+CancelledAwait(R:int_ref)<suspends>:void =
+    race:
+        await{R.Contents > 0}
+        NextTick()
+
+CancelledDriver()<suspends>:void =
+    R := int_ref{}
+    Count := int_ref{}
+    spawn { CancelledAwait(R) }
+    spawn { CancelledAwait(R) }
+    spawn { CountWrites(R, Count) }
+    spawn { CountWrites(R, Count) }
+    NextTick()
+    NextTick() # both races have cancelled their await by now
+    RunGCFull() # prunes the two cancelled awaiters' entries
+    set R.Contents = 1
+    Count.Contents = 2 or Err("a persistent awaiter lost its wake to the prune of cancelled awaiters")
+    set R.Contents = 2
+    Count.Contents = 4 or Err("a persistent awaiter lost its wake to the prune of cancelled awaiters")
+
+assert:
+    spawn { CancelledDriver() }
+}

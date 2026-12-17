@@ -1,0 +1,16 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A value is cast to a refinement type with
+# the failable `percent[Input]`. A float refinement constrains float values, so the argument of the
+# cast must be a float; an int argument is an incompatible argument (3509).
+assert_semantic_error(3509):
+    percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
+    F()<decides>:void =
+        percent[1]
+
+# Control.
+assert_valid:
+    percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
+    F()<decides>:void =
+        percent[0.5]

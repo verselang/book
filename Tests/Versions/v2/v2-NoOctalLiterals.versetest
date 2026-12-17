@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # In v0-v1, non-hex int literals with a leading 0 are interpreted as octal.
 # Warning 2307 is produced if the octal interpretation differs from decimal.

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 assert_semantic_error(3514):
     abstracts:int = 42
@@ -139,3 +140,95 @@ assert_semantic_error(3514):
 assert_valid:
     F(X:int):int = 5
     T : type{ _(:int):int } = F # special case allow _ to be used for function identifiers in a type
+
+# `markup` is reserved, except as the name of a module-level class in code that can access <epic_internal>.
+assert_valid:
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public> := class<abstract>{}
+            text_markup<public> := class(markup){}
+
+assert_valid:
+    vpackage(Tests, /Verse.org/Tests, ?Scope := InternalAPI):
+        snippet:
+            UI<public> := module:
+                markup<public> := class<abstract>{}
+
+assert_valid:
+    vpackage(P0, /P0, ?Scope := InternalUser):
+        snippet:
+            markup := class{}
+            Identity(M:markup):markup = M
+
+# Code without epic-internal access can still use and subclass the class, compiled from source or digest forms.
+assert_valid:
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public> := class<abstract>{}
+
+    vpackage(U0, /U0, ?Scope := PublicUser, ?Dependencies := (UI)):
+        snippet:
+            using { /Verse.org/Tests/UI }
+            my_markup := class(markup){}
+            F(M:markup):void = {}
+            G(M:(/Verse.org/Tests/UI:)markup):void = {}
+
+assert_semantic_error(3514):
+    vpackage(P0, /P0, ?Scope := PublicUser):
+        snippet:
+            markup := class{}
+
+# Only a class is exempt, even in code that can access <epic_internal>.
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            c<public> := class:
+                markup<public>:int = 0
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            (X:int).markup<public>():int = 0
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public>(t:type) := class{}
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            live markup<public> := class{}
+
+# An API package outside the epic-internal module paths can't access <epic_internal> either.
+assert_semantic_error(3514):
+    vpackage(P0, /P0, ?Scope := PublicAPI):
+        snippet:
+            markup<public> := class{}
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public> := interface{}
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public> := struct{}
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public>():int = 0
+
+assert_semantic_error(3514):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            markup<public>:int = 0
+
+# A local class keeps the reserved-name error next to the local-type one.
+assert_semantic_error(3514, 3502):
+    vpackage(UI, /Verse.org/Tests/UI, ?Scope := PublicAPI):
+        snippet:
+            F():void =
+                markup := class{}

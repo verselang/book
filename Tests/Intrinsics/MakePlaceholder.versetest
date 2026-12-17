@@ -1,0 +1,113 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# MakePlaceholder(t) returns an unbound logic variable of type t. Code that needs its value waits, and a unification
+# at statement level binds it and runs the waiting code before the next statement. Only the VerseVM has logic
+# variables, so every test of it is VerseVM only.
+#
+# This file covers the native itself: the types it makes a placeholder of, that each call makes a new variable, and
+# the statements that bind one. Every expected value is what the same code gives when each binding directly follows
+# its MakePlaceholder call, so that nothing waits.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# A placeholder of each kind of type, with code that waits on it before it is bound: an int, a float, a logic, a
+# string, an array and an option.
+assert:
+    I := MakePlaceholder(int)
+    IPlusOne := I + 1
+    I = 3
+    IPlusOne = 4
+
+assert:
+    F := MakePlaceholder(float)
+    FTwice := F * 2.0
+    F = 2.5
+    FTwice = 5.0
+
+assert:
+    L := MakePlaceholder(logic)
+    Chosen := if (L?) then 1 else 0
+    L = true
+    Chosen = 1
+
+assert:
+    S := MakePlaceholder(string)
+    SLength := S.Length
+    S = "abc"
+    SLength = 3
+
+assert:
+    A := MakePlaceholder([]int)
+    ALength := A.Length
+    A = array{1, 2}
+    ALength = 2
+
+assert:
+    O := MakePlaceholder(?int)
+    OValue := O?
+    O = option{4}
+    OValue = 4
+
+placeholder_point := class<unique>:
+    X:int = 0
+
+# `=` needs a comparable type, so a placeholder that stands for an object needs a `<unique>` class.
+assert:
+    Point := placeholder_point{X := 7}
+    P := MakePlaceholder(placeholder_point)
+    PX := P.X
+    P = Point
+    PX = 7
+
+# Each call returns a new logic variable: the two are bound to different values.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    X = 1
+    Y = 2
+    Sum = 3
+
+# `X = Y` on two placeholders makes them one logic variable, which a binding of either binds.
+assert:
+    X := MakePlaceholder(int)
+    Y := MakePlaceholder(int)
+    Sum := X + Y
+    X = Y
+    Y = 5
+    Sum = 10
+
+# A unification in a branch of a statement-level `if` binds like any other statement of the block.
+assert:
+    Flag:logic = true
+    X := MakePlaceholder(int)
+    XTwice := X * 2
+    if (Flag?) { X = 21 } else { X = 0 }
+    XTwice = 42
+
+PlaceholderSign(X:int)<transacts>:int = if (X > 0) then 1 else if (X < 0) then -1 else 0
+
+PlaceholderIsBig(X:int)<transacts><decides>:void = X > 10
+
+# A condition only waits for a placeholder, whether it is in a callee or in the block that made the placeholder. The
+# code after the condition runs first, and the branch runs once the placeholder is bound.
+assert:
+    A := MakePlaceholder(int)
+    B := MakePlaceholder(int)
+    C := MakePlaceholder(int)
+    D := MakePlaceholder(int)
+    SA := PlaceholderSign(A)
+    SB := PlaceholderSign(B)
+    SC := PlaceholderSign(C)
+    Big := if (PlaceholderIsBig[D]) then "big" else "small"
+    A = 5
+    B = -5
+    C = 0
+    D = 3
+    SA = 1
+    SB = -1
+    SC = 0
+    Big = "small"
+}

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 verse_vm_only
 {
@@ -10,7 +11,7 @@ Foo(Box:box)<suspends>:void =
     X:int = 42
     Y:int = 4242
     Z:int = 424242
-    await{Box.V}
+    await{Box.V > 0}
     X = 42 or Err("Wrong X")
     Y = 4242 or Err("Wrong Y")
     Z = 424242 or Err("Wrong Z")

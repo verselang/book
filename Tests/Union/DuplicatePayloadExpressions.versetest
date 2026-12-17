@@ -1,0 +1,43 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# The arms of a `case` over a union are tested in order, and payload
+# patterns may be bindings or value constraints. Union.versetest establishes that a value pattern may be
+# an identifier (`u.N(Num)`) and that an arm that repeats an earlier payload case of the same variant is
+# 3616 (ErrSemantic_UnreachableCases, for example `u.S("Hello")` after `u.S(String : string)`). Here the
+# repeated payload is an arithmetic expression and a function call. Unions are VVM only.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+verse_vm_only
+{
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    Num : int = 4
+    Pick(U:u):int =
+        case(U):
+            u.N(Num + 1) => 1
+            u.N(Num - 1) => 2
+            u.N(Num * 2) => 3
+            u.N(Num + 1) => 4
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    Double(X:int)<computes>:int = X * 2
+    Pick(U:u):int =
+        case(U):
+            u.N(Double(3)) => 1
+            u.N(Double(3)) => 2
+            _ => 0
+
+assert_semantic_error(3616):
+    u := union{ N : int, V : void }
+    Twice(X:int)<computes>:int = X * 2
+    Twice(X:string)<computes>:int = 0
+    Pick(U:u):int =
+        case(U):
+            u.N(Twice(3)) => 1
+            u.N(Twice(3)) => 2
+            _ => 0
+}

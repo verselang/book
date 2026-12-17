@@ -1,0 +1,49 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `?DefaultAssetAccessSpecifier:=Private` given explicitly. Modules/AssetAccessibility.versetest establishes
+# the default: a reflected asset module is scoped to its own module hierarchy, so a package of that hierarchy
+# can use it and a package of another hierarchy cannot (3593) unless additional scoped access paths widen it.
+# Naming the default `Private` must behave the same way.
+
+# A package of the same module hierarchy can use the reflected assets:
+assert_valid:
+    vpackage(SomeProject, /SomeProject.com/Foo, ?PackageType:=Assets, ?Scope:=InternalUser, ?EnableAssetRedirectorReflection:=true, ?DefaultAssetAccessSpecifier:=Private):
+        snippet:
+            Assets := module:
+                Prefabs := module:
+                    PF_Something<public> := class:
+
+    vpackage(SomeProject, /SomeProject.com/Foo, ?Scope:=PublicUser, ?Dependencies:=("SomeProject/Assets"), ?EnableAssetRedirectorReflection:=true):
+        snippet:
+            using { /SomeProject.com/Foo/Assets/Prefabs }
+            something_user := class:
+                Something:PF_Something
+
+# A package of another module hierarchy cannot:
+assert_semantic_error(3593,3593):
+    vpackage(SomeProject, /SomeProject.com/Foo, ?PackageType:=Assets, ?Scope:=InternalUser, ?EnableAssetRedirectorReflection:=true, ?DefaultAssetAccessSpecifier:=Private):
+        snippet:
+            Assets := module:
+                Prefabs := module:
+                    PF_Something<public> := class:
+
+    vpackage(OtherProject, /SomeProject.com/Bar, ?Scope:=PublicUser, ?Dependencies:=("SomeProject/Assets"), ?EnableAssetRedirectorReflection:=true):
+        snippet:
+            using { /SomeProject.com/Foo/Assets/Prefabs }
+            something_user := class:
+                Something:PF_Something
+
+# Additional scoped access paths widen the explicit Private default too:
+assert_valid:
+    vpackage(SomeProject, /SomeProject.com/Foo, ?PackageType:=Assets, ?Scope:=InternalUser, ?EnableAssetRedirectorReflection:=true, ?DefaultAssetAccessSpecifier:=Private, ?AdditionalScopedAccessPaths:=(/SomeProject.com/Bar)):
+        snippet:
+            Assets := module:
+                Prefabs := module:
+                    PF_Something<public> := class:
+
+    vpackage(OtherProject, /SomeProject.com/Bar, ?Scope:=PublicUser, ?Dependencies:=("SomeProject/Assets"), ?EnableAssetRedirectorReflection:=true):
+        snippet:
+            using { /SomeProject.com/Foo/Assets/Prefabs }
+            something_user := class:
+                Something:PF_Something

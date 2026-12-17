@@ -1,0 +1,16 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Modules/Import.versetest establishes that `Alias := import(/Path/To/Module)` makes `Alias` name the
+# module, so `Alias.F()` calls the module's function ("Test calling a function from an imported module
+# alias"). The same holds in a creator (PublicUser) package, whose definition references the compiler
+# walks after a successful build.
+
+assert_valid:
+    vpackage(P0, /A, ?Scope:=PublicUser):
+        snippet:
+            M0<public> := module:
+                F<public>()<computes>:int = 10
+            M2 := import(/A/M0)
+            G()<computes>:int = M2.F()
+            H()<computes>:int = M0.F()

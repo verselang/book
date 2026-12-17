@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Concurrency }
 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -28,6 +29,28 @@ assert_semantic_error(3512):
     Main():void =
         upon(F()){}
 
+# `upon` requires all of `<transacts>` of its context, not only the `<reads>`
+# its guard is held to.
+assert_valid:
+    Main()<transacts>:void =
+        upon(1){}
+
+assert_semantic_error(3512):
+    Main()<reads>:void =
+        upon(1){}
+
+assert_semantic_error(3512):
+    Main()<writes><allocates>:void =
+        upon(1){}
+
+assert_semantic_error(3512):
+    Main()<reads><allocates>:void =
+        upon(1){}
+
+assert_semantic_error(3512):
+    Main()<reads><writes>:void =
+        upon(1){}
+
 assert_semantic_error(3684):
     Main():void =
         loop:
@@ -43,38 +66,53 @@ assert_semantic_error(3684):
 int_ref := class:
     var Contents:int = 0
 
+# An initially succeeding guard runs the body synchronously at registration.
 assert:
     var X:int = 0
     var Y:int = 0
-    upon(X):
+    upon(X = 0):
+        set Y = 1
+    Y = 1
+
+# An initially failing guard runs the body on its first failure-to-success
+# transition.
+assert:
+    var X:int = 0
+    var Y:int = 0
+    upon(X > 0):
         set Y = X
+    Y = 0
     set X = 1
     Y = 1
 
+# A value-preserving write does not complete a failing guard.
 assert:
     var X:int = 0
     var Y:int = 1
-    upon(X = 0):
+    upon(X > 0):
         set Y = 2
-    Y = 1
     set X = X
+    Y = 1
+    set X = 1
     Y = 2
 
+# One-shot: later transitions do not re-run the body.
 assert:
     var X:int = 0
     var Y:int = 1
-    upon(X):
+    upon(X > 0):
         set Y = Y + 1
     Y = 1
     set X = 1
     Y = 2
+    set X = 0
     set X = 3
     Y = 2
 
 Cancel := module:
     F<public>(Y:int_ref)<suspends>:int =
         var X:int = 0
-        Task := upon(X):
+        Task := upon(X > 0):
             set Y.Contents = X
         Task.Cancel()
         set X = 1
@@ -88,7 +126,7 @@ assert:
 assert:
     var X:int = 0
     var Y:int = 0
-    Task:task(int) = upon(X):
+    Task:task(int) = upon(X > 0):
         set Y = X
     set X = 1
     Y = 1
@@ -101,7 +139,7 @@ assert:
         Z := X
         if (Z >= 3):
             break
-        upon(Y):
+        upon(Y > 0):
             set Result += Z
         set X += 1
     set Y = 1

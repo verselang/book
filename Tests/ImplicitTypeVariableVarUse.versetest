@@ -1,0 +1,124 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Behaviour pinned for CSemanticAnalyzerImpl::ValidateFunctionTypeVariableVarUse: an implicit type parameter may not appear
+# in the type of mutable data (a `var` member) reachable from a function's type (3552). Explicit type parameters are exempt.
+# These results must be identical with and without the "all type variables explicit" early-out.
+
+#
+# Implicit type parameter reaching a `var` member: rejected.
+#
+
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:t
+    F(X:t where t:type)<transacts>:c(t) = c(t):
+        Data := X
+
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:t
+    F(X:c(t) where t:type):void = {}
+
+# The `var` is nested in a larger type.
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:[]t
+    F(X:c(t) where t:type):void = {}
+
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:?t = false
+    F(X:c(t) where t:type):void = {}
+
+# The class is reached through another type.
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:t
+    F(X:[]c(t) where t:type):void = {}
+
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:t
+    F(X:?c(t) where t:type):void = {}
+
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:t
+    s(t:type) := struct:
+        Inner:c(t)
+    F(X:s(t) where t:type):void = {}
+
+# Mixed explicit and implicit: the implicit one is still checked.
+assert_semantic_error(3552):
+    c(t:type) := class:
+        var Data:t
+    F(u:type, X:c(v) where v:type):void = {}
+
+# More than one offending member, and more than one type variable: one glitch for each.
+assert_semantic_error(3552, 3552):
+    c(t:type, u:type) := class:
+        var A:t
+        var B:u
+    F(X:c(t, u) where t:type, u:type):void = {}
+
+#
+# No implicit type parameter in a mutable member: accepted.
+#
+
+# Explicit type parameters are exempt.
+assert_valid:
+    c(t:type) := class:
+        var Data:t
+    F(t:type, X:t)<transacts>:c(t) = c(t):
+        Data := X
+
+assert_valid:
+    c(t:type) := class:
+        var Data:t
+    F(t:type, X:c(t)):void = {}
+
+assert_valid:
+    c(t:type, u:type) := class:
+        var A:t
+        var B:u
+    F(t:type, u:type, X:c(t, u)):void = {}
+
+# Implicit type parameter, but the member is immutable.
+assert_valid:
+    c(t:type) := class:
+        Data:t
+    F(X:c(t) where t:type):void = {}
+
+# Implicit type parameter, but the `var` does not mention it.
+assert_valid:
+    c(t:type) := class:
+        var Count:int = 0
+        Data:t
+    F(X:c(t) where t:type):void = {}
+
+# Implicit type parameter, no class involved.
+assert_valid:
+    F(X:t where t:type):t = X
+    G(X:[]t, Y:?t where t:type):void = {}
+
+# The `var` class is reachable but does not use the implicit parameter; only the explicit one is on it.
+assert_valid:
+    c(t:type) := class:
+        var Data:t
+    F(t:type, X:c(t), Y:u where u:type):u = Y
+
+# A class with `var` members elsewhere in the signature, unrelated to the implicit parameter.
+assert_valid:
+    k := class:
+        var Count:int = 0
+    F(X:k, Y:t where t:type):t = Y
+
+# Methods with implicit type parameters on a class that has `var` members.
+assert_valid:
+    k := class:
+        var Count:int = 0
+        Method(X:t where t:type):t = X
+    G(Obj:k):int = Obj.Method(3)

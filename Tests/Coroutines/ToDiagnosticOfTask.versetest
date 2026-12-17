@@ -1,0 +1,16 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Restricted }
+using { /Verse.org/Concurrency }
+
+WaitForTicks(Ticks:int)<suspends>:void = CoroUtils.WaitTicks(Ticks)
+
+TaskDiagnosticLength():int =
+    Task:task(void) = spawn{WaitForTicks(2)}
+    ToDiagnostic(Task).String.Length
+
+# The diagnostic text varies by VM, so check only that it is nonempty.
+assert:
+    TaskDiagnosticLength() > 0

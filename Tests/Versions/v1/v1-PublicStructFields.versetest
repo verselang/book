@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # v1 deprecates non-public fields in structs.
 assert_semantic_error(2016){vpackage(P0, /Verse.org/A, ?Scope:=InternalAPI, ?VerseVersion:=0){snippet{s := struct{X<private>:int=0}}}}

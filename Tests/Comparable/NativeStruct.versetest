@@ -1,0 +1,18 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Equality of native structs viewed as `comparable`. Structs are comparable when their fields
+# are; values of different types are never equal, as
+# Tests/Comparable.versetest shows for enumerations (`not Equal[letters.A, numbers.One]`).
+# mutable_struct and mutable_wrapper_struct are <native> structs of the test library
+# (TestNativeDeepMutability.native.verse).
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+NativeStructEqual(X:t, Y:comparable where t:subtype(comparable))<computes><decides>:t =
+    X = Y
+
+assert{NativeStructEqual[mutable_struct{X := 1}, mutable_struct{X := 1}]}
+assert{not NativeStructEqual[mutable_struct{X := 1}, mutable_struct{X := 2}]}
+assert{not NativeStructEqual[mutable_struct{}, mutable_wrapper_struct{}]}
+assert{not NativeStructEqual[mutable_wrapper_struct{}, mutable_struct{}]}

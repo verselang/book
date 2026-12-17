@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 using { /Verse.org/Concurrency }
@@ -1323,7 +1324,7 @@ TestBatSignalRace1()<suspends>:void =
                 # Just to make the compiler happy.
                 true?
             then:
-                verse_vm_todo:
+                bp_vm_only:
                     # Get here fifth?!
                     set Orderer = CheckThenSetOrErr(Orderer, 4)
                 verse_vm_only:
@@ -1333,7 +1334,7 @@ TestBatSignalRace1()<suspends>:void =
             # This will insta-return - its just here to make the compiler happy.
             CoroUtils.WaitTicks(0)
 
-    verse_vm_todo:
+    bp_vm_only:
         # Get here fourth?!
         set Orderer = CheckThenSetOrErr(Orderer, 3)
     verse_vm_only:
@@ -1466,11 +1467,19 @@ TestBatSignalRace3()<suspends>:void =
 
     verse_vm_only:
         if:
+            IsAutoRTFMEnabled[]
             # This is the *actual* ordering we want - AutoRTFM + the NewVM does
             # the right thing with respect to what it executes when. Note that
             # it doesn't execute the post-race code before the race arms have
             # completed.
             CoroUtils.GetEventLogString() <> "ABCDFDGE,"
+        then:
+            Err(CoroUtils.GetEventLogString())
+
+        if:
+            not IsAutoRTFMEnabled[]
+            # Without AutoRTFM, `event.Signal` is not rolled back on failure.
+            CoroUtils.GetEventLogString() <> "ABCDFGE,"
         then:
             Err(CoroUtils.GetEventLogString())
 
@@ -1509,14 +1518,159 @@ assert:
     if (IsAutoRTFMEnabled[]):
         spawn{TestSignalLoopRetry()}
 
+# Cascading aborts and retries during task cancellation should end cancellation early.
+TestCancelChildrenRetryTask(Go:event())<suspends>:void =
+    E := event(){}
+    branch:
+        # Cancelled second: Await's native defer must not run after the abort.
+        E.Await()
+    branch:
+        defer:
+            # Cancelled first: cascading abort during task cancellation.
+            TestUtils.CauseAutoRTFMRetryTransaction[] or Err()
+        E.Await()
+    Go.Await()
+
+TestCancelChildrenRetry()<suspends>:void =
+    # Set up a task with two children.
+    Go := event(){}
+    Task := spawn{TestCancelChildrenRetryTask(Go)}
+
+    # Commit the `Await`s' native defers.
+    NextTick()
+
+    # Complete the parent task, which cancels its children, triggering the cascading abort.
+    Go.Signal()
+
+    # On retry, everything must be restored and the task must complete after cancelling its children.
+    Task.Completed[] or Err("TestCancelChildrenRetryTask did not complete")
+
+assert:
+    if (IsAutoRTFMEnabled[]):
+        spawn{TestCancelChildrenRetry()}
+
+# Cascading aborts and retries from native defers during task cancellation should end cancellation early.
+TestCancelChildrenNativeDeferRetryTask(Go:event())<suspends>:void =
+    E := event(){}
+    branch:
+        # Cancelled second: Await's native defer must not run after the abort.
+        E.Await()
+    branch:
+        # Cancelled first: cascading abort during task cancellation.
+        TestUtils.SuspendThenRetryOnCancel()
+    Go.Await()
+
+TestCancelChildrenNativeDeferRetry()<suspends>:void =
+    # Set up a task with two children.
+    Go := event(){}
+    Task := spawn{TestCancelChildrenNativeDeferRetryTask(Go)}
+
+    # Commit the `Await`s' native defers.
+    NextTick()
+
+    # Complete the parent task, which cancels its children, triggering the cascading abort.
+    Go.Signal()
+
+    # On retry, everything must be restored and the task must complete after cancelling its children.
+    Task.Completed[] or Err("TestCancelChildrenNativeDeferRetryTask did not complete")
+
+assert:
+    if (IsAutoRTFMEnabled[]):
+        spawn{TestCancelChildrenNativeDeferRetry()}
+
+# BPVM: a native `Await` on an already-completed task runs in the open, and retrying from it repeats forever.
+verse_vm_only{
+# Cascading aborts and retries from native awaits should propagate out of task completion and `Await`.
+TestNativeAwaitRetry()<suspends>:void =
+    Go := event(){}
+    Task := spawn{Go.Await()}
+
+    # Pending: the native await runs when the task completes.
+    TestUtils.AwaitThenRetry(Task)
+
+    # Commit the native await.
+    NextTick()
+
+    # Complete the task, which runs the native await, triggering the retry.
+    Go.Signal()
+    Task.Completed[] or Err("Task did not complete")
+
+    # Commit, so the native await's retry flag is reset.
+    NextTick()
+
+    # Completed: the native await runs immediately, triggering the retry.
+    TestUtils.AwaitThenRetry(Task)
+
+assert:
+    if (IsAutoRTFMEnabled[]):
+        spawn{TestNativeAwaitRetry()}
+} #verse_vm_only
+
+# Cascading aborts and retries during task cancellation should end Cancel early.
+
+TestCancelRetryOther()<suspends>:void =
+    E := event(){}
+    # Cancelled second: Await's native defer must not run after the abort.
+    E.Await()
+
+TestCancelRetryVictim()<suspends>:void =
+    E := event(){}
+    defer:
+        # Cancelled first: cascading abort during task cancellation.
+        TestUtils.CauseAutoRTFMRetryTransaction[] or Err()
+    E.Await()
+
+TestCancelRetryCanceller(Go:event(), Victim:task(void), Other:task(void))<suspends>:void =
+    Go.Await()
+    Victim.Cancel()
+    Other.Cancel()
+
+TestCancelRetry()<suspends>:void =
+    # Set up three unrelated tasks.
+    Go := event(){}
+    Other := spawn{TestCancelRetryOther()}
+    Victim := spawn{TestCancelRetryVictim()}
+    Canceller := spawn{TestCancelRetryCanceller(Go, Victim, Other)}
+
+    # Commit the `Await`s' native defers.
+    NextTick()
+
+    # Resume the canceller task, which cancels the other two manually, triggering the cascading abort.
+    Go.Signal()
+
+    # On retry, everything must be restored and the tasks must complete or be canceled.
+    Canceller.Completed[] or Err("TestCancelRetryCanceller did not complete")
+    Victim.Canceled[] or Err("TestCancelRetryVictim was not canceled")
+    Other.Canceled[] or Err("TestCancelRetryOther was not canceled")
+
+assert:
+    if (IsAutoRTFMEnabled[]):
+        spawn{TestCancelRetry()}
+
 MoveAfterResume := module:
     F<public>(E:event(int))<suspends>:void =
         Result := E.Await()
         CoroUtils.LogEvent("{Result}")
 
+    G<public>(E:event(int))<suspends>:void =
+        Result := CoroUtils.AwaitWrapped(E, ?Named := 8)
+        CoroUtils.LogEvent("{Result}")
+
 assert:
     E := event(int){}
     spawn{MoveAfterResume.F(E)}
+    if:
+        CoroUtils.SignalTransacts(E, 3)
+        false?
+    E.Signal(5)
+    if (IsAutoRTFMEnabled[]):
+        CoroUtils.GetEventLogString() = "35"
+    else:
+        CoroUtils.GetEventLogString() = "3"
+
+assert:
+    E := event(int){}
+    spawn{MoveAfterResume.G(E)}
     if:
         CoroUtils.SignalTransacts(E, 3)
         false?

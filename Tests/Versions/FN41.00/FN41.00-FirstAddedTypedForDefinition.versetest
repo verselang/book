@@ -1,0 +1,38 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# FN41.00-FirstAdded.versetest: before 41.00 (`?UploadedAtFNVersion:=4099`) `for` binds a definition
+# such as `(local:)A := A+1` in its clause the old way, and from 41.00 on it is analyzed like any other
+# definition. These cases give that definition a type. There is no
+# implicit numeric conversion, so an `int` value cannot initialize a `float` definition, which is
+# 3509 (ErrSemantic_IncompatibleArgument). The rule holds on both sides of the version gate.
+
+assert_valid:
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4099):
+        snippet:
+          F():void =
+            for:
+                I := 1..3
+                X:int := I + 1
+            do:
+                X
+
+assert_semantic_error(3509):
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4099):
+        snippet:
+          F():void =
+            for:
+                I := 1..3
+                X:float := I + 1
+            do:
+                X
+
+assert_semantic_error(3509):
+    vpackage(P0, /P, ?UploadedAtFNVersion:=4100):
+        snippet:
+          F():void =
+            for:
+                I := 1..3
+                X:float := I + 1
+            do:
+                X

@@ -1,0 +1,62 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Exact addition, subtraction, multiplication and division of ints beyond int64 on the VVM, where the
+# operands cancel or one of them is 0, 1 or -1. VVM int
+# arithmetic uses heap integers when needed and is exact beyond int64. `int / int`
+# is an exact rational and Floor rounds it down. Every expected value is plain arithmetic.
+# The BPVM overflows building these operands, so the file is VVM only, like
+# Tests/Operators/HeapIntArithmetic.versetest.
+
+verse_vm_only{
+P32()<computes>:int = 4294967296
+Big()<computes>:int = P32() * P32() + 5
+
+assert:
+    Big() - Big() = 0
+
+assert:
+    Big() + (-Big()) = 0
+
+assert:
+    -Big() + Big() = 0
+
+assert:
+    (Big() + 1) - Big() = 1
+
+assert:
+    3 - Big() = -(Big() - 3)
+
+assert:
+    0 - Big() = -Big()
+
+assert:
+    Big() + (-(Big() * 2)) = -Big()
+
+assert:
+    -Big() + Big() * 2 = Big()
+
+assert:
+    Big() * 1 = Big()
+
+assert:
+    Floor(Big() / 1) = Big()
+
+assert:
+    Floor(Big() / -1) = -Big()
+
+assert:
+    Floor(Big() / Big()) = 1
+
+assert:
+    Floor((Big() * 7) / Big()) = 7
+
+assert:
+    Floor((P32() * P32() * P32() - 1) / (P32() * P32() - 1)) = P32()
+
+assert:
+    Big() > P32() * P32()
+
+assert:
+    not (Big() < 5)
+}

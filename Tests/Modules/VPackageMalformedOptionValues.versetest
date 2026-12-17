@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Malformed `vpackage` option values. Each option takes a fixed list of values
+# (`?Scope:=PublicAPI|InternalAPI|PublicUser|InternalUser`; `?DefaultAssetAccessSpecifier:=Private|EpicInternal`
+# in Modules/AssetAccessibility.versetest). The harness rejects a name outside those lists with its own
+# diagnostic, ErrSemantic_Internal (3500) "Malformed 'vpackage' scope value." / "... asset access specifier value.",
+# reported to the build of the assert that holds the package.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+assert_semantic_error(3500):
+    vpackage(P, /P.com/P, ?Scope:=Bogus):
+        snippet:
+            X:int = 1
+
+assert_semantic_error(3500):
+    vpackage(P, /P.com/P, ?PackageType:=Assets, ?Scope:=InternalUser, ?DefaultAssetAccessSpecifier:=Bogus):
+        snippet:
+            X:int = 1

@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A constructor function is written
+# `Name<constructor>(Params) := class_name: ...`; its result is the constructed class, so it does
+# not declare a return type. Declaring one is reported as 3542 (ErrSemantic_InvalidReturnType).
+assert_semantic_error(3542):
+    c := class{}
+    MakeC<constructor>():c = c{}
+
+# Control: the form without a declared return type.
+assert_valid:
+    c := class{}
+    MakeC<constructor>() := c{}

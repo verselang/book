@@ -1,0 +1,24 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# LiveVariables.versetest establishes that `return` inside the value of `set live` is 3685 and
+# inside the value of `var live` is 3686. The diagnostic definitions (Glitch.h) state the rule for
+# both `return` and `break`: "`return` and `break` are disallowed in `set live`" and "... in `var
+# live`". These cases use `break` from a live value inside a `loop`. Live variables are VVM only.
+
+verse_vm_only {
+assert_semantic_error(3685):
+    Main():void =
+        var X:int = 0
+        var Y:int = 0
+        loop:
+            set live X = if (Y = 0) then { break } else 1
+            break
+
+assert_semantic_error(3686):
+    Main():void =
+        var Y:int = 0
+        loop:
+            var live X:int = if (Y = 0) then { break } else 1
+            break
+}

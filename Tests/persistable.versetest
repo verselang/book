@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 assert_valid:
     enum1 := enum<persistable>:
@@ -17,9 +18,6 @@ assert_valid:
         I:[int]int
         J:?int
         K:enum1
-
-assert_semantic_error(3663):
-    class1 := class<persistable> {}
 
 assert_semantic_error(3664):
     class1 := class<final><unique><persistable> {}
@@ -92,12 +90,20 @@ assert_semantic_error(3502):
     struct1(t:type) := struct<persistable>:
         X:int
 
+verse_vm_only
+{
+
+assert_semantic_error(3502):
+    union1(t:type) := union<persistable>:
+        A:int
+        N:void
+
+}
+
 assert_semantic_error(3665):
     interface1 := interface {}
     class1 := class<final><persistable>(interface1) {}
 
-verse_vm_todo
-{
 assert_valid<depends_on_library>:
     using { /Verse.org/Tests/VerseTestScriptCmd }
     struct1 := struct<persistable>:
@@ -112,4 +118,120 @@ assert_valid<depends_on_library>:
     using { /Verse.org/Tests/VerseTestScriptCmd }
     struct1 := struct<persistable>:
         X:external_persistable_enum1
-}
+# `persistable` class inheritance.
+
+assert_valid:
+    class1 := class<persistable> {}
+
+assert_valid:
+    base := class<abstract><persistable>:
+        A:int = 0
+    derived := class<final><persistable>(base):
+        B:int = 1
+
+assert_valid:
+    base := class<persistable>:
+        A:int = 0
+    middle := class<persistable>(base):
+        B:int = 1
+    leaf := class<final><persistable>(middle):
+        C:int = 2
+    holder := class<final><persistable>:
+        X:base = leaf{}
+        Y:[]base = array{base{}, middle{}, leaf{}}
+        Z:?middle = option{leaf{}}
+
+assert_valid:
+    base := class<persistable>:
+        A:int = 0
+    derived := class<persistable>(base):
+        A<override>:int = 1
+
+assert_semantic_error(3665):
+    base := class:
+        A:int = 0
+    derived := class<persistable>(base) {}
+
+assert_semantic_error(3709):
+    base := class<persistable> {}
+    derived := class(base) {}
+
+assert_semantic_error(3709):
+    base := class<persistable> {}
+    middle := class<persistable>(base) {}
+    leaf := class<final>(middle) {}
+
+# Persistent JSON keys fields by unqualified name. Distinct same-named fields in one chain are already rejected
+# (3532), and a same-named field hidden by `@available` is linked as an override (one field), so the 3707 check
+# in `ValidatePersistableClassFieldNames` can't currently fire; it guards against shadowing being relaxed.
+assert_semantic_error(3532):
+    base := class<persistable>:
+        A:int = 0
+    derived := class<persistable>(base):
+        (derived:)A:int = 1
+
+assert_semantic_error(3708):
+    vpackage(P0, /Verse.org/VerseTests/A, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            base<public> := class<persistable> {}
+    vpackage(P1, /Verse.org/VerseTests/B, ?Dependencies:=(P0), ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            using { /Verse.org/VerseTests/A }
+            derived := class<persistable>(base) {}
+
+# The link stage builds its own context; it must analyze with the same rules as `assert_valid`.
+assert_link_valid():
+    base := class<persistable>:
+        A:int = 0
+    derived := class<persistable>(base):
+        B:int = 0
+
+# A `persistable` class that hasn't been published may narrow an inherited field's type in an override: nothing saved
+# holds the subclass yet. Once published, a new override may change only the default (see CompatibilityConstraints).
+assert_valid:
+    base := class<persistable>:
+        A:int = 0
+    derived := class<persistable>(base):
+        A<override>:int = 5
+
+assert_valid:
+    base := class<persistable>:
+        A:int = 0
+    derived := class<persistable>(base):
+        A<override>:type{_X:int where 0 <= _X, _X <= 10} = 0
+
+assert_valid:
+    item := class<persistable> {}
+    special_item := class<persistable>(item) {}
+    base := class<persistable>:
+        X:item = item{}
+    derived := class<persistable>(base):
+        X<override>:special_item = special_item{}
+
+# A subclass of a `persistable` class in another package must be `persistable` too.
+assert_semantic_error(3709):
+    vpackage(P0, /Verse.org/VerseTests/A, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            base<public> := class<persistable> {}
+    vpackage(P1, /Verse.org/VerseTests/B, ?Dependencies:=(P0), ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            using { /Verse.org/VerseTests/A }
+            derived := class(base) {}
+
+assert_semantic_error(3662):
+    base := class<persistable> {}
+    derived := class<persistable>(base):
+        var X:int = 0
+
+assert_semantic_error(3664):
+    base := class<persistable> {}
+    derived := class<unique><persistable>(base) {}
+
+assert_semantic_error(3665):
+    interface1 := interface {}
+    base := class<persistable> {}
+    derived := class<persistable>(base, interface1) {}
+
+assert_semantic_error(3502):
+    base := class<persistable> {}
+    derived(t:type) := class<persistable>(base) {}

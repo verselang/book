@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Markup whose tag or content breaks the grammar:
+#   Markup := '<' Scan Tags Scan ":>" Space Ind Contents Ded
+#           | '<' Scan Tags Scan ';' Scan Contents '>'
+#           | '<' Scan Tags Scan '>' Scan Contents "</" Ident Space {'/' Ident Space} '>'
+#   Tags   := Space (!'/' Call ScanKey '.' | !Reserved) QualIdent Space {Invoke} [',' Scan Tags]
+# Each is rejected by the parser with 3100 and the parser diagnostic named in the comment (defined in
+# VerseGrammar.h), in the style of Syntax/Markup.versetest.
+
+# A tag is a qualified identifier followed by invocations; `a+b` is not a tag.
+assert_syntax_error(<#S41#>3100){"X := \<a+b\>x\</a\>"}
+
+# Markup needs at least one tag before `;`.
+assert_syntax_error(<#S74#>3100){"X := \<; x\>"}
+
+# `~` separates list elements only in markup that begins with `~` (Syntax/Markup.versetest), also when
+# it starts a line of indented content.
+assert_syntax_error(<#S58#>3100){"X := \<b:\>\n    hi\n    \~x"}

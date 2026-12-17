@@ -1,0 +1,123 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `<scoped{M1,M2}>` makes a definition visible to the listed
+# modules, so each entry of the clause must be a module reference. Attributes/ScopedModuleList.versetest
+# establishes 3614 (ErrSemantic_ExpectedModule) for an entry that is not one (`scoped{1}`). These cases
+# check the same rule for the other kinds of expression an entry can be: literals, operators,
+# containers, control flow and type expressions.
+
+c := class{}
+
+assert_semantic_error(3614):
+    q1<scoped{'a'}> := class{}
+
+assert_semantic_error(3614):
+    q2<scoped{1 and 2}> := class{}
+
+assert_semantic_error(3614):
+    q3<scoped{1 or 2}> := class{}
+
+assert_semantic_error(3614):
+    q4<scoped{not 1}> := class{}
+
+assert_semantic_error(3614):
+    q5<scoped{-1}> := class{}
+
+assert_semantic_error(3614):
+    q6<scoped{option{1}}> := class{}
+
+assert_semantic_error(3614):
+    q7<scoped{array{1}}> := class{}
+
+assert_semantic_error(3614):
+    q8<scoped{map{1=>2}}> := class{}
+
+assert_semantic_error(3614):
+    q9<scoped{1..2}> := class{}
+
+assert_semantic_error(3614):
+    q10<scoped{(1, 2)}> := class{}
+
+assert_semantic_error(3614):
+    q11<scoped{if (1?) {}}> := class{}
+
+assert_semantic_error(3614):
+    q12<scoped{for (X:array{1}) {X}}> := class{}
+
+assert_semantic_error(3614):
+    q13<scoped{block{1}}> := class{}
+
+assert_semantic_error(3614):
+    q14<scoped{1 + 2}> := class{}
+
+assert_semantic_error(3614):
+    q15<scoped{1 - 2}> := class{}
+
+assert_semantic_error(3614):
+    q16<scoped{1 = 2}> := class{}
+
+assert_semantic_error(3614):
+    q17<scoped{X?}> := class{}
+
+assert_semantic_error(3614):
+    q18<scoped{sync{1}}> := class{}
+
+assert_semantic_error(3614):
+    q19<scoped{race{1}}> := class{}
+
+assert_semantic_error(3614):
+    q20<scoped{rush{1}}> := class{}
+
+assert_semantic_error(3614):
+    q21<scoped{loop{break}}> := class{}
+
+assert_semantic_error(3614):
+    q22<scoped{defer{}}> := class{}
+
+assert_semantic_error(3614):
+    q24<scoped{?int}> := class{}
+
+assert_semantic_error(3614):
+    q25<scoped{[]int}> := class{}
+
+assert_semantic_error(3614):
+    q26<scoped{[int]int}> := class{}
+
+assert_semantic_error(3614):
+    q27<scoped{tuple(int, int)}> := class{}
+
+assert_semantic_error(3614):
+    q28<scoped{type{_():void}}> := class{}
+
+assert_semantic_error(3614):
+    q29<scoped{generator(int)}> := class{}
+
+assert_semantic_error(3614):
+    q30<scoped{subtype(c)}> := class{}
+
+assert_semantic_error(3614):
+    q31<scoped{set X = 1}> := class{}
+
+assert_semantic_error(3614):
+    q32<scoped{return}> := class{}
+
+assert_semantic_error(3614):
+    q33<scoped{break}> := class{}
+
+assert_semantic_error(3614):
+    q34<scoped{1.0}> := class{}
+
+assert_semantic_error(3614):
+    q35<scoped{"s"}> := class{}
+
+assert_semantic_error(3614):
+    q36<scoped{true}> := class{}
+
+assert_semantic_error(3614):
+    q37<scoped{external{}}> := class{}
+
+# Control.
+assert_valid:
+    M := module{}
+    q<scoped{M}> := class{}

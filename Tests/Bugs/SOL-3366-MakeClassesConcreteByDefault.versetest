@@ -1,34 +1,45 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 assert_valid:
     mod := module:
         basebase := class<concrete>:
             value:int = 42
 
-assert_semantic_error(3519):
+# <concrete> makes no requirement of subclasses.  A subclass may add uninitialized data members, and is
+# then simply not concrete.
+assert_valid:
     mod := module:
         base := class<concrete>:
             valueBase:int = 42
         child := class(base):
-            valueChild:int                  # 3519 - needs an initializer because base is concrete
+            valueChild:int
 
-assert_semantic_error(3519):
+assert_valid:
     mod := module:
         basebase := class<concrete>:
             valueBaseBase:int = 42
         base := class(basebase):
             valueBase:int = 53
-        child := class(base):               # 3519 - needs an initializer because basebase is concrete
+        child := class(base):
             valueChild:int
-            
-assert_semantic_error(3519):
+
+assert_valid:
     mod := module:
         basebase := class<concrete>:
             valueBaseBase:int = 42
-        base := class(basebase):            # 3519 valueBase needs an initializer because basebase is concrete
+        base := class(basebase):
             valueBase:int
         child := class(base):
             valueChild:int = 53
+
+assert_semantic_error(3509):
+    mod := module:
+        base := class<concrete>:
+            valueBase:int = 42
+        child := class(base):
+            valueChild:int
+        X:concrete_subtype(base) = child    # 3509 - child is not concrete
 
 assert_semantic_error(3519):
     mod := module:

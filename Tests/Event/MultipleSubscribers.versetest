@@ -1,0 +1,81 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Several callbacks subscribed to one event. Event.native.verse, Subscribe: "Registers `Callback` to be invoked
+# each time `Signal` is called.\n Call `Cancel` on the returned `cancelable` to unregister `Callback`."
+# Cancelable.native.verse: "Calling `Cancel` on the return object unsubscribes the callback."
+# Signalable.native.verse: Signal "synchronously invokes any callbacks added to this event by `subscribable.Subscribe`".
+# No order between callbacks is documented, so the asserts only count and sum what the callbacks saw.
+# Event.versetest covers a single subscriber.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+multi_subscribe_test := class:
+    Event:subscribable_event_intrnl(int) = subscribable_event_intrnl(int){}
+    var Calls:int = 0
+    var Sum:int = 0
+
+    Run()<decides>:void=
+        A := Event.Subscribe(HandleA)
+        B := Event.Subscribe(HandleB)
+        C := Event.Subscribe(HandleC)
+
+        # Every subscriber sees one Signal.
+        Event.Signal(1)
+        Calls = 3
+        Sum = 1 + 10 + 100
+
+        # And the next one.
+        Event.Signal(2)
+        Calls = 6
+        Sum = 111 + 2 + 20 + 200
+
+        # A cancelled subscriber is no longer called; the others still are.
+        B.Cancel()
+        Event.Signal(3)
+        Calls = 8
+        Sum = 333 + 3 + 300
+
+        A.Cancel()
+        C.Cancel()
+        Event.Signal(4)
+        Calls = 8
+        Sum = 636
+
+    HandleA(Value:int):void=
+        set Calls += 1
+        set Sum += Value
+
+    HandleB(Value:int):void=
+        set Calls += 1
+        set Sum += Value * 10
+
+    HandleC(Value:int):void=
+        set Calls += 1
+        set Sum += Value * 100
+
+assert:
+    Test := multi_subscribe_test{}
+    Test.Run[]
+
+# The same callback subscribed twice is called once per subscription.
+twice_subscribe_test := class:
+    Event:subscribable_event_intrnl(int) = subscribable_event_intrnl(int){}
+    var Calls:int = 0
+
+    Run()<decides>:void=
+        First := Event.Subscribe(Handle)
+        Second := Event.Subscribe(Handle)
+        Event.Signal(0)
+        Calls = 2
+        First.Cancel()
+        Event.Signal(0)
+        Calls = 3
+        Second.Cancel()
+
+    Handle(Value:int):void=
+        set Calls += 1
+
+assert:
+    Test := twice_subscribe_test{}
+    Test.Run[]

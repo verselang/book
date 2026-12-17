@@ -1,0 +1,50 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Accessibility checks via the native `can_access` function, run inside a `test_package`'s `assert` blocks so they
+# execute against the incrementally-compiled packages (clean /A paths). Both the granted (= true) and denied (= false)
+# directions are covered.
+
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            PublicClass<public> := class<concrete>:
+                Field<public>:int = 0
+                PrivateField<private>:int = 0
+                var PubVar<public>:int = 0
+            InternalClass<internal> := class{}
+            HiddenClass<internal> := class:
+                Shown<public>:int = 0
+
+    vpackage(P1, /B, ?Scope:=InternalUser):
+        snippet:
+            OtherClass<public> := class{}
+
+    test_package(Checks, ?Dependencies:=("P0", "P1", "VerseTestScript/VerseTestScriptCore")):
+        using {/Verse.org/Tests/VerseTestScriptCmd}
+        # read: granted
+        assert:
+            can_access[read, "/A/PublicClass", "/A/PublicClass/Field"]
+        assert:
+            can_access[read, "/A/PublicClass", "/A/PublicClass/PrivateField"]
+        assert:
+            can_access[read, "/A/InternalClass", "/A/PublicClass"]
+        # read: denied (private field is not readable from a different class)
+        assert:
+            not can_access[read, "/A/InternalClass", "/A/PublicClass/PrivateField"]
+        # write: a public var is writable from another class
+        assert:
+            can_access[write, "/A/InternalClass", "/A/PublicClass/PubVar"]
+        # read: a public field is only readable where the class enclosing it is
+        assert:
+            can_access[read, "/A/PublicClass", "/A/HiddenClass/Shown"]
+        assert:
+            not can_access[read, "/B/OtherClass", "/A/HiddenClass/Shown"]
+        # unregistered paths resolve to false
+        assert:
+            not can_access[read, "/Does/Not/Exist", "/A/PublicClass"]
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "P1", "Checks" }
+}

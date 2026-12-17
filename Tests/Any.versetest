@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using{/Verse.org/Tests/VerseTestScriptCmd}
 
@@ -281,3 +282,288 @@ assert:
     X = Y
     for (Key->Value : X):
         Y[Key] = X[Key] = Value
+
+# Dynamic subtype conversions through generic containers and interfaces.
+dynamic_box(t:type) := interface:
+    Get()<transacts>:t
+
+int_box := class(dynamic_box(int)):
+    Held:int
+    Get<override>()<transacts>:int = Held
+
+int_opt_box := class(dynamic_box(?int)):
+    Held:?int
+    Get<override>()<transacts>:?int = Held
+
+int_arr_box := class(dynamic_box([]int)):
+    Held:[]int
+    Get<override>()<transacts>:[]int = Held
+
+int_tuple_box := class(dynamic_box(tuple(int, int))):
+    Held:tuple(int, int)
+    Get<override>()<transacts>:tuple(int, int) = Held
+
+int_map_box := class(dynamic_box([int]int)):
+    Held:[int]int
+    Get<override>()<transacts>:[int]int = Held
+
+string_box := class(dynamic_box(string)):
+    Held:string
+    Get<override>()<transacts>:string = Held
+
+char_tuple_box := class(dynamic_box(tuple(char, char, char))):
+    Held:tuple(char, char, char)
+    Get<override>()<transacts>:tuple(char, char, char) = Held
+
+empty_tuple_box := class(dynamic_box(tuple())):
+    Get<override>()<transacts>:tuple() = ()
+
+empty_arr_box := class(dynamic_box([]false)):
+    Get<override>()<transacts>:[]false = array{}
+
+any_arr_box := class(dynamic_box([]any)):
+    Held:[]any
+    Get<override>()<transacts>:[]any = Held
+
+int_arr_opt_box := class(dynamic_box(?[]int)):
+    Held:?[]int
+    Get<override>()<transacts>:?[]int = Held
+
+comp_key_map_box := class(dynamic_box([comparable]int)):
+    Held:[comparable]int
+    Get<override>()<transacts>:[comparable]int = Held
+
+mixed_tuple_box := class(dynamic_box(tuple(int, string))):
+    Held:tuple(int, string)
+    Get<override>()<transacts>:tuple(int, string) = Held
+
+dyn_struct_a := struct:
+    A:int = 1
+
+dyn_struct_b := struct:
+    B:string = "b"
+
+struct_a_box := class(dynamic_box(dyn_struct_a)):
+    Held:dyn_struct_a
+    Get<override>()<transacts>:dyn_struct_a = Held
+
+generic_var_holder(t:type) := class:
+    var Value:t
+
+assert:
+    RationalBox:dynamic_box(rational) = int_box{Held := 7}
+    Floor(RationalBox.Get()) = 7
+
+    OptBox:dynamic_box(?rational) = int_opt_box{Held := option{9}}
+    if (R := OptBox.Get()?):
+        Floor(R) = 9
+    else:
+        false?
+
+    ArrBox:dynamic_box([]rational) = int_arr_box{Held := array{3, 4}}
+    Rationals := ArrBox.Get()
+    Rationals.Length = 2
+    Floor(Rationals[0]) = 3
+    Floor(Rationals[1]) = 4
+
+    TupleBox:dynamic_box(tuple(rational, int)) = int_tuple_box{Held := (5, 6)}
+    Pair := TupleBox.Get()
+    Floor(Pair(0)) = 5
+    Pair(1) = 6
+
+    MapBox:dynamic_box([int]rational) = int_map_box{Held := map{1 => 11}}
+    if (Mapped := MapBox.Get()[1]):
+        Floor(Mapped) = 11
+    else:
+        false?
+
+    KeyMapBox:dynamic_box([rational]int) = int_map_box{Held := map{2 => 20}}
+    if (KeyMapped := KeyMapBox.Get()[2]):
+        KeyMapped = 20
+    else:
+        false?
+
+    Holder := generic_var_holder(rational){Value := 12}
+    Floor(Holder.Value) = 12
+    set Holder.Value = 15
+    Floor(Holder.Value) = 15
+
+assert:
+    CompBox:dynamic_box([]comparable) = string_box{Held := "abc"}
+    CompItems := CompBox.Get()
+    CompItems.Length = 3
+    CompItems[0] = 'a'
+    CompItems[2] = 'c'
+
+    AnyBox:dynamic_box([]any) = string_box{Held := "xy"}
+    AnyItems := AnyBox.Get()
+    AnyItems.Length = 2
+
+    EmptyCompBox:dynamic_box([]comparable) = string_box{Held := ""}
+    EmptyCompBox.Get().Length = 0
+
+assert:
+    StrFromTuple:dynamic_box(string) = char_tuple_box{Held := ('h', 'i', '!')}
+    StrFromTuple.Get() = "hi!"
+
+    NulStrFromTuple:dynamic_box(string) = char_tuple_box{Held := ('a', 0o00, 'b')}
+    NulStr := NulStrFromTuple.Get()
+    NulStr.Length = 3
+    NulStr[0] = 'a'
+    NulStr[1] = 0o00
+    NulStr[2] = 'b'
+
+    EmptyStrFromTuple:dynamic_box(string) = empty_tuple_box{}
+    EmptyStrFromTuple.Get() = ""
+
+    EmptyStrFromArr:dynamic_box(string) = empty_arr_box{}
+    EmptyStrFromArr.Get() = ""
+
+    TrueFromEmptyTuple:dynamic_box(true) = empty_tuple_box{}
+    AsLogic:logic = TrueFromEmptyTuple.Get()
+    AsLogic = false
+
+    ArrFromTuple:dynamic_box([]int) = int_tuple_box{Held := (10, 20)}
+    Arr := ArrFromTuple.Get()
+    Arr.Length = 2
+    Arr[0] = 10
+    Arr[1] = 20
+
+    AnyArrFromTuple:dynamic_box([]any) = int_tuple_box{Held := (30, 40)}
+    AnyArrFromTuple.Get().Length = 2
+
+assert:
+    EmptyTuples:[]tuple() = array{(), (), ()}
+    RoundTripped := Identity(EmptyTuples)
+    RoundTripped.Length = 3
+    Identity((0, ((), "a")))(1)(1) = "a"
+    Identity(((), 1, ()))(1) = 1
+    Identity(option{(2, ())})?(0) = 2
+    Identity(map{() => 1})[()] = 1
+    Identity(map{(1, ()) => 2})[(1, ())] = 2
+    ConcatenateMaps((map{100 => (int, ("0", ((), "")))}), map{0 => "0"}).Length = 2
+    M := ConcatenateMaps(map{1 => (0, ((), ""))}, map{2 => (1, ((), "a"))})
+    M.Length = 2
+    M[2](1)(1) = "a"
+
+plain_box(t:type) := class:
+    Value:t
+
+ReadPlainOption(C:plain_box(?t) where t:type):?t = C.Value
+ReadPlainArray(C:plain_box([]t) where t:type):[]t = C.Value
+ReadPlainTuple(C:plain_box(tuple(t, int)) where t:type):tuple(t, int) = C.Value
+ReadPlainMap(C:plain_box([int]t) where t:type):[int]t = C.Value
+
+assert:
+    ReadPlainOption(plain_box(?int){Value := option{8}})? = 8
+    ReadPlainArray(plain_box([]int){Value := array{8, 9}})[1] = 9
+    ReadPlainTuple(plain_box(tuple(int, int)){Value := (8, 9)})(0) = 8
+    ReadPlainMap(plain_box([int]int){Value := map{1 => 8}})[1] = 8
+
+subtype_base := class<castable> {}
+subtype_derived := class(subtype_base) {}
+subtype_other := class(subtype_base) {}
+
+assert:
+    Sub:castable_subtype(subtype_base) = subtype_derived
+    RoundTripped := Identity(Sub)
+    DerivedObj:subtype_base = subtype_derived{}
+    OtherObj:subtype_base = subtype_other{}
+    RoundTripped[DerivedObj]
+    not RoundTripped[OtherObj]
+
+assert:
+    UnsetArr:?[]int = false
+    EmptyArr:?[]int = option{array{}}
+    UnsetBoxed := Identity(UnsetArr)
+    EmptyBoxed := Identity(EmptyArr)
+    not UnsetBoxed?
+    EmptyBoxed?.Length = 0
+    UnsetBoxed <> EmptyBoxed
+    UnsetComp:comparable = UnsetArr
+    EmptyComp:comparable = EmptyArr
+    OptArrMap:[comparable]int = map{UnsetComp => 1, EmptyComp => 2}
+    RoundTrippedMap := Identity(OptArrMap)
+    RoundTrippedMap.Length = 2
+    RoundTrippedMap[UnsetComp] = 1
+    RoundTrippedMap[EmptyComp] = 2
+
+bp_vm_only:
+    # Unboxed []any of chars converts to string; a non-char element fails closed.
+    assert:
+        BoxedChars := UnsafeCast(any_arr_box{Held := array{'o', 'k'}}, dynamic_box(string))
+        BoxedChars.Get() = "ok"
+
+    # Nested Dynamic-in-Dynamic (e.g. plain_box(any) holding an `any` value) unwraps through all layers.
+    assert:
+        BoxedVal:any = 7
+        NestedBox := plain_box(any){Value := BoxedVal}
+        AsInt := UnsafeCast(NestedBox, plain_box(int))
+        AsInt.Value = 7
+        AsRat := UnsafeCast(NestedBox, plain_box(rational))
+        Floor(AsRat.Value) = 7
+
+    assert_runtime_error("InvalidConversion"):
+        BoxedVal:any = 7
+        NestedBox := plain_box(any){Value := BoxedVal}
+        AsStr := UnsafeCast(NestedBox, plain_box(string))
+        S := AsStr.Value
+        S.Length
+
+    # Mismatched dynamic conversions raise ErrRuntime_InvalidConversion instead of continuing with wrong storage.
+    assert_runtime_error("InvalidConversion"):
+        MismatchedBox := UnsafeCast(int_box{Held := 123456789012345}, dynamic_box(string))
+        S := MismatchedBox.Get()
+        S.Length
+
+    assert_runtime_error("InvalidConversion"):
+        MismatchedArrayBox := UnsafeCast(int_box{Held := 123456789012345}, dynamic_box([]int))
+        Arr := MismatchedArrayBox.Get()
+        Arr.Length
+
+    assert_runtime_error("InvalidConversion"):
+        MismatchedHolder := UnsafeCast(generic_var_holder(int){Value := 42}, generic_var_holder(string))
+        S := MismatchedHolder.Value
+        S.Length
+
+    assert_runtime_error("InvalidConversion"):
+        MismatchedTupleBox := UnsafeCast(int_tuple_box{Held := (1, 2)}, dynamic_box(string))
+        S := MismatchedTupleBox.Get()
+        S.Length
+
+    assert_runtime_error("InvalidConversion"):
+        MixedChars := UnsafeCast(any_arr_box{Held := array{'o', 1}}, dynamic_box(string))
+        S := MixedChars.Get()
+        S.Length
+
+    assert_runtime_error("InvalidConversion"):
+        MismatchedOpt := UnsafeCast(int_opt_box{Held := option{1}}, dynamic_box(?string))
+        Opt := MismatchedOpt.Get()
+        if (Opt?) {}
+
+    assert_runtime_error("InvalidConversion"):
+        MismatchedIntrusiveOpt := UnsafeCast(int_arr_opt_box{Held := option{array{1}}}, dynamic_box(?[]string))
+        Opt := MismatchedIntrusiveOpt.Get()
+        if (Opt?) {}
+
+    assert_runtime_error("InvalidConversion"):
+        KeyOne:comparable = 1
+        KeyBad:comparable = "bad"
+        MismatchedMap := UnsafeCast(comp_key_map_box{Held := map{KeyOne => 10, KeyBad => 20}}, dynamic_box([int]int))
+        M := MismatchedMap.Get()
+        M.Length
+
+    assert_runtime_error("InvalidConversion"):
+        ArityMismatch := UnsafeCast(int_tuple_box{Held := (1, 2)}, dynamic_box(tuple(int, int, int)))
+        T := ArityMismatch.Get()
+        T(0)
+
+    assert_runtime_error("InvalidConversion"):
+        ElemMismatch := UnsafeCast(mixed_tuple_box{Held := (1, "x")}, dynamic_box(tuple(int, int)))
+        T := ElemMismatch.Get()
+        T(0)
+
+    assert_runtime_error("InvalidConversion"):
+        StructMismatch := UnsafeCast(struct_a_box{Held := dyn_struct_a{A := 1}}, dynamic_box(dyn_struct_b))
+        S := StructMismatch.Get()
+        S.B.Length

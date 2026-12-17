@@ -1,0 +1,206 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Before 44.10, a data member does not have to be a subtype of an inaccessible base class data member of the same name.
+assert_valid:
+    vpackage(PFoo, /Foo, ?UploadedAtFNVersion := 4400):
+        snippet:
+            foo<public> := class:
+                Value<internal>:int = 1
+
+    vpackage(PBar, /Bar, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Value:string = "a"
+
+incremental_compilation
+{
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                Value<internal>:int = 1
+                FooValue<public>():int = Value
+
+    build_packages{}
+    expected_rebuild_set := array{ "PFoo" }
+
+    vpackage(PBar, /Bar, ?Dependencies:=("PFoo")):
+        snippet:
+            using { /Foo }
+            bar<public> := class(foo):
+                Value<public>:string = "a"
+                BarValue<public>():string = Value
+
+    test_package(Checks, ?Dependencies:=("PFoo", "PBar")):
+        using { /Foo }
+        using { /Bar }
+        assert:
+            bar{}.FooValue() = 1
+        assert:
+            bar{}.BarValue() = "a"
+
+    build_packages{UploadedAtFNVersion := 4400}
+    expected_rebuild_set := array{ "PBar", "Checks" }
+    expected_diagnostics := array{ }
+}
+
+# A data member overrides the accessible inherited data member of the same name when an inaccessible one of another type is also inherited.
+assert_valid:
+    vpackage(PFoo, /Foo, ?UploadedAtFNVersion := 4400):
+        snippet:
+            foo<public> := class:
+                Value<internal>:int = 1
+
+    vpackage(PBar, /Bar, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar<public> := class(foo):
+                Value<public>:string
+
+    vpackage(PBaz, /Baz, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo, PBar)):
+        snippet:
+            using { /Bar }
+            baz := class(bar):
+                Value<override>:string = "a"
+            F():baz = baz{}
+
+assert_valid:
+    vpackage(PFoo, /Foo, ?Role := External, ?UploadedAtFNVersion := 4400):
+        snippet:
+            foo<public> := class:
+                Value<internal>:int = external{}
+
+    vpackage(PBar, /Bar, ?Role := External, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar<public> := class(foo):
+                Value<public>:string
+
+    vpackage(PBaz, /Baz, ?UploadedAtFNVersion := 4400, ?Dependencies := (PFoo, PBar)):
+        snippet:
+            using { /Bar }
+            baz := class(bar):
+                Value<override>:string = "a"
+            F():baz = baz{}
+
+# A data member marked `<override>` cannot override an inaccessible base class data member, whatever its type.
+assert_semantic_error(3593):
+    vpackage(PFoo, /Foo):
+        snippet:
+            foo<public> := class:
+                Value<internal>:int = 1
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Value<override>:string = "a"
+
+assert_semantic_error(3593):
+    vpackage(PFoo, /Foo, ?Role := External):
+        snippet:
+            foo<public> := class:
+                Value<internal>:int = external{}
+
+    vpackage(PBar, /Bar, ?Dependencies := (PFoo)):
+        snippet:
+            using { /Foo }
+            bar := class(foo):
+                Value<override>:string = "a"
+
+# On the Verse VM, a `var` data member with the same name as an inaccessible base class `var` data member is a separate data member, with or without accessors on either.
+verse_vm_only {
+vpackage(PEpic, /Verse.org/InaccessibleInheritedVar, ?Scope := PublicAPI, ?Dependencies := ("Verse/Verse")):
+    snippet:
+        plain_base<public> := class:
+            var Value<epic_internal>:int = 1
+            GetBaseValue<public>():int = Value
+            SetBaseValue<public>(N:int):void = set Value = N
+
+        accessor_base<public> := class:
+            var Value<epic_internal><getter(GetValue)><setter(SetValue)>:int = external{}
+            var Data<private>:int = 1
+            GetValue<epic_internal>(:accessor)<transacts>:int = Data
+            SetValue<epic_internal>(:accessor, N:int)<transacts>:void = set Data = N
+            GetBaseValue<public>():int = Value
+            SetBaseValue<public>(N:int):void = set Value = N
+
+        private_accessor_base<public> := class:
+            var Value<private><getter(GetValue)><setter(SetValue)>:int = external{}
+            var Data<private>:int = 1
+            GetValue<private>(:accessor)<transacts>:int = Data
+            SetValue<private>(:accessor, N:int)<transacts>:void = set Data = N
+            GetBaseValue<public>():int = Value
+            SetBaseValue<public>(N:int):void = set Value = N
+
+        accessor_derived<public> := class(private_accessor_base):
+            var Value<public><getter(GetDerivedValue)><setter(SetDerivedValue)>:int = external{}
+            var DerivedData<private>:int = 2
+            GetDerivedValue<epic_internal>(:accessor)<transacts>:int = DerivedData
+            SetDerivedValue<epic_internal>(:accessor, N:int)<transacts>:void = set DerivedData = N
+
+vpackage(PUser, /NotVerse.org/InaccessibleInheritedVar, ?Dependencies := (PEpic)):
+    vmodule(User):
+        snippet:
+            using { /Verse.org/InaccessibleInheritedVar }
+
+            plain_derived := class(plain_base):
+                var Value:int = 2
+
+            int_derived := class(accessor_base):
+                var Value:int = 2
+
+            string_derived := class(accessor_base):
+                var Value:string = "a"
+
+            assert:
+                B := plain_derived{}
+                B.GetBaseValue() = 1
+                B.Value = 2
+                B.SetBaseValue(10)
+                B.Value = 2
+                set B.Value = 20
+                B.GetBaseValue() = 10
+                B.Value = 20
+
+            assert:
+                B := plain_derived{Value := 5}
+                B.GetBaseValue() = 1
+                B.Value = 5
+
+            assert:
+                B := int_derived{}
+                B.GetBaseValue() = 1
+                B.Value = 2
+                B.SetBaseValue(10)
+                B.Value = 2
+                set B.Value = 20
+                B.GetBaseValue() = 10
+                B.Value = 20
+
+            assert:
+                B := int_derived{Value := 5}
+                B.GetBaseValue() = 1
+                B.Value = 5
+
+            assert:
+                B := string_derived{}
+                B.GetBaseValue() = 1
+                B.Value = "a"
+                B.SetBaseValue(10)
+                B.Value = "a"
+                set B.Value = "b"
+                B.GetBaseValue() = 10
+                B.Value = "b"
+
+            assert:
+                B := accessor_derived{}
+                B.GetBaseValue() = 1
+                B.Value = 2
+                B.SetBaseValue(10)
+                B.Value = 2
+                set B.Value = 20
+                B.GetBaseValue() = 10
+                B.Value = 20
+}

@@ -1,0 +1,38 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Join(Strings:[]string, Separator:string):string from /Verse.org/Verse (String.native.verse):
+# "Makes a `string` by concatenating `Separator` between the elements of `Strings`."
+# The expectations below are that statement applied to each input.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+TestJoin(Strings:[]string, Separator:string, ExpectedString:string)<computes><decides>:void=
+    Joined := Join(Strings, Separator)
+    Joined = ExpectedString
+
+# Separator goes between consecutive elements, not before the first or after the last.
+assert{TestJoin[array{"a", "b", "c"}, ", ", "a, b, c"]}
+assert{TestJoin[array{"one", "two"}, "-", "one-two"]}
+
+# A single element has nothing to separate.
+assert{TestJoin[array{"alone"}, ", ", "alone"]}
+
+# No elements make the empty string.
+assert{TestJoin[array{}, ", ", ""]}
+
+# An empty separator is plain concatenation.
+assert{TestJoin[array{"ab", "cd", "ef"}, "", "abcdef"]}
+
+# Empty elements still get separators between them.
+assert{TestJoin[array{"", "", ""}, "/", "//"]}
+assert{TestJoin[array{"x", "", "y"}, "+", "x++y"]}
+
+# Strings are UTF-8; multi-byte characters pass through unchanged.
+assert{TestJoin[array{"été", "über"}, " ", "été über"]}
+
+# The result is an ordinary string: its length is the sum of the parts.
+assert:
+    Joined := Join(array{"abc", "de"}, "--")
+    Joined.Length = 7
+    Joined = "abc--de"

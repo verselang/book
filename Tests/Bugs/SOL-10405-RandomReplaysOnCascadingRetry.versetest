@@ -1,0 +1,33 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# SOL-10405: an AutoRTFM cascading retry (eg. FlushLoading of a non-cached package mid-transaction)
+# is invisible to Verse so GetRandomFloat/GetRandomInt must replay the same values on the retry.
+# CoroUtils.LogEvent is non-transactional, so it records the aborted attempt as well.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+using { /Verse.org/Random }
+
+RandomReplaysOnCascadingRetry()<suspends>:void =
+    # Clear the process-wide event log, then start a fresh outermost transaction.
+    CoroUtils.ResetThenLogEvent("")
+    NextTick()
+
+    A := GetRandomFloat(0.0, 1.0)
+    B := GetRandomInt(0, 1000000000)
+    # A roll inside a failed nested transaction is not rewound, but must still replay on retry.
+    if (GetRandomFloat(0.0, 1.0) > 2.0) {}
+    C := GetRandomFloat(0.0, 1.0)
+
+    Entry := "{A},{B},{C}|"
+    CoroUtils.LogEvent(Entry)
+    TestUtils.CauseAutoRTFMRetryTransaction[] or Err("CauseAutoRTFMRetryTransaction failed")
+
+    # Commit, then check both attempts rolled the same values. NextTick logs ">".
+    NextTick()
+    EventLog := CoroUtils.GetEventLogString()
+    EventLog = ">" + Entry + Entry + ">" or Err("Random values differed across a cascading retry: {EventLog}")
+
+assert:
+    if (IsAutoRTFMEnabled[], not IsAutoRTFMRetryEnabled[]):
+        spawn{RandomReplaysOnCascadingRetry()}

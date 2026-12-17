@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Writing an int outside int64 to a <native> `var` field of a native class is a runtime error.
+# VValue to C++ conversions check bounds (e.g. the int64 range) and
+# report errors through `FOpResult::Error`, which is a runtime error (an error,
+# not a failure). The test library's native_property_rollback_test holds `var MyInt:int` and
+# `var MyRational:rational` as native fields. On the BPVM, computing the value already overflows
+# (int is 64-bit there), which is also a runtime error.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+P32()<computes>:int = 4294967296
+
+assert_runtime_error:
+    P := native_property_rollback_test{}
+    set P.MyInt = P32() * P32()
+
+assert_runtime_error:
+    P := native_property_rollback_test{}
+    if (R := (P32() * P32()) / 3):
+        set P.MyRational = R
+
+# In range, the same writes succeed and read back.
+assert:
+    P := native_property_rollback_test{}
+    set P.MyInt = P32()
+    P.MyInt = P32()

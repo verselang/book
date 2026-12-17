@@ -1,0 +1,68 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Persistent JSON for a union value that does not have the union shape fails to load.
+# The union shape is an object
+# {"tag": <qualified variant tag>, "payload": <encoded payload>}, decoded against the
+# expected union. PersistentJson.versetest establishes that a tag the union does not have
+# "does not decode"; these cases apply the same rule to each other part of the shape: the
+# value must be an object, the tag must be present and be a string qualified by the
+# expected union, and the payload must be present and have its variant's declared type.
+# Persistable unions are a VVM-only feature (gated; unavailable on the BPVM).
+
+verse_vm_only {
+union_struct := struct<persistable>:
+    Data1:int
+
+shape_union := union<persistable>:
+    Number : int
+    Inner : union_struct
+
+other_union := union<persistable>:
+    Number : int
+
+shape_union_ref := class<persistable><final>:
+    Contents:shape_union
+
+# The well-formed shape loads, so each failure below is due to its value.
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"shape_union::Number\",\"payload\":7\}\}", shape_union_ref]
+    X.Contents = shape_union.Number(7)
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"shape_union::Inner\",\"payload\":\{\"x_Data1\":3\}\}\}", shape_union_ref]
+    X.Contents = shape_union.Inner(union_struct{Data1 := 3})
+
+# a union written as a bare payload, not an object
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":7\}", shape_union_ref]
+
+# an object without a tag
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"payload\":7\}\}", shape_union_ref]
+
+# a tag that is not a string
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":[],\"payload\":7\}\}", shape_union_ref]
+
+# a tag that is not qualified by its union
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"Number\",\"payload\":7\}\}", shape_union_ref]
+
+# a tag qualified by another union, even one with a variant of the same name
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"other_union::Number\",\"payload\":7\}\}", shape_union_ref]
+
+# an object without a payload
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"shape_union::Number\"\}\}", shape_union_ref]
+
+# a payload that does not have the variant's declared type: an array for int
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"shape_union::Number\",\"payload\":[]\}\}", shape_union_ref]
+
+# a payload that does not have the variant's declared type: a number for a struct
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"shape_union_ref\",\"x_Contents\":\{\"tag\":\"shape_union::Inner\",\"payload\":5\}\}", shape_union_ref]
+}

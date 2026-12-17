@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    Implicit (`where`) parameters must be written `Name:type`,
+    and every implicit type parameter must be used in an argument position, otherwise
+    it is 3503 (ParametricFunctions.versetest).
+
+    - An implicit parameter without a name can never be used, so it is 3503.
+    - An implicit parameter whose left side is not a name is a malformed parameter, 3540
+      (ErrSemantic_MalformedParameter, as Function.versetest and ParametricTypes.versetest establish for
+      other malformed parameters), and it is still unused, 3503.
+
+assert_semantic_error(3503):
+    F(X:t where t:type, :type):void = {}
+
+assert_semantic_error(3503):
+    F(X:int where :type):void = {}
+
+assert_semantic_error(3540, 3503):
+    F(X:t where t:type, 1:type):void = {}

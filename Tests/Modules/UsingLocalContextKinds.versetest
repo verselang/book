@@ -1,0 +1,32 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A local `using{E}` names a local variable `E`
+# whose members then resolve without qualification. using-local_scope.versetest establishes that
+# other contexts (a module path, a module identifier, a member access `Outer.Inner`) are 3669
+# (ErrSemantic_ScopedUsingContextUnsupported). These cases cover two more context kinds: a `var`
+# variable and an arbitrary expression that is not an identifier.
+
+# A `var` local is not supported as the context.
+assert_semantic_error(3669):
+    c := class:
+        X:int = 0
+    F():void =
+        var V:c = c{}
+        using{V}
+
+# An instantiation expression is not a local variable identifier.
+assert_semantic_error(3669):
+    c := class:
+        X:int = 0
+    F():void =
+        using{c{}}
+
+# Control: a non-`var` local.
+assert_valid:
+    c := class:
+        X:int = 0
+    F():int =
+        V:c = c{}
+        using{V}
+        X

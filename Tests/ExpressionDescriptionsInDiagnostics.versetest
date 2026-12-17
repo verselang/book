@@ -1,0 +1,105 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Diagnostics that describe an analyzed expression.
+# - `<scoped{M1,M2}>` lists modules, and
+#   Attributes/ScopedModuleList.versetest and ScopedModuleListEntryKinds.versetest establish 3614
+#   (ErrSemantic_ExpectedModule) for an entry that is not a module reference. Here the entry is an
+#   identifier that resolves to an enumeration, a class, a struct or an interface.
+# - Option.versetest and Function/ValueAsParameterType.versetest establish 3547 (ErrSemantic_ExpectedType) for
+#   a value written where a type is expected. Here the value is an enumerator, a `loop`, a function
+#   and a division. The division can also fail
+#   (division by zero fails), and a type position is not a failure context, which is 3512
+#   (ErrSemantic_EffectNotAllowed) as for any failable expression outside one.
+#   A parenthesized definition is a
+#   value too.
+# - A class body holds field and method definitions, and
+#   the definition of 3560 (ErrSemantic_ExpectedDefinition, "Expected definition.") with
+#   Archetypes.versetest and DefaultNamed.versetest establishes the code for something else in a
+#   definition position. Here a class body holds a function type, a function literal, a path, a
+#   `where`, `var` and `live` without a definition, a char literal, qualified identifiers, a dereference
+#   and a `set`.
+
+assert_semantic_error(3614):
+    e := enum{ A, B }
+    q1<scoped{e}> := class{}
+
+assert_semantic_error(3614):
+    c := class{}
+    q2<scoped{c}> := class{}
+
+assert_semantic_error(3614):
+    s := struct{}
+    q3<scoped{s}> := class{}
+
+assert_semantic_error(3614):
+    i := interface{}
+    q4<scoped{i}> := class{}
+
+assert_semantic_error(3547):
+    e := enum{ A, B }
+    F(X:(e.A)):void = {}
+
+assert_semantic_error(3547):
+    F(X:(loop{break})):void = {}
+
+assert_semantic_error(3547):
+    G():void = {}
+    F(X:G):void = {}
+
+assert_semantic_error(3512, 3547):
+    F(X:(1 / 2)):void = {}
+
+assert_semantic_error(3547):
+    F(X:(Q:int = 1)):void = {}
+
+assert_semantic_error(3560):
+    c := class:
+        int -> int
+
+assert_semantic_error(3560):
+    c := class:
+        X => X
+
+assert_semantic_error(3560):
+    c := class:
+        /a/b
+
+assert_semantic_error(3560):
+    c := class:
+        Y where Y > 0
+
+assert_semantic_error(3560):
+    c := class:
+        var Z
+
+assert_semantic_error(3560):
+    c := class:
+        'a'
+
+assert_semantic_error(3560):
+    c := class:
+        live Z
+
+assert_semantic_error(3560):
+    c := class:
+        (local:)X
+
+assert_semantic_error(3560):
+    c := class:
+        (super:)X
+
+assert_semantic_error(3560):
+    c := class:
+        X^
+
+assert_semantic_error(3560):
+    c := class:
+        set X = 1
+
+# Control: a module in the scoped list and a type in the parameter position.
+assert_valid:
+    M := module{}
+    e := enum{ A, B }
+    q<scoped{M}> := class{}
+    F(X:e):void = {}

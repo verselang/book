@@ -1,0 +1,29 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Source text is UTF-8; in the grammar:
+#   UTF8 := ... | !(0oE0 0o80..0o9F | 0oED 0oA0..0oBF) 0oE0..0oEF U8 U8
+#         | !(0oF0 0o80..0o8F | 0oF4 0o90..0oBF) 0oF0..0oF4 U8 U8 U8
+# These cover the lead bytes 0oED (U+D000..U+D7FF, just below the surrogates), 0oF1..0oF3
+# (U+40000..U+FFFFF) and 0oF4 (U+100000..U+10FFFF) in comments, strings and character literals.
+
+assert_valid_syntax{"\# 퀀 ퟿"}
+assert_valid_syntax{"\# 񀀀 󿿽"}
+assert_valid_syntax{"\# 􀀀 􏿽"}
+assert_valid_syntax{"X := \"퀀퟿񀀀󿿽􀀀􏿽\""}
+assert_valid_syntax{"X := '퀀'"}
+assert_valid_syntax{"X := '񀀀'"}
+assert_valid_syntax{"X := '􏿽'"}
+
+# A string of these characters holds their UTF-8 encoding.
+assert:
+    "퀀".Length = 3
+    "񀀀".Length = 4
+    "􀀀".Length = 4
+    "퀀񀀀􀀀" = "퀀" + "񀀀" + "􀀀"
+
+# A file may start with a UTF-8 byte order mark (grammar: File := [0oEF 0oBB 0oBF] ... List end).
+assert_valid_syntax{"﻿X := 1"}
+assert_valid_syntax{"﻿"}
+# Any other character with lead byte 0oEF (here U+F000) is not a byte order mark, and cannot start an expression.
+assert_syntax_error(<#S01#>3100){"X := 1"}

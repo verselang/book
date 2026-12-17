@@ -1,0 +1,72 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `if`/`case` branches decay `var` reads to values, so branches mixing a `var` read and a value have the value
+# type, including when the expression is the target of a member access, a callee, or a `set`.
+
+ue_404397_box := class { var V:int = 1 }
+ue_404397_struct := struct { Data:int = 0 }
+UE404397F(X:int):int = X + 1
+UE404397G(X:int):int = X + 2
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    B:[]int = array{4}
+    Cond:logic = true
+    (if (Cond?) then A else B).Length = 3
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    B:[]int = array{4}
+    Cond:logic = false
+    (if (Cond?) then B else A).Length = 3
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    Cond:logic = false
+    (if (Cond?) then A else array{4, 5}).Length = 2
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    B:[]int = array{4}
+    N:int = 1
+    (case(N){1 => A; _ => B}).Length = 3
+
+assert:
+    var A:[]int = array{1, 2, 3}
+    B:[]int = array{4}
+    N:int = 1
+    (case(N){1 => B; _ => A}).Length = 1
+
+assert:
+    var S1:ue_404397_struct = ue_404397_struct{Data := 1}
+    S2:ue_404397_struct = ue_404397_struct{Data := 2}
+    Cond:logic = true
+    (if (Cond?) then S1 else S2).Data = 1
+
+assert:
+    var S1:ue_404397_struct = ue_404397_struct{Data := 1}
+    S2:ue_404397_struct = ue_404397_struct{Data := 2}
+    N:int = 2
+    (case(N){1 => S1; _ => S2}).Data = 2
+
+assert:
+    var S1:ue_404397_struct = ue_404397_struct{Data := 1}
+    (block{S1}).Data = 1
+
+assert:
+    var VarF:int->int = UE404397F
+    Cond:logic = true
+    (if (Cond?) then VarF else UE404397G)(1) = 2
+
+assert:
+    var VarF:int->int = UE404397F
+    N:int = 1
+    (case(N){1 => VarF; _ => UE404397G})(1) = 2
+
+assert:
+    var Box1:ue_404397_box = ue_404397_box{}
+    Box2:ue_404397_box = ue_404397_box{}
+    Cond:logic = true
+    set (if (Cond?) then Box1 else Box2).V = 3
+    Box1.V = 3

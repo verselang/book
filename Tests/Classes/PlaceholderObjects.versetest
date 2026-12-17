@@ -1,0 +1,269 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A placeholder that stands for an object: field reads, method calls, overrides, interface dispatch, casts and identity
+# comparisons all wait for the object. Every object is constructed before anything waits on the placeholder it is bound
+# to, so that no binding needs an effect that comes after waiting code. Every expected value is what the same code
+# gives when each binding directly follows its MakePlaceholder call.
+
+verse_vm_only {
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+placeholder_object_shape := interface:
+    Area()<transacts>:int
+    Name()<computes>:string = "shape"
+
+placeholder_object_inner := class<unique>:
+    Value:int = 0
+
+placeholder_object_rect := class<unique>(placeholder_object_shape):
+    Width:int = 1
+    Height:int = 1
+    Inner:placeholder_object_inner = placeholder_object_inner{}
+    Area<override>()<transacts>:int = Width * Height
+    Scaled(Factor:int)<computes>:int = Width * Height * Factor
+    IsWide()<computes><decides>:void = Width > Height
+
+placeholder_object_square := class<unique>(placeholder_object_rect):
+    Area<override>()<transacts>:int = Width * Width
+    Name<override>()<computes>:string = "square"
+
+# Field reads, a field of a field, methods with and without a placeholder argument, an inherited interface default,
+# and a method that can fail.
+assert:
+    Rect := placeholder_object_rect{Width := 3, Height := 2, Inner := placeholder_object_inner{Value := 9}}
+    P := MakePlaceholder(placeholder_object_rect)
+    X := MakePlaceholder(int)
+    W := P.Width
+    InnerValue := P.Inner.Value
+    A := P.Area()
+    S := P.Scaled(10)
+    SX := P.Scaled(X)
+    N := P.Name()
+    Wide := if (P.IsWide[]) then 1 else 0
+    X = 2
+    P = Rect
+    W = 3
+    InnerValue = 9
+    A = 6
+    S = 60
+    SX = 12
+    N = "shape"
+    Wide = 1
+
+# Which override a call reaches is known only once the object is.
+assert:
+    Square := placeholder_object_square{Width := 4}
+    P := MakePlaceholder(placeholder_object_rect)
+    A := P.Area()
+    N := P.Name()
+    Wide := if (P.IsWide[]) then 1 else 0
+    P = Square
+    A = 16
+    N = "square"
+    Wide = 1
+
+PlaceholderDescribe(Shape:placeholder_object_shape)<transacts>:string = "{Shape.Name()}:{Shape.Area()}"
+
+# Dispatch through an interface on placeholders of two classes.
+assert:
+    Rect := placeholder_object_rect{Width := 3, Height := 2}
+    Square := placeholder_object_square{Width := 4}
+    P := MakePlaceholder(placeholder_object_rect)
+    Q := MakePlaceholder(placeholder_object_square)
+    DP := PlaceholderDescribe(P)
+    DQ := PlaceholderDescribe(Q)
+    Q = Square
+    P = Rect
+    DP = "shape:6"
+    DQ = "square:16"
+
+PlaceholderRectKind(Rect:placeholder_object_rect)<transacts>:string =
+    if (Square := placeholder_object_square[Rect]) then "square{Square.Width}" else "rect"
+
+PlaceholderShapeKind(Shape:placeholder_object_shape)<transacts>:string =
+    if (placeholder_object_square[Shape]):
+        "square"
+    else if (placeholder_object_rect[Shape]):
+        "rect"
+    else:
+        "shape"
+
+# A cast waits for the object, then succeeds or fails on its class.
+assert:
+    Rect := placeholder_object_rect{Width := 3, Height := 2}
+    Square := placeholder_object_square{Width := 4}
+    P := MakePlaceholder(placeholder_object_rect)
+    Q := MakePlaceholder(placeholder_object_rect)
+    RectKindP := PlaceholderRectKind(P)
+    RectKindQ := PlaceholderRectKind(Q)
+    ShapeKindP := PlaceholderShapeKind(P)
+    ShapeKindQ := PlaceholderShapeKind(Q)
+    P = Rect
+    Q = Square
+    RectKindP = "rect"
+    RectKindQ = "square4"
+    ShapeKindP = "rect"
+    ShapeKindQ = "square"
+
+PlaceholderSameRect(A:placeholder_object_rect, B:placeholder_object_rect)<transacts>:int = if (A = B) then 1 else 0
+
+# `=` in a condition compares identities, so it waits for the object and does not bind the placeholder to its operand.
+assert:
+    Rect := placeholder_object_rect{}
+    Other := placeholder_object_rect{}
+    P := MakePlaceholder(placeholder_object_rect)
+    Q := MakePlaceholder(placeholder_object_rect)
+    SameP := PlaceholderSameRect(P, Rect)
+    SameQ := PlaceholderSameRect(Q, Rect)
+    P = Rect
+    Q = Other
+    SameP = 1
+    SameQ = 0
+
+placeholder_object_counter := class<unique>:
+    var Count:int = 0
+    Next()<transacts>:int =
+        set Count += 1
+        Count
+
+# Methods that write to the object: both calls wait for it and then run in source order.
+assert:
+    Counter := placeholder_object_counter{}
+    C := MakePlaceholder(placeholder_object_counter)
+    First := C.Next()
+    Second := C.Next()
+    C = Counter
+    First = 1
+    Second = 2
+    Counter.Count = 2
+
+PlaceholderBump(Counter:placeholder_object_counter)<transacts>:void = set Counter.Count += 1
+
+# A write to a field of a placeholder object, then a write through the object's own name, then a read through the
+# placeholder that must see both.
+assert:
+    Counter := placeholder_object_counter{}
+    C := MakePlaceholder(placeholder_object_counter)
+    PlaceholderBump(C)
+    PlaceholderBump(Counter)
+    Read := C.Count
+    C = Counter
+    Read = 2
+    Counter.Count = 2
+
+placeholder_object_gate := class<unique>:
+    Limit:int = 0
+    Admits(X:int)<computes><decides>:void = X < Limit
+
+# A method that can fail, called on a placeholder object with a placeholder argument: in the assert's own failure
+# context, where it succeeds late, and in a condition, where it fails late.
+assert:
+    Gate := placeholder_object_gate{Limit := 10}
+    G := MakePlaceholder(placeholder_object_gate)
+    X := MakePlaceholder(int)
+    G.Admits[X]
+    AdmitsMore := if (G.Admits[X + 100]) then 1 else 0
+    G = Gate
+    X = 5
+    AdmitsMore = 0
+
+placeholder_object_node := class<unique>:
+    Value:int = 0
+    Next:?placeholder_object_node = false
+
+PlaceholderNextValueOr(Node:placeholder_object_node, Default:int)<transacts>:int =
+    if (Value := Node.Next?.Value) then Value else Default
+
+PlaceholderSumNodes(Node:placeholder_object_node)<transacts>:int =
+    if (Next := Node.Next?) then Node.Value + PlaceholderSumNodes(Next) else Node.Value
+
+# An option field of a placeholder object queried in a chain, and a recursion that follows the links.
+assert:
+    Tail := placeholder_object_node{Value := 2}
+    Head := placeholder_object_node{Value := 1, Next := option{Tail}}
+    N := MakePlaceholder(placeholder_object_node)
+    M := MakePlaceholder(placeholder_object_node)
+    AfterHead := PlaceholderNextValueOr(N, -1)
+    AfterTail := PlaceholderNextValueOr(M, -1)
+    Sum := PlaceholderSumNodes(N)
+    N = Head
+    M = Tail
+    AfterHead = 2
+    AfterTail = -1
+    Sum = 3
+
+# A placeholder object reached through an array, an option and a tuple that hold it.
+assert:
+    Rect := placeholder_object_rect{Width := 5}
+    P := MakePlaceholder(placeholder_object_rect)
+    Shapes := array{P}
+    Maybe := option{P}
+    Pair := (P, 1)
+    FromArray := Shapes[0].Width
+    FromOption := Maybe?.Width
+    FromTuple := Pair(0).Area()
+    P = Rect
+    FromArray = 5
+    FromOption = 5
+    FromTuple = 5
+
+placeholder_object_box(t:type) := class<unique>:
+    Value:t
+    Get()<computes>:t = Value
+
+# Placeholders of two instantiations of a parametric class.
+assert:
+    IntBox := placeholder_object_box(int){Value := 3}
+    StringBox := placeholder_object_box(string){Value := "s"}
+    P := MakePlaceholder(placeholder_object_box(int))
+    Q := MakePlaceholder(placeholder_object_box(string))
+    FromInt := P.Value + 1
+    FromString := Q.Get().Length
+    Q = StringBox
+    P = IntBox
+    FromInt = 4
+    FromString = 1
+
+placeholder_object_base := class<concrete>:
+    Kind:int = 1
+
+placeholder_object_derived := class<concrete>(placeholder_object_base):
+    Kind<override>:int = 2
+
+PlaceholderChooseClass(Flag:logic)<transacts>:concrete_subtype(placeholder_object_base) =
+    if (Flag?) then placeholder_object_derived else placeholder_object_base
+
+PlaceholderKindOfNew(Flag:logic)<transacts>:int =
+    Class := PlaceholderChooseClass(Flag)
+    Class{}.Kind
+
+# The class of a new object is the result of a condition that waits: the object is made, and its field read, once the
+# class is known. The object itself holds no placeholder.
+assert:
+    T := MakePlaceholder(logic)
+    F := MakePlaceholder(logic)
+    FromDerived := PlaceholderKindOfNew(T)
+    FromBase := PlaceholderKindOfNew(F)
+    F = false
+    T = true
+    FromDerived = 2
+    FromBase = 1
+
+placeholder_object_pair := class<computes>:
+    First:int = 0
+    Second:int = 0
+
+PlaceholderPairSum(Pair:placeholder_object_pair)<computes>:int = Pair.First + Pair.Second
+
+# A new object that holds a placeholder. The class is `<computes>`, with no identity and no `var` field, so making the
+# object has no effect that could wait for the field's value: the object holds the placeholder as a tuple would.
+assert:
+    P := MakePlaceholder(int)
+    Pair := placeholder_object_pair{First := P, Second := 2}
+    First := Pair.First
+    Sum := PlaceholderPairSum(Pair)
+    P = 3
+    First = 3
+    Sum = 5
+}

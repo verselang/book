@@ -1,0 +1,8 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A macro whose name is a definition is reported as an unrecognized macro, including in a module-level `using`, where
+# the definition has no type yet.
+assert_semantic_error(3545, 3547){ using{(I:=()){}} }
+assert_semantic_error(3545, 3547){ using{(I:=1){}} }
+assert_semantic_error(3545, 3669){ F():void = { using{(I:=()){}} } }

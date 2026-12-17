@@ -1,0 +1,90 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Two rules, each applied to more types than the existing tests do.
+#
+# 1. Values of types that are not persistable neither load nor save.
+#    The types any, comparable, type and functions are not persistable;
+#    function-valued data fails encoding, and
+#    PersistentJson.versetest asserts that a class with a function field neither loads ("should fail")
+#    nor saves (`not Persistence.ToJson[X]`).
+# 2. A value of the wrong shape for its field's type fails to load, the rule of PersistentJson.versetest
+#    and PersistentJson/MismatchedShapes.versetest, here for char32, a legacy object-form tuple, null for a
+#    tuple, a number for an option and a map key that is not wrapped in an object (the shapes are the
+#    ones of the persistence JSON format).
+
+any_ref := class:
+    Contents:any
+
+comparable_ref := class:
+    Contents:comparable
+
+type_ref := class:
+    Contents:type
+
+function_map_ref := class:
+    Contents:[int]type{_():int}
+
+char32_ref := class:
+    Contents:char32
+
+pair_ref := class:
+    Contents:tuple(int, int)
+
+option_ref := class:
+    Contents:?int
+
+int_map_ref := class:
+    Contents:[int]int
+
+FortyTwo():int = 42
+
+# Not persistable: any, comparable, type and functions (inside a map) do not load
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"any_ref\",\"x_Contents\":1\}", any_ref]
+
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"comparable_ref\",\"x_Contents\":1\}", comparable_ref]
+
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"type_ref\",\"x_Contents\":1\}", type_ref]
+
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"function_map_ref\",\"x_Contents\":[\{\"k\":\{\"\":1\},\"v\":\{\"\":1\}\}]\}", function_map_ref]
+
+# Not persistable: a type value and a function inside a map do not save
+assert:
+    not Persistence.ToJson[type_ref{Contents := int}]
+
+assert:
+    not Persistence.ToJson[function_map_ref{Contents := map{1 => FortyTwo}}]
+
+# The well-formed shapes load, so each failure below is due to its value.
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"char32_ref\",\"x_Contents\":128640\}", char32_ref]
+    X.Contents = '🚀'
+
+assert:
+    X := Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"pair_ref\",\"x_Contents\":[4,5]\}", pair_ref]
+    X.Contents(1) = 5
+
+# char32 written as an array
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"char32_ref\",\"x_Contents\":[]\}", char32_ref]
+
+# tuple in the legacy object form whose element does not have the element type's shape
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"pair_ref\",\"x_Contents\":\{\"a\":4,\"b\":[]\}\}", pair_ref]
+
+# tuple written as null
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"pair_ref\",\"x_Contents\":null\}", pair_ref]
+
+# Some is written as an object with one "" field; a bare number is not an option value
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"option_ref\",\"x_Contents\":5\}", option_ref]
+
+# map entry whose key is a bare number rather than an object with a "" field
+assert:
+    not Persistence.FromJson["\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"int_map_ref\",\"x_Contents\":[\{\"k\":1,\"v\":\{\"\":2\}\}]\}", int_map_ref]

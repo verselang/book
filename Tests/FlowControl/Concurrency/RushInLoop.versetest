@@ -1,0 +1,32 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `rush` cannot be used directly in a `loop` or `for` body (wrap
+# it in a function). Using it there is reported as 3552 (ErrSemantic_Unsupported).
+assert_semantic_error(3552):
+    G()<suspends>:void = {}
+    F()<suspends>:void =
+        loop:
+            rush:
+                G()
+                G()
+            break
+
+assert_semantic_error(3552):
+    G()<suspends>:void = {}
+    F()<suspends>:void =
+        for (X := 1..2):
+            rush:
+                G()
+                G()
+
+# Control: the workaround, `rush` in a function called from the loop body.
+assert_valid:
+    G()<suspends>:void = {}
+    RushBoth()<suspends>:void =
+        rush:
+            G()
+            G()
+    F()<suspends>:void =
+        for (X := 1..2):
+            RushBoth()

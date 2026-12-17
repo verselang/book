@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using {/Verse.org/Tests/VerseTestScriptCmd}
+
+# Reference.versetest checks that validating the instance graph of an object whose references were all
+# supplied by its archetype leaves them alone. Here the referenced object comes from the field's default
+# initializer, so it is created for, and owned by, the referring object; validating the graph must keep it too.
+
+# VerseVM only supports instancing UObjects - force C to use that representation by inheriting from a native class
+C:= class<unique>(reference_test_base):
+	X:int
+D:= class(reference_test_base):
+	Ref:C= C {X:=1}
+
+assert:
+	D1 := D {}
+	Before := D1.Ref
+	D1.ValidateObjectInstanceGraph()
+	D1.Ref = Before
+	D1.Ref.X = 1
+
+# Two objects built from the same default initializer each own a distinct referenced object, before and after
+assert:
+	D1 := D {}
+	D2 := D {}
+	D1.Ref <> D2.Ref
+	D1.ValidateObjectInstanceGraph()
+	D2.ValidateObjectInstanceGraph()
+	D1.Ref <> D2.Ref
+	D1.Ref.X = D2.Ref.X

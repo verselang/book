@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# ToDiagnostic of a <native> struct that also has a non-native field. The test library's
+# native_persistable_fields has one native field of each persistable type and a final non-native
+# field, NonNative. The format, `(/path:)name{Field := Value, ...}` with fields in declaration order,
+# is the one Tests/Intrinsics/ToDiagnostic.versetest establishes for structs ("Structs", including
+# the test library's `(/Verse.org/Tests/VerseTestScriptCmd:)tuple_struct{...}`), with logic and int
+# fields printed as in its "Booleans" and "Integers" sections. Only the start and the end of the
+# string are checked, so the rendering of the other native field types is not pinned here.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+StartsWith(S:string, Prefix:string)<computes><decides>:void =
+    S.Slice[0, Prefix.Length] = Prefix
+
+EndsWith(S:string, Suffix:string)<computes><decides>:void =
+    S.Slice[S.Length - Suffix.Length] = Suffix
+
+assert:
+    D := ToDiagnostic(native_persistable_fields{Logic := true, Integer := 4, NonNative := 3}).String
+    StartsWith[D, "(/Verse.org/Tests/VerseTestScriptCmd:)native_persistable_fields\{Logic := true, Integer := 4, "]
+    EndsWith[D, ", NonNative := 3\}"]
+
+assert:
+    D := ToDiagnostic(native_persistable_fields{}).String
+    StartsWith[D, "(/Verse.org/Tests/VerseTestScriptCmd:)native_persistable_fields\{Logic := false, Integer := 0, "]
+    EndsWith[D, ", NonNative := 0\}"]

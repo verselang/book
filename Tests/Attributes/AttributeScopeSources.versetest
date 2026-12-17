@@ -1,0 +1,53 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+<#>
+    Attribute scope checks that depend on where an attribute is written, complementing
+    CustomAttributes.versetest (which covers the definition kinds an attribute may be placed on).
+
+    - `@attribscope_attribute` restricts an attribute class to the prefix `@attr` form,
+      so the suffix `<attr>` form is rejected.
+    - The effect position of a `class`, `struct`, `interface` or `enum` macro (`class<attr>`) only
+      accepts attributes declared for effects (or for that macro); an attribute that is only scoped to
+      the definition kind is rejected there.
+    - A prefix attribute on a data definition must not be a name-only (`@attribscope_name`) or
+      effect-only (`@attribscope_effect`) attribute.
+    - Each of these is an attribute scope violation, reported as 3596 (ErrSemantic_InvalidAttributeScope),
+      as in CustomAttributes.versetest and Function.versetest.
+
+# A prefix-only attribute may not be written as a suffix specifier.
+assert_semantic_error(3596):
+    @attribscope_attribute @attribscope_data @attribscope_name attr := class(attribute){}
+    X<attr>:int = 0
+
+# The prefix form of the same attribute is accepted.
+assert_valid:
+    @attribscope_attribute @attribscope_data attr := class(attribute){}
+    @attr X:int = 0
+
+# Definition-scoped attributes are not effects of the class, struct, interface or enum macro.
+assert_semantic_error(3596):
+    @attribscope_class attr := class(attribute){}
+    c := class<attr>{}
+
+assert_semantic_error(3596):
+    @attribscope_struct attr := class(attribute){}
+    s := struct<attr>{}
+
+assert_semantic_error(3596):
+    @attribscope_interface attr := class(attribute){}
+    i := interface<attr>{}
+
+assert_semantic_error(3596):
+    @attribscope_enum attr := class(attribute){}
+    e := enum<attr>{A}
+
+# A name-only attribute may not be used as a prefix attribute on the whole definition.
+assert_semantic_error(3596):
+    @attribscope_data @attribscope_name attr := class(attribute){}
+    @attr X:int = 0
+
+# An effect-only attribute may not be used as a prefix attribute on the whole definition.
+assert_semantic_error(3596):
+    @attribscope_data @attribscope_effect attr := class(attribute){}
+    @attr X:int = 0

@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using {/Verse.org/Tests/VerseTestScriptCmd}
 
@@ -111,4 +112,98 @@ assert:
 assert:
     X:class4 := class6{}
     X.Method[1, 2] = 42
+
+# Multi-level covariant override chains in forward and reversed declaration order.
+override_chain_base := class:
+    Evaluate(Value:any)<transacts>:comparable = 0
+
+override_chain_middle := class(override_chain_base):
+    Evaluate<override>(Value:any)<transacts>:[]int = array{9}
+
+override_chain_leaf := class(override_chain_middle):
+    Evaluate<override>(Value:any)<transacts>:tuple(int, int) = (5, 6)
+
+rev_override_leaf := class(rev_override_middle):
+    Evaluate<override>(Value:any)<transacts>:tuple(int, int) = (7, 8)
+
+rev_override_middle := class(rev_override_base):
+    Evaluate<override>(Value:any)<transacts>:[]int = array{11}
+
+rev_override_base := class:
+    Evaluate(Value:any)<transacts>:comparable = 0
+
+same_mid_override_leaf := class(same_mid_override_mid):
+    ReadVal<override>()<transacts>:int = 23
+
+same_mid_override_mid := class(same_mid_override_root):
+    ReadVal<override>()<transacts>:comparable = 1
+
+same_mid_override_root := class:
+    ReadVal()<transacts>:comparable = 0
+
+iface_chain_root := interface:
+    ReadItems()<transacts>:comparable
+
+iface_chain_leaf := class(iface_chain_mid):
+    ReadItems<override>()<transacts>:tuple(int, int) = (14, 28)
+
+iface_chain_mid := class(iface_chain_root):
+    ReadItems<override>()<transacts>:[]int = array{31, 32}
+
+void_override_base := class:
+    Compute()<transacts>:comparable = 1
+
+void_override_derived := class(void_override_base):
+    Compute<override>()<transacts>:void = {}
+
+fn_ret_base_impl()<transacts>:comparable = 1
+fn_ret_mid_impl()<transacts>:int = 2
+fn_ret_leaf_impl()<transacts>:int = 77
+
+rev_fn_override_leaf := class(rev_fn_override_middle):
+    GetFn<override>()<transacts>:type{_()<transacts>:int} = fn_ret_leaf_impl
+
+rev_fn_override_middle := class(rev_fn_override_base):
+    GetFn<override>()<transacts>:type{_()<transacts>:int} = fn_ret_mid_impl
+
+rev_fn_override_base := class:
+    GetFn()<transacts>:any = fn_ret_base_impl
+
+assert:
+    MidAsBase:override_chain_base = override_chain_middle{}
+    LeafImpl := override_chain_leaf{}
+    LeafAsBase:override_chain_base = LeafImpl
+    LeafAsMid:override_chain_middle = LeafImpl
+    MidAsBase.Evaluate(99) = array{9}
+    LeafAsBase.Evaluate(99) = array{5, 6}
+    LeafAsMid.Evaluate(99) = array{5, 6}
+
+    RevImpl := rev_override_leaf{}
+    RevAsBase:rev_override_base = RevImpl
+    RevAsMid:rev_override_middle = RevImpl
+    RevAsBase.Evaluate(99) = array{7, 8}
+    RevAsMid.Evaluate(99) = array{7, 8}
+
+    SameImpl := same_mid_override_leaf{}
+    SameAsRoot:same_mid_override_root = SameImpl
+    SameAsMid:same_mid_override_mid = SameImpl
+    SameAsRoot.ReadVal() = 23
+    SameAsMid.ReadVal() = 23
+
+    IfaceImpl := iface_chain_leaf{}
+    IfaceAsRoot:iface_chain_root = IfaceImpl
+    IfaceAsMid:iface_chain_mid = IfaceImpl
+    IfaceAsRoot.ReadItems() = array{14, 28}
+    IfaceAsMid.ReadItems() = array{14, 28}
+
+    VoidAsBase:void_override_base = void_override_derived{}
+    VoidVal := VoidAsBase.Compute()
+    VoidVal = false
+    VoidVal <> 1
+
+    RevFnLeaf := rev_fn_override_leaf{}
+    RevFnAsMid:rev_fn_override_middle = RevFnLeaf
+    RevFnAsBase:rev_fn_override_base = RevFnLeaf
+    RevFnAsMid.GetFn()() = 77
+    RevFnAsBase.GetFn()
 

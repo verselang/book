@@ -1,0 +1,24 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# An enumerator may be named `MAX`. Enumerators are distinct values of their enumeration and
+# can be matched with `case`; the name `MAX` is not
+# reserved (it is not among the grammar's reserved words or in ReservedSymbols.inl). UE's own enums
+# end in a generated MAX entry, which is why this name gets its own handling in the VVM codegen.
+
+max_named_enum := enum:
+    A
+    MAX
+    B
+
+MaxNamedEnumIndex(E:max_named_enum)<computes>:int =
+    case(E):
+        max_named_enum.A => 0
+        max_named_enum.MAX => 1
+        max_named_enum.B => 2
+
+assert{max_named_enum.MAX <> max_named_enum.A}
+assert{max_named_enum.MAX <> max_named_enum.B}
+assert{max_named_enum.MAX = max_named_enum.MAX}
+assert{MaxNamedEnumIndex(max_named_enum.MAX) = 1}
+assert{MaxNamedEnumIndex(max_named_enum.B) = 2}

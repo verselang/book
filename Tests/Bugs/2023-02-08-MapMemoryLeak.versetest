@@ -1,11 +1,12 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # This code leaked before if the iteration was done 2 or more times. (Need ASAN to verify no leaks.)
-(Input:[int]u where u:type).RemoveKey<public>(KeyToRemove:int)<transacts><decides>:[int]u=
+(InputValue:[int]u where u:type).RemoveKey<public>(KeyToRemove:int)<transacts><decides>:[int]u=
     var Result:[int]u = map{}
-    for(Key->Value : Input; Key<>KeyToRemove):
+    for(Key->Value : InputValue; Key<>KeyToRemove):
         set Result = ConcatenateMaps(Result, map{Key=>Value})
-    Result.Length<Input.Length
+    Result.Length<InputValue.Length
     Result
 
 assert{not map{}.RemoveKey[0]}

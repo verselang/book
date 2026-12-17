@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Tests for `assert_persistence_snapshot`. FORT-1079606.
 
@@ -6,7 +7,7 @@ using { /Verse.org/Tests/VerseTestScriptCmd }
 
 assert_persistence_snapshot
 {
-    vpackage(P0, /A, ?Dependencies := ("Engine/VerseTestScriptCmd")):
+    vpackage(P0, /A, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
         vmodule(SnapshotFlat):
             snippet:
                 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -28,7 +29,7 @@ assert_persistence_snapshot
             Label := "flat"
 
     encodes:
-        "\{\"$package_name\":\"/P0/_Verse\",\"$class_name\":\"SnapshotFlat-snapshot_test_object\",\"x_Flag\":true,\"x_Count\":1,\"x_Label\":\"flat\"\}"
+        "\{\"$class_name\":\"/A/SnapshotFlat/snapshot_test_object\",\"x_Flag\":true,\"x_Count\":1,\"x_Label\":\"flat\"\}"
 
     deserialized(UploadedAtFNVersion := 4200):
         "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"snapshot_test_object\",\"x_Flag\":true,\"x_Count\":1,\"x_Label\":\"flat\"\}"
@@ -36,7 +37,7 @@ assert_persistence_snapshot
 
 assert_persistence_snapshot
 {
-    vpackage(P1, /B, ?Dependencies := ("Engine/VerseTestScriptCmd")):
+    vpackage(P1, /B, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
         vmodule(SnapshotMultiVersion):
             snippet:
                 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -71,7 +72,7 @@ assert_persistence_snapshot
 # the re-encoded JSON compare is the whole check here. The blocks above add an Equal on top of it.
 assert_persistence_snapshot
 {
-    vpackage(P4, /E, ?Dependencies := ("Engine/VerseTestScriptCmd")):
+    vpackage(P4, /E, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
         vmodule(SnapshotNoEqual):
             snippet:
                 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -94,7 +95,7 @@ assert_persistence_snapshot
                 Name := "nested"
 
     encodes:
-        "\{\"$package_name\":\"/P4/_Verse\",\"$class_name\":\"SnapshotNoEqual-no_equal_test_object\",\"x_Flag\":true,\"x_Count\":7,\"x_Label\":\"no-equal\",\"x_Inner\":\{\"$package_name\":\"/P4/_Verse\",\"$class_name\":\"SnapshotNoEqual-no_equal_inner\",\"x_Name\":\"nested\"\}\}"
+        "\{\"$class_name\":\"/E/SnapshotNoEqual/no_equal_test_object\",\"x_Flag\":true,\"x_Count\":7,\"x_Label\":\"no-equal\",\"x_Inner\":\{\"$class_name\":\"/E/SnapshotNoEqual/no_equal_inner\",\"x_Name\":\"nested\"\}\}"
 
     deserialized(UploadedAtFNVersion := 4300):
         "\{\"$package_name\":\"/P4/_Verse\",\"$class_name\":\"SnapshotNoEqual-no_equal_test_object\",\"x_Flag\":true,\"x_Count\":7,\"x_Label\":\"no-equal\",\"x_Inner\":\{\"$package_name\":\"/P4/_Verse\",\"$class_name\":\"SnapshotNoEqual-no_equal_inner\",\"x_Name\":\"nested\"\}\}"
@@ -108,7 +109,7 @@ verse_vm_only
 {
 assert_persistence_snapshot
 {
-    vpackage(P2, /C, ?Dependencies := ("Engine/VerseTestScriptCmd")):
+    vpackage(P2, /C, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
         vmodule(SnapshotUnion):
             snippet:
                 using { /Verse.org/Tests/VerseTestScriptCmd }
@@ -132,7 +133,7 @@ assert_persistence_snapshot
 
 assert_persistence_snapshot
 {
-    vpackage(P3, /D, ?Dependencies := ("Engine/VerseTestScriptCmd")):
+    vpackage(P3, /D, ?Dependencies := ("VerseTestScript/VerseTestScriptCore")):
         vmodule(SnapshotOpenUnion):
             snippet:
                 using { /Verse.org/Tests/VerseTestScriptCmd }

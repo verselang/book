@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A function with an elided return type has its body analyzed in the closed
+# function body phase, where `if`, `case` and `for` are not yet supported.
+# The clause of a macro whose result is ignored is analyzed later, once those
+# constructs are supported, so they are accepted there. These tests pin that
+# behaviour: they fail with V3502 if such clauses are instead analyzed eagerly,
+# along with the rest of the function body.
+assert_valid{ Container(t:type) := (defer{ if (1 = 1) {} }; t) }
+assert_valid{ Container(t:type) := (defer{ case(1){_ => 2} }; t) }
+assert_valid{ Container(t:type) := (defer{ for(X:array{1}){X} }; t) }
+assert_valid{ Container(t:type) := (loop{ if (1 = 1) {}; break }; t) }
+assert_valid{ Container(t:type) := (block{ if (1 = 1) {} }; t) }
+assert_valid{ Container(t:type) := block{ defer{ if (1 = 1) {} }; t } }
+
+# A clause whose result type is needed is analyzed with the function body.
+assert_valid{ Container(t:type) := (profile{ 1 }; t) }
+assert_semantic_error(3502){ Container(t:type) := (profile{ if (1 = 1) {} }; t) }
+assert_semantic_error(3502){ Container(t:type) := block{ if (1 = 1) {}; t } }
+
+# Controls: the same shape without a phase-restricted construct is valid, and
+# such a construct directly in the function body is always unsupported.
+assert_valid{ Container(t:type) := (defer{ 1 }; t) }
+assert_valid{ Container(t:type) := (block{ 1 }; t) }
+assert_semantic_error(3502){ Container(t:type) := (if (1 = 1) {}; t) }

@@ -1,0 +1,114 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `can_access` returns false when either path is not registered (CanAccess.native.verse: "Returns false if either path
+# is not registered"; Tests/VersePath/CanAccess.versetest, "unregistered paths resolve to false"). The paths below are
+# never registered by the compilation: some are not Verse paths at all under the grammar documented at the top of
+# Core/Private/Misc/Verse_Path.cpp, some are well formed but name nothing the packages define (a path with a nested
+# "(/path:)" qualifier, a path deeper than any definition). Each one must give false, in either argument position,
+# whatever the other argument is.
+
+incremental_compilation
+{
+    vpackage(P0, /A, ?Scope:=InternalUser):
+        snippet:
+            PublicClass<public> := class<concrete>:
+                Field<public>:int = 0
+            # A path whose second element starts with a digit, so is a label and not an identifier, and is 5000
+            # characters long.
+            LongLabelElement<public>()<transacts>:string =
+                var Long:string = "/A/1"
+                for (I := 1..5000):
+                    set Long = Long + "x"
+                Long
+
+    test_package(Checks, ?Dependencies:=("P0", "VerseTestScript/VerseTestScriptCore")):
+        using {/Verse.org/Tests/VerseTestScriptCmd}
+        using {/A}
+        # The registered pair the rest of the file perturbs is accessible.
+        assert:
+            can_access[read, "/A/PublicClass", "/A/PublicClass/Field"]
+
+        # Not Verse paths: empty, no leading "/", trailing "/", stray "@", ":" or space, and an identifier where the
+        # domain label must be.
+        assert:
+            not can_access[read, "", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "A/PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/PublicClass/", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/PublicClass@B", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/PublicClass:", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/Public Class", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/1PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/user@", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/user@A/", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A'quoted'", "/A/PublicClass/Field"]
+
+        # Malformed nested qualifiers: the global root as the qualifier, a missing ":", ")" or name, a qualifier that is
+        # not itself a path, and an error after a qualified element.
+        assert:
+            not can_access[read, "/A/(/:)PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A)PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A:PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A:)", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(A:)PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A:)PublicClass/", "/A/PublicClass/Field"]
+
+        # Well formed, never registered: nested qualifiers naming a registered and an unregistered path, a qualified
+        # element with a child, a quoted identifier, a user@domain root, and a path deeper than any definition.
+        assert:
+            not can_access[read, "/A/(/A:)PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A/PublicClass:)Field", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/Elsewhere:)PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A:)PublicClass/Field", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/PublicClass'quoted'/Field", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/(/A:)PublicClass'quoted'", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/user@A/PublicClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/B/C/D/E/F/G/H/I/J/K/L/M/N", "/A/PublicClass/Field"]
+        # The global root "/" is a valid path (the grammar comment: "we accept '/' as the global root path") but no
+        # definition is registered under it.
+        assert:
+            not can_access[read, "/", "/A/PublicClass/Field"]
+
+        # Characters outside printable ASCII end a token (the grammar's quoted suffix is 0x20-0x7E).
+        assert:
+            not can_access[read, "/A/Public\tClass", "/A/PublicClass/Field"]
+        assert:
+            not can_access[read, "/A/Café", "/A/PublicClass/Field"]
+        # A malformed element longer than the parser's 4096-byte pages.
+        assert:
+            not can_access[read, LongLabelElement(), "/A/PublicClass/Field"]
+
+        # The same in the target position.
+        assert:
+            not can_access[read, "/A/PublicClass", "/A/PublicClass/(/A:)Field"]
+        assert:
+            not can_access[read, "/A/PublicClass", "/A/PublicClass/Field/"]
+        assert:
+            not can_access[read, "/A/PublicClass", "/A/(/A/PublicClass:)Field/X/Y/Z/W/V/U/T/S/R"]
+
+    build_packages{}
+    expected_rebuild_set := array{ "P0", "Checks" }
+}

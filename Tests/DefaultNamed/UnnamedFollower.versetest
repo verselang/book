@@ -1,0 +1,14 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# After the first named parameter, all parameters must be named.
+# DefaultNamed.versetest establishes 3629 (ErrSemantic_NamedMustFollowNamed) for a positional
+# parameter `NonNamed2:int` after a named one. An unnamed parameter (`:int`) after a named one breaks
+# the same rule.
+
+assert_semantic_error(3629):
+    F(?A:int, :int):void = {}
+
+# Control: an unnamed parameter before the named one.
+assert_valid:
+    F(:int, ?A:int):void = {}

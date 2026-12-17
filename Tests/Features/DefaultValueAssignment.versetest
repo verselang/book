@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -60,11 +61,231 @@ c5 := class {M0:int = 1}
 c6 := class {M0:int = c5{}.M0+1}
 assert{c6{}.M0=2}
 
-# Test that instance variable initializers can't refer to other variables in the same instance.
+# Test that instance variable initializers can refer to <final> variables with a default value
+# that precede them in the same instance. Such a field's value is identical on every instance (it
+# cannot be set in an archetype instantiation, cannot be overridden by a subclass, and always has
+# a value), so every construction path agrees - including CDO-instancing-based paths that copy
+# field values from the CDO instead of running the class body (the BPVM evaluates a class's field
+# initializers once against the CDO, which is therefore sufficient).
+c7 := class:
+    M0<final>:int = 1
+    M1:int = M0+1
+assert{c7{}.M1=2}
+
+# A public member can refer to a preceding private member.
+c7a := class:
+    PrivateFoo<private><final>:float = 0.0
+    PublicFooBar:float = PrivateFoo
+assert{c7a{}.PublicFooBar = 0.0}
+
+# A chain of preceding members. Intermediate members of the chain must themselves be <final>.
+c7b := class:
+    A<public><final>:int = 2
+    B<public><final>:int = A * 3
+    C<public>:int = A + B
+assert{X := c7b{}; X.B = 6; X.C = 8}
+
+# A preceding <final> `var` member can be read; the initializer observes its default value.
+c7d := class:
+    var A<public><final>:int = 3
+    B<public>:int = A + 1
+assert{c7d{}.B = 4}
+
+# A sibling read can feed a nested class instantiation (setting a non-final field of the *other*
+# class is fine; the restriction applies to the fields the initializer reads).
+c7j := class<reads>:
+    Field:int
+
+c7f := class:
+    N<public><final>:int = 7
+    Inner<public>:c7j = c7j{ Field := N }
+assert{c7f{}.Inner.Field = 7}
+
+# The same holds inside a parametric class.
+c7g(t:type) := class:
+    A<public>:t
+    N<final>:int = 3
+    B<public>:int = N + 1
+assert{c7g(int){A := 1}.B = 4}
+
+# The same holds for interface data members. On the new VM interfaces are lowered the same way as
+# classes; on the BPVM the interface initializer is lifted into a module function that receives the
+# object being initialized as `Self`.
+c7h := interface:
+    A<public><final>:int = 2
+    B<public>:int = A + 1
+c7i := class(c7h){}
+assert{c7i{}.B = 3}
+
+# A subclass of an implementing class sees the same value, and an implementing class may override
+# the dependent (non-final) member.
+c7h1 := class(c7i){}
+assert{c7h1{}.B = 3}
+c7h2 := class(c7h):
+    B<override>:int = 10
+assert{c7h2{}.B = 10 and c7h2{}.A = 2}
+
+# A chain through a <final> `var` interface member, and a sibling read feeding an object field.
+c7h3 := interface:
+    var N<public><final>:int = 5
+    M<public><final>:int = N * 2
+    Inner<public>:c7j = c7j{ Field := M + N }
+c7h4 := class(c7h3){}
+assert{X := c7h4{}; X.M = 10; X.Inner.Field = 15}
+
+# Object identity between a <final> interface member and a member initialized from it.
+c7h5 := interface:
+    T<public><final>:thing_with_count = thing_with_count{}
+    U<public>:thing_with_count = T
+c7h6 := class(c7h5){}
+assert:
+    C1 := c7h6{}
+    C2 := c7h6{}
+    set C1.T.N = 4
+    C1.U.N = 4 and C2.T.N = 0 and C2.U.N = 0
+
+# Test that free functions and other archetype construction can reference preceding <final> fields
+c7k := class:
+    M0<final>:int = 0
+    M1<final>:int = TestConvergesConstructorFunction(M0 + 1)
+    M2:c7j = c7j{ Field := M1 + 1 }
+
+assert:
+    C1 := c7k{}
+    C1.M0 = 0 and C1.M1 = 1 and C1.M2.Field = 2
+
+# Object identity: a field aliasing a preceding <final> object field refers to the SAME object
+# within an instance, and each instance gets a DISTINCT object.
+c7o := class:
+    T<public><final>:thing_with_count = thing_with_count{}
+    U<public>:thing_with_count = T
+
+thing_with_count := class:
+    var N<public>:int = 0
+
+assert:
+    C := c7o{}
+    set C.T.N = 5
+    C.U.N = 5
+
+assert:
+    C := c7o{}
+    set C.U.N = 7
+    C.T.N = 7
+
+assert:
+    C1 := c7o{}
+    C2 := c7o{}
+    set C1.T.N = 9
+    C2.T.N = 0 and C2.U.N = 0
+
+# The identity holds through subclass construction, and an override of the dependent (non-final)
+# field replaces the initializer entirely.
+c7p := class(c7o):
+    Extra<public>:int = 1
+
+assert:
+    C1 := c7p{}
+    C2 := c7p{}
+    set C1.T.N = 11
+    C1.U.N = 11 and C2.T.N = 0 and C2.U.N = 0
+
+c7q := class(c7o):
+    U<override>:thing_with_count = thing_with_count{}
+
+assert:
+    C := c7q{}
+    set C.T.N = 13
+    C.U.N = 0
+
+# A field that is not <final> cannot be referenced: it could be set in an archetype instantiation
+# or overridden by a subclass, and CDO-instancing-based construction paths would not re-run the
+# dependent initializer against those values.
 assert_semantic_error(3502):
-    c7 := class:
+    c7m := class:
         M0:int = 1
         M1:int = M0+1
+
+# A <final> field with no default value cannot be referenced (and is itself already an error).
+assert_semantic_error(3673, 3502):
+    c7n := class:
+        M0<final>:int
+        M1:int = M0+1
+
+# A <final> field declared *after* the member that reads it cannot be referenced - finality does
+# not relax the ordering requirement.
+assert_semantic_error(3502):
+    c7r := class:
+        M1:int = M0+1
+        M0<final>:int = 1
+
+# An explicit `Self.` reference is rejected even when the referenced field is <final>, whether it
+# precedes or succeeds the reader.
+assert_semantic_error(3502, 3502):
+    c7s := class:
+        A<final>:int = 1
+        B:int = Self.A + 1
+        C:int = Self.D + 1
+        D<final>:int = 1
+
+# Self may not be passed as an archetype argument from a data member initializer, including from a
+# class that implements an interface with a defaulted member.
+assert_semantic_error(3502):
+    c7t := interface:
+        Field:float = 1.0
+    c7u := class<computes>:
+        I:c7t
+    c7v := class(c7t):
+        B:c7u = c7u{ I := Self }
+
+# An @editable field cannot be referenced even when <final>: the editor writes editable fields
+# through serialization after default values are computed.
+assert_semantic_error(3502):
+    vpackage(P0,/Verse.org/Simulation,?Role:=Source,?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute){}
+
+    vpackage(P1,/A,?Role:=Source,?Scope:=PublicUser,?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            PrecedingMember := module:
+                c<public> := class:
+                    @editable
+                    Alpha<public><final>:int = 0
+                    Beta<public>:int = Alpha + 1
+
+# Control: the same shape without @editable is allowed.
+assert_valid:
+    vpackage(P0,/Verse.org/Simulation,?Role:=Source,?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute){}
+
+    vpackage(P1,/A,?Role:=Source,?Scope:=PublicUser,?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            PrecedingMember := module:
+                c<public> := class:
+                    Alpha<public><final>:int = 0
+                    Beta<public>:int = Alpha + 1
+
+# An interface member may read a preceding <final> interface member, including when the interface
+# is implemented from another package (through its digest), where the initializer body is hidden.
+assert_valid:
+    vpackage(P0,/Verse.org/IfaceInit,?Role:=Source,?Scope:=PublicAPI):
+        snippet:
+            i<public> := interface:
+                A<public><final>:int = 2
+                B<public>:int = A + 1
+
+    vpackage(P1,/A,?Role:=Source,?Scope:=PublicUser,?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/IfaceInit}
+            PrecedingMember<public> := module:
+                c<public> := class(i) {}
+
+
 assert_semantic_error(3502):
     c8 := class:
         M0:int = M1+1
@@ -85,6 +306,25 @@ assert_semantic_error(3502,3582):
     c13 := class:
         M0:int = 1
         M1:int = F1(Self)
+
+# Test that instance variable initializers can't call instance methods, whether the method is
+# declared before or after the variable.
+assert_semantic_error(3502,3582):
+    c13a := class:
+        M0:int = 1
+        F():int = 2
+        M1:int = F()
+assert_semantic_error(3502,3582):
+    c13b := class:
+        F():int = 2
+        M1:int = F()
+
+# Test that struct data members still can't refer to their siblings - a struct is constructed
+# without an instance to read the sibling from.
+assert_semantic_error(3502):
+    c13c := struct:
+        M0:int = 1
+        M1:int = M0+1
 
 # Test that instance variable initializers can refer to variables in other modules.
 c15 := module{M0<public>:int=1}

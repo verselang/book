@@ -1,0 +1,20 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A native function parameter of type `[]int` (the test library's
+# TestNestedNamedTupleParameters.SumFourArray) given an element outside int64 raises a runtime error.
+# VValue to C++ conversions are made with bounds checking (e.g., int64
+# range) and error handling via `FOpResult::Error`. On the VVM the int is a heap integer
+# beyond int64; on the BPVM computing it overflows, which is
+# also a runtime error, so the expectation holds on both VMs.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+P32()<computes>:int = 4294967296
+
+assert_runtime_error:
+    TestNestedNamedTupleParameters.SumFourArray(1, (array{P32() * P32()}))
+
+assert_runtime_error:
+    TestNestedNamedTupleParameters.SumFourArray(1, (array{2, 3, -P32() * P32() * P32()}))
+

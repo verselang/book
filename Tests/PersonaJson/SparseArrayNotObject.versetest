@@ -1,0 +1,43 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+using { /Verse.org/Persona }
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# The sparse-array overload of Persona FromJson given text that is not a sparse array.
+# Persona.native.verse (Engine/Source/Runtime/Solaris/VerseNative/Verse) documents the overload as:
+#   @doc("From a JSON string representing a sparse array where each element, if it exists, conforms to the
+#         corresponding type element, produce array of optional values.")
+# and the schema of a sparse array (the ToJson(:[]type) overload) as:
+#   @doc("From an array of types produce a JSON schema corresponding to an object with optional fields of
+#         name 0, 1, etc., i.e. a sparse array.")
+# So a sparse array is a JSON object. Text that is not JSON, or JSON that is not an object, does not
+# represent one, and FromJson, which is <decides>, fails. PersonaJson.versetest covers the object shapes
+# (an empty object, skipped field names, elements that do not decode).
+
+int_wrapper := struct:
+    Data:int
+
+float_wrapper := struct:
+    Data:float
+
+# The well-formed shape decodes (PersonaJson.versetest), so each failure below is due to the text.
+assert:
+    X := FromJson["\{\"0\":\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}\}", (int_wrapper, float_wrapper)]
+    X = (option{int_wrapper{Data := 42}}, false)
+
+# not JSON
+assert:
+    not FromJson["not json", (int_wrapper, float_wrapper)]
+
+assert:
+    not FromJson["\{\"0\":", (int_wrapper, float_wrapper)]
+
+# JSON, but not an object
+assert:
+    not FromJson["[\{\"(/Verse.org/VerseTests/int_wrapper:)Data\":42\}]", (int_wrapper, float_wrapper)]
+
+assert:
+    not FromJson["42", (int_wrapper, float_wrapper)]
+
+assert:
+    not FromJson["\"0\"", (int_wrapper, float_wrapper)]

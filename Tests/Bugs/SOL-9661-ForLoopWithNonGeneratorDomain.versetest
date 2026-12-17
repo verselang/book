@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # SOL-9661: a `for` whose domain contains NO generator (only non-generator failable `:=`
 # definitions), with clauses separated by `,`, behaves like the equivalent `if (X := Y)`

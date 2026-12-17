@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -6,7 +7,7 @@ using { /Verse.org/Tests/VerseTestScriptCmd }
 # Right now these are semantic errors, but when we implement this in the future,
 # these should pass as "assert:", since the casts shouldn't succeed at runtime.
 
-assert_semantic_error(3502):
+assert_semantic_error(3678):
     Class(t:type) := class:
         Property:t
 
@@ -19,7 +20,7 @@ assert_semantic_error(3502):
 
     
 
-assert_semantic_error(3502):
+assert_semantic_error(3678):
     Class(t:type) := class:
         Property:t
 
@@ -30,7 +31,7 @@ assert_semantic_error(3502):
         }
     }
 
-assert_semantic_error(3502):
+assert_semantic_error(3678):
     Class(t:type) := class:
         Property:t
 
@@ -43,7 +44,7 @@ assert_semantic_error(3502):
     }
 
 # This is a shortcoming right now that we should be able to improve upon
-assert_semantic_error(3502):
+assert_semantic_error(3678):
     Base := class:
         Property:int
     FakeParametric(t:type) := class(Base):
@@ -54,6 +55,20 @@ assert_semantic_error(3502):
         FooChild:FakeParametric(int) = FakeParametric(float)[Foo]
         FooChild.Property = 42
     }
+
+# The cast target is only known to lie between class3 and class1, a range the
+# parametric class2(int) falls within, so the cast is rejected.
+assert_semantic_error(3678):
+    class1 := class {}
+    class2(t:type) := class(class1):
+        Data:t
+    class3 := class(class2(int)) {}
+    Main()<decides>:void =
+        X := class2(int):
+            Data := 1
+        t := if (false?) then class1 else if (false?) then class3 else class2(int)
+        Z := if (Y := t[X]) then 1 else 2
+        Z = 1
 
 Base := class:
     Property:int
@@ -106,7 +121,7 @@ assert:
 
 
 
-assert_semantic_error(3502):
+assert_semantic_error(3678):
     ParametricInterface(t:type) := interface {
         Foo():t
     }
@@ -131,3 +146,170 @@ assert:
     X_Casted:EmptyParametric() := EmptyParametric()[X]
     X_Casted.Foo() = 100
     X_Casted.Property = 42
+
+# Indirect casts to a parametric class or interface must fail at runtime because instantiations
+# share one erased runtime class. From FNv45.00 dynamic casts require a castable_subtype; cover
+# both latest-version castable_subtype casts (via UnsafeCast) and pre-45.00 subtype casts.
+
+ParametricSub(t:type) := class(Base):
+    Payload:t
+
+DerivedParametricSub(t:type) := class(ParametricSub(t)):
+    Extra:int = 1
+
+ConcreteSubOfParametric := class(ParametricSub(int)):
+    Tag:int = 7
+
+CastSubtype(TargetType:castable_subtype(Base), Instance:Base)<transacts><decides>:TargetType =
+    TargetType[Instance]
+
+assert:
+    IntBox:Base = ParametricSub(int) { Property := 1, Payload := 42 }
+    not CastSubtype[UnsafeCast(ParametricSub(float), castable_subtype(Base)), IntBox]
+    not CastSubtype[UnsafeCast(ParametricSub(int), castable_subtype(Base)), IntBox]
+    not CastSubtype[UnsafeCast(ParametricSub(type{_():int}), castable_subtype(Base)), IntBox]
+
+assert:
+    DerivedIntBox:Base = DerivedParametricSub(int) { Property := 3, Payload := 42 }
+    not CastSubtype[UnsafeCast(DerivedParametricSub(float), castable_subtype(Base)), DerivedIntBox]
+    not CastSubtype[UnsafeCast(DerivedParametricSub(int), castable_subtype(Base)), DerivedIntBox]
+    not CastSubtype[UnsafeCast(ParametricSub(float), castable_subtype(Base)), DerivedIntBox]
+    not CastSubtype[UnsafeCast(ParametricSub(int), castable_subtype(Base)), DerivedIntBox]
+    CastSubtype[Base, DerivedIntBox].Property = 3
+
+assert:
+    ConcreteInstance:Base = ConcreteSubOfParametric { Property := 2, Payload := 99 }
+    CastResult := CastSubtype[ConcreteSubOfParametric, ConcreteInstance]
+    CastResult.Property = 2
+    CastResult.Payload = 99
+    CastResult.Tag = 7
+
+assert:
+    EmptyInstance:Base = EmptyParametric() { Property := 5 }
+    CastResult := CastSubtype[EmptyParametric(), EmptyInstance]
+    CastResult.Property = 5
+    CastResult.Foo() = 100
+
+ParametricSubInterface(t:type) := interface(BaseInterface):
+    GetPayload():t
+
+SpecializedSubInterface := interface(ParametricSubInterface(float)):
+    GetTag():int
+
+ImplParametricSubInterface := class(ParametricSubInterface(int)):
+    Foo<override>():int = 1
+    GetPayload<override>():int = 123
+
+ImplSpecializedSubInterface := class(SpecializedSubInterface):
+    Foo<override>():int = 2
+    GetPayload<override>():float = 3.5
+    GetTag<override>():int = 9
+
+CastInterfaceSubtype(TargetType:castable_subtype(BaseInterface), Instance:BaseInterface)<transacts><decides>:TargetType =
+    TargetType[Instance]
+
+assert:
+    Obj:BaseInterface = ImplParametricSubInterface{}
+    not CastInterfaceSubtype[UnsafeCast(ParametricSubInterface(float), castable_subtype(BaseInterface)), Obj]
+    not CastInterfaceSubtype[UnsafeCast(ParametricSubInterface(int), castable_subtype(BaseInterface)), Obj]
+    CastInterfaceSubtype[BaseInterface, Obj].Foo() = 1
+
+assert:
+    Obj:BaseInterface = ImplSpecializedSubInterface{}
+    not CastInterfaceSubtype[UnsafeCast(ParametricSubInterface(float), castable_subtype(BaseInterface)), Obj]
+    CastResult := CastInterfaceSubtype[SpecializedSubInterface, Obj]
+    CastResult.GetPayload() = 3.5
+    CastResult.GetTag() = 9
+
+# Pre-45.00 packages still compile indirect casts through plain subtype variables and conditional
+# joins without UnsafeCast; runtime must reject parametric targets on both classes and interfaces.
+auto_qualify_todo{
+vpackage(Pre4500ParametricCast, /Pre4500ParametricCast, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=4410):
+    vmodule(M):
+        snippet:
+            pre_base := class:
+                Property:int
+
+            pre_child := class(pre_base):
+                GetProperty():int = Property
+
+            pre_empty() := class(pre_base):
+                Foo():int = 100
+
+            pre_param_sub(t:type) := class(pre_base):
+                Payload:t
+
+            pre_derived_param_sub(t:type) := class(pre_param_sub(t)):
+                Extra:int = 1
+
+            pre_concrete_sub := class(pre_param_sub(int)):
+                Tag:int = 7
+
+            PreCastSubtype(TargetType:subtype(pre_base), Instance:pre_base)<transacts><decides>:TargetType =
+                TargetType[Instance]
+
+            assert:
+                IntBox:pre_base = pre_param_sub(int){Property := 1, Payload := 42}
+                not PreCastSubtype[pre_param_sub(float), IntBox]
+                not PreCastSubtype[pre_param_sub(int), IntBox]
+                not PreCastSubtype[pre_param_sub(type{_():int}), IntBox]
+                TargetType := if (true?) then pre_param_sub(float) else pre_child
+                not TargetType[IntBox]
+
+            assert:
+                DerivedIntBox:pre_base = pre_derived_param_sub(int){Property := 3, Payload := 42}
+                not PreCastSubtype[pre_derived_param_sub(float), DerivedIntBox]
+                not PreCastSubtype[pre_derived_param_sub(int), DerivedIntBox]
+                not PreCastSubtype[pre_param_sub(float), DerivedIntBox]
+                not PreCastSubtype[pre_param_sub(int), DerivedIntBox]
+                PreCastSubtype[pre_base, DerivedIntBox].Property = 3
+
+            assert:
+                ConcreteInstance:pre_base = pre_concrete_sub{Property := 2, Payload := 99}
+                CastResult := PreCastSubtype[pre_concrete_sub, ConcreteInstance]
+                CastResult.Property = 2
+                CastResult.Payload = 99
+                CastResult.Tag = 7
+
+            assert:
+                EmptyInstance:pre_base = pre_empty(){Property := 5}
+                CastResult := PreCastSubtype[pre_empty(), EmptyInstance]
+                CastResult.Property = 5
+                CastResult.Foo() = 100
+
+            pre_base_iface := interface:
+                Foo():int
+
+            pre_param_iface(t:type) := interface(pre_base_iface):
+                GetPayload():t
+
+            pre_specialized_iface := interface(pre_param_iface(float)):
+                GetTag():int
+
+            pre_impl_param_iface := class(pre_param_iface(int)):
+                Foo<override>():int = 1
+                GetPayload<override>():int = 123
+
+            pre_impl_specialized_iface := class(pre_specialized_iface):
+                Foo<override>():int = 2
+                GetPayload<override>():float = 3.5
+                GetTag<override>():int = 9
+
+            PreCastInterfaceSubtype(TargetType:subtype(pre_base_iface), Instance:pre_base_iface)<transacts><decides>:TargetType =
+                TargetType[Instance]
+
+            assert:
+                Obj:pre_base_iface = pre_impl_param_iface{}
+                not PreCastInterfaceSubtype[pre_param_iface(float), Obj]
+                not PreCastInterfaceSubtype[pre_param_iface(int), Obj]
+                TargetIface := if (true?) then pre_param_iface(float) else pre_base_iface
+                not TargetIface[Obj]
+                PreCastInterfaceSubtype[pre_base_iface, Obj].Foo() = 1
+
+            assert:
+                Obj:pre_base_iface = pre_impl_specialized_iface{}
+                not PreCastInterfaceSubtype[pre_param_iface(float), Obj]
+                CastResult := PreCastInterfaceSubtype[pre_specialized_iface, Obj]
+                CastResult.GetPayload() = 3.5
+                CastResult.GetTag() = 9
+}

@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A name in an attribute that matches both a module and a public data member is ambiguous when the data member is declared after the use, as it is when the data member is declared before.
+assert_semantic_error(3588, 3506):
+    Foo := module:
+        Bar<public> := module:
+            @attribscope_class @attribscope_data attr<public> := class(attribute){}
+    Qux := module:
+        using { Foo }
+        using { Baz }
+        thing := class:
+            @Bar.attr
+            Field:int = 0
+    Baz := module:
+        Bar<public>:int = 1
+
+assert_semantic_error(3588, 3506):
+    Foo := module:
+        Bar<public> := module:
+            @attribscope_class @attribscope_data attr<public> := class(attribute){}
+    Qux := module:
+        using { Foo }
+        using { Baz }
+        @Bar.attr
+        Thing:int = 0
+    Baz := module:
+        Bar<public>:int = 1

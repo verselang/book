@@ -1,0 +1,36 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Joins of `castable_subtype` values. A selected castable
+# class can be used for a checked dynamic cast (`T[X]`, which fails when `X` is not a `T`); a
+# castable_subtype(c) is a subtype(c). The two
+# branches of an `if` join, so a castable_subtype joined with a plain subtype is a subtype (P1, P2,
+# both branch orders), and two castable_subtypes join to a castable_subtype of the joined bound (P3),
+# which still casts to whichever class was selected.
+c := class<castable>{ X:int = 7 }
+d := class<castable>(c){ X<override>:int = 8 }
+e := class(c){}
+P1(Flag:logic):subtype(c) =
+    A:castable_subtype(c) = d
+    B:subtype(c) = e
+    if (Flag?) then A else B
+P2(Flag:logic):subtype(c) =
+    A:castable_subtype(c) = d
+    B:subtype(c) = e
+    if (Flag?) then B else A
+P3(Flag:logic):castable_subtype(c) =
+    A:castable_subtype(d) = d
+    B:castable_subtype(c) = c
+    if (Flag?) then A else B
+assert:
+    X:c = d{}
+    T := P3(true)
+    T[X].X = 8
+assert:
+    Y:c = c{}
+    T := P3(true)
+    not T[Y]
+assert:
+    Y:c = c{}
+    T := P3(false)
+    T[Y].X = 7

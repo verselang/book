@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 using {/Verse.org/Tests/VerseTestScriptCmd}
 
 assert_valid:
@@ -39,11 +40,14 @@ assert_semantic_error(3545):
         c1:concrete_subtype(comparable) = c
         C1 := c1{}                              # 3545 - comparable cannot be instanced here because we don't know if it's a class type
 
+# A type variable bounded by `concrete_subtype` inferred from a value is bound to the value's static
+# type, which must be concrete, i.e. a class whose data members all have initializers.
 assert_semantic_error(3509):
-    class1 := class {}
+    class1 := class:
+        Value:int
     F(X:t where t:concrete_subtype(class1)):void = {}
     MainFunc(P:logic):void =
-        c1:class1 = class1{}
+        c1:class1 = class1{Value := 1}
         F(c1)
 
 assert_valid:
@@ -54,6 +58,15 @@ assert_valid:
         c1:class1 = class1{}
         c2:class2 = class2{}
         F(c2)
+
+# The type may also be passed explicitly, as a type literal.
+assert_valid:
+    class1 := class {}
+    class2 := class<concrete>(class1) {}
+    F(t:concrete_subtype(class1), X:t):void = {}
+    MainFunc(P:logic):void =
+        c2:class2 = class2{}
+        F(class2, c2)
 
 assert_valid:
     entity<public> := class:
@@ -72,6 +85,124 @@ assert_valid:
             NewPrefab := prefab_type{}
             NewComponent := component_type{}
             Entity.AddEntities(array{ NewComponent }) 
+
+# A concrete_subtype, castable_subtype, or castable_concrete_subtype field may
+# be editable.  The stand-in /Verse.org/Simulation mirrors Editable.native.verse.
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation, ?Scope:=PublicAPI):
+        snippet:
+            @attribscope_data
+            editable<public> := class<computes>(attribute):
+                EditorIgnoreAccessSpecifiers<epic_internal>:logic = false
+
+    vpackage(P1, /A, ?UploadedAtFNVersion:=4000, ?Dependencies:=(P0)):
+        snippet:
+            using{/Verse.org/Simulation}
+            entity<public> := class:
+            component<public> := class:
+                @editable
+                prefab_type<public>:concrete_subtype(entity) = entity
+                @editable
+                state_type<public>:castable_subtype(entity) = entity
+                @editable
+                split_prefab_type<public>:castable_concrete_subtype(entity) = entity
+
+# `false`, the class with no instances, is not concrete, however it reaches a `concrete_subtype`.
+assert_semantic_error(3509):
+    base := class:
+    MainFunc():void=
+        T:concrete_subtype(base) = false              # 3509 - false is not concrete
+
+assert_semantic_error(3509):
+    base := class:
+    f := false
+    MainFunc():void=
+        T:concrete_subtype(base) = f                  # 3509 - false is not concrete, through an alias
+
+assert_semantic_error(3509):
+    base := class:
+    derived := class<concrete>(base):
+    MainFunc(P:logic):void=
+        T:concrete_subtype(base) = if (P?) then derived else false    # 3509 - the join is not concrete
+
+assert_semantic_error(3509):
+    base := class:
+    MainFunc():void=
+        T:?concrete_subtype(base) = option{false}     # 3509 - false is not concrete, within an option
+
+assert_semantic_error(3509):
+    base := class:
+    F(T:concrete_subtype(base)):base = T{}
+    G(X:t where t:subtype(false)):base = F(t)         # 3509 - t is not concrete_subtype(base)
+
+assert_semantic_error(3509):
+    base := class:
+    F(T:concrete_subtype(base)):base = T{}
+    G(T:subtype(false)):base = F(T)                   # 3509 - subtype(false) is not concrete_subtype(base)
+
+# A `concrete_subtype` parameter may be instantiated.
+assert_valid:
+    base := class:
+    F(T:concrete_subtype(base)):base = T{}
+
+assert_valid:
+    base := class:
+    F(T:concrete_subtype(base), U:concrete_subtype(base)):[]base = array{T{}, U{}}
+
+# The instance is of the parameter's type.
+assert_valid:
+    base := class:
+    derived := class(base):
+    F(T:concrete_subtype(base)):T = T{}
+    G():derived = F(derived)
+
+assert_semantic_error(3510):
+    base := class:
+    derived := class(base):
+    F(T:concrete_subtype(base)):T = T{}
+    G():derived = F(base)                             # 3510 - base is not derived
+
+assert_semantic_error(3545):
+    base := class:
+    F(T:subtype(base)):base = T{}                     # 3545 - subtype(base) is not concrete, so T is not a macro
+
+# A constructor function instantiates a class known at compile time.
+assert_semantic_error(3552):
+    base := class:
+    MakeBase<constructor>(T:concrete_subtype(base)) := T{}       # 3552 - the class is looked up at runtime
+
+assert_semantic_error(3552):
+    base := class:
+    holder := class:
+        Type<final>:concrete_subtype(base) = base
+    MakeBase<constructor>(H:holder) := H.Type{}      # 3552 - the class is looked up at runtime
+
+param_base := class:
+    Value:int = 0
+param_derived := class(param_base):
+    Value<override>:int = 1
+param_maker := class:
+    Make(T:concrete_subtype(param_base))<transacts>:param_base = T{}
+    MakeExact(T:concrete_subtype(param_base))<transacts>:T = T{}
+
+assert:
+    param_maker{}.Make(param_base).Value = 0
+
+assert:
+    param_maker{}.Make(param_derived).Value = 1
+
+assert:
+    param_derived[param_maker{}.Make(param_derived)]
+
+assert:
+    not param_derived[param_maker{}.Make(param_base)]
+
+assert:
+    X:param_derived = param_maker{}.MakeExact(param_derived)
+    X.Value = 1
+
+assert:
+    param_maker{}.MakeExact(param_base).Value = 0
 
 assert_semantic_error(3600):
     classA := class:
@@ -328,3 +459,466 @@ assert:
     type_inst := type_ref{}
     #DebugPrint("type_inst.Value = {type_inst.Value3} should be 321")
     type_inst.Value3 = 321
+
+#####################
+# A type literal of a class is a `concrete_subtype` iff the class may be constructed as `t{}`, i.e. all
+# of its data members have initializers; the <concrete> attribute plays no role in the type system.
+# `subtype(c)` is never a `concrete_subtype`.
+
+concrete_literal_base := class:
+    Value:int = 1
+concrete_literal_sub := class<concrete>(concrete_literal_base):
+
+assert_valid:
+    c := class:
+    cc := class<concrete>(c):
+    X:subtype(c) = cc
+    Y:concrete_subtype(c) = cc
+
+assert_semantic_error(3509):
+    c := class:
+    cc := class<concrete>(c):
+    X:subtype(c) = cc
+    Y:concrete_subtype(c) = X
+
+assert_valid:
+    c := class:
+    X:concrete_subtype(c) = c   # c has no data members, so is concrete
+
+assert_semantic_error(3509):
+    c := class:
+        Value:int
+    X:concrete_subtype(c) = c   # Value has no initializer
+
+# A type literal can be instantiated whether or not it flows through a local or alias.
+assert:
+    T := concrete_literal_base
+    T{}.Value = 1
+
+assert:
+    concrete_alias := concrete_literal_sub
+    concrete_alias{}.Value = 1
+
+# A `concrete_subtype(c)` can be instantiated.
+assert:
+    T:concrete_subtype(concrete_literal_base) = concrete_literal_sub
+    T{}.Value = 1
+
+# The join of two concrete type literals is a `concrete_subtype`.
+assert_valid:
+    c := class:
+    cc := class<concrete>(c):
+    F(P:logic):concrete_subtype(c) =
+        if (P?) then cc else c
+
+assert_semantic_error(3510):
+    c := class:
+    cc := class(c):
+        Value:int
+    F(P:logic):concrete_subtype(c) =
+        if (P?) then cc else c   # cc is not concrete
+
+# A type literal is concrete iff the class may be constructed as `t{}`.  All of its data members have
+# initializers, and it is neither abstract nor an interface.  The join of such type literals may then be
+# instantiated at runtime, like a `concrete_subtype`.
+concrete_join_maker := class:
+    Make(P:logic)<transacts>:concrete_literal_base =
+        T := if (P?) then concrete_literal_base else concrete_literal_sub
+        T{}
+
+assert:
+    M := concrete_join_maker{}
+    M.Make(true).Value = 1
+
+assert:
+    M := concrete_join_maker{}
+    not concrete_literal_sub[M.Make(true)]
+
+assert:
+    M := concrete_join_maker{}
+    concrete_literal_sub[M.Make(false)].Value = 1
+
+assert_valid:
+    c := class:
+        Value:int = 1
+    c2 := class(c):
+        Other:int = 2
+    F(P:logic):c =
+        T := if (P?) then c else c2
+        T{}
+
+# A data member without an initializer...
+assert_semantic_error(3502):
+    c := class:
+        Value:int = 1
+    c2 := class(c):
+        Other:int
+    F(P:logic):c =
+        T := if (P?) then c else c2
+        T{}
+
+# ...unless a subclass overrides it with one.
+assert_valid:
+    c := class:
+        Value:int
+    c2 := class(c):
+        Value<override>:int = 1
+    c3 := class(c2):
+    F(P:logic):c =
+        T := if (P?) then c2 else c3
+        T{}
+
+# An uninitialized interface data member.
+assert_semantic_error(3545):
+    i := interface:
+        Value:int
+    c := class(i):
+        Value<override>:int = 1
+    c2 := class(i):
+        Value<override>:int
+    F(P:logic):i =
+        T := if (P?) then c else c2
+        T{}
+
+# An abstract class.
+assert_semantic_error(3502):
+    c := class<abstract>:
+        Value:int = 1
+    c2 := class(c):
+    F(P:logic):c =
+        T := if (P?) then c else c2
+        T{}
+
+# A parametric class may be concrete...
+assert_valid:
+    c(t:type) := class:
+        Value:int = 1
+    c2 := class(c(int)):
+    F(P:logic):c(int) =
+        T := if (P?) then c(int) else c2
+        T{}
+
+# ...or not.
+assert_semantic_error(3502):
+    c(t:type) := class:
+        Value:?t = false
+        Other:int
+    c2 := class(c(int)):
+    F(P:logic):c(int) =
+        T := if (P?) then c(int) else c2
+        T{}
+
+assert_semantic_error(3502):
+    c(t:type) := class<abstract>:
+        Value:?t = false
+    c2 := class(c(int)):
+    F(P:logic):c(int) =
+        T := if (P?) then c(int) else c2
+        T{}
+
+# `subtype(c)` is not concrete, even if `c` is.
+assert_semantic_error(3545):
+    c := class:
+        Value:int = 1
+    F(T:subtype(c)):c = T{}
+
+# An alias of a concrete class is concrete, whether declared before or after the class.
+assert_valid:
+    a := c
+    c := class:
+        X:int = 1
+    Value:concrete_subtype(c) = a
+
+assert_valid:
+    c := class:
+        X:int = 1
+    a := c
+    Value:concrete_subtype(c) = a
+
+assert_semantic_error(3509):
+    a := c
+    c := class:
+        X:int
+    Value:concrete_subtype(c) = a
+
+# Interfaces and abstract classes are not concrete.  A struct, like a class, is concrete when every data
+# member has an initializer.
+assert_semantic_error(3509):
+    i := interface:
+    X:concrete_subtype(any) = i
+
+assert_semantic_error(3509):
+    c := class<abstract>:
+    X:concrete_subtype(any) = c
+
+assert_valid:
+    s := struct:
+    X:concrete_subtype(any) = s
+
+# A concrete type may be instantiated in a class member default initializer, including one bounded by the
+# class itself.
+dynamic_base := class:
+    X:int = 1
+dynamic_derived := class(dynamic_base):
+    X<override>:int = 2
+dynamic_holder := class:
+    Type<final>:concrete_subtype(dynamic_base) = dynamic_base
+    Instance:dynamic_base = Type{}
+dynamic_derived_holder := class:
+    Type<final>:concrete_subtype(dynamic_base) = dynamic_derived
+    Instance:dynamic_base = Type{}
+dynamic_self_holder := class:
+    X:int = 1
+    Type:concrete_subtype(dynamic_self_holder) = dynamic_self_holder
+    MakeAnother():dynamic_self_holder = Type{}
+
+assert:
+    dynamic_holder{}.Instance.X = 1
+
+assert:
+    dynamic_derived_holder{}.Instance.X = 2
+
+assert:
+    dynamic_self_holder{}.MakeAnother().X = 1
+
+# The class instantiated may be defined after the class instantiating it.
+dynamic_early_holder := class:
+    Type<final>:concrete_subtype(dynamic_late_base) = dynamic_late_derived
+    Instance:dynamic_late_base = Type{}
+dynamic_late_base := class:
+    X:int = 1
+dynamic_late_derived := class(dynamic_late_base):
+    X<override>:int = 2
+
+assert:
+    dynamic_early_holder{}.Instance.X = 2
+
+# The class instantiated may be named through a type alias.
+alias_early_holder := class:
+    Type<final>:concrete_subtype(alias_late_base) = alias_late_alias
+    Instance:alias_late_base = Type{}
+alias_late_base := class:
+    X:int = 1
+alias_late_derived := class(alias_late_base):
+    X<override>:int = 2
+alias_late_alias := alias_late_derived
+
+assert:
+    alias_early_holder{}.Instance.X = 2
+
+# Naming a class in module level data does not make the module depend on
+# the class, so the class may refer back to the module.
+CycleBaseType:concrete_subtype(cycle_base) = cycle_derived
+cycle_base := class:
+    X:int = 1
+cycle_derived := class(cycle_base):
+    X<override>:int = CycleModuleData
+CycleModuleData:int = 3
+
+assert:
+    CycleBaseType{}.X = 3
+
+# Only a function's type parameter has a value at runtime.
+assert_semantic_error(3545):
+    base := class:
+    F(X:t where t:concrete_subtype(base)):base = t{}    # 3545 - t is not concrete, standing for no single type
+
+assert_semantic_error(3552):
+    base := class:
+    holder(t:concrete_subtype(base)) := class:
+        Make():base = t{}                             # 3552 - t is erased
+
+# The join of two concrete type literals may be instantiated.
+joined_base := class:
+    X:int = 1
+joined_c1 := class(joined_base):
+    X<override>:int = 2
+joined_c2 := class(joined_base):
+    X<override>:int = 3
+MakeJoined(P:logic):joined_base =
+    T := if (P?) then joined_c1 else joined_c2
+    T{}
+
+assert:
+    MakeJoined(true).X = 2
+
+assert:
+    MakeJoined(false).X = 3
+
+# A type literal is concrete only where the class's constructor is accessible,
+# as a value of its type may be instantiated wherever it flows.
+assert_semantic_error(3509):
+    Foo := module:
+        c<public> := class<internal>:
+    F(T:concrete_subtype(Foo.c)):void = {}
+    G():void = F(Foo.c)                               # 3509 - c's constructor is not accessible here
+
+assert_valid:
+    Foo := module:
+        c<public> := class<internal>:
+        Type<public>:concrete_subtype(c) = c
+    F(T:concrete_subtype(Foo.c)):void = {}
+    G():void = F(Foo.Type)
+
+# Castability does not depend on the constructor.
+assert_valid:
+    Foo := module:
+        c<public> := class<internal>:
+    F(T:castable_subtype(Foo.c)):void = {}
+    G():void = F(Foo.c)
+
+# A protected constructor is accessible from a subclass, whose inheritance may
+# not yet be initialized when a type literal in one of its member types is
+# analyzed.
+assert_valid:
+    base := class<protected>:
+    derived := class(base):
+        Field:?base = false
+        Type:concrete_subtype(base) = base
+
+assert_semantic_error(3509):
+    base := class<protected>:
+    F(T:concrete_subtype(base)):void = {}
+    G():void = F(base)                                # 3509 - base's constructor is not accessible here
+
+# A class is not concrete before its inheritance is initialized, as its
+# inherited members are not yet known.
+assert_semantic_error(3509):
+    p(t:concrete_subtype(base)) := class:
+    holder := class:
+        Field:?p(derived) = false                     # 3509 - derived inherits X, uninitialized
+    derived := class(base):
+    base := class:
+        X:int
+
+# An alias of a range of types carries the constraints of the range.
+assert_valid:
+    base := class:
+    derived := class(base):
+    Concrete := concrete_subtype(base)
+    Castable := castable_subtype(base)
+    F(T:Concrete):base = T{}
+    G(X:base, T:Castable):void =
+        if (Y := T[X]) {}
+    H():void =
+        F(derived)
+        G(derived{}, derived)
+
+# Also one whose bounds are the same type, unless that is a class.
+assert_semantic_error(3509):
+    None := concrete_subtype(false)
+    F(T:None):void = {}
+    G():void = F(false)                               # 3509 - false is not concrete
+
+# For an alias, accessibility is decided where the alias is defined.
+assert_semantic_error(3509):
+    Foo := module:
+        c<public> := class<internal>:
+    a := Foo.c
+    F(T:concrete_subtype(Foo.c)):void = {}
+    G():void = F(a)                                   # 3509 - a is defined where c's constructor is not accessible
+
+assert_valid:
+    Foo := module:
+        c<public> := class<internal>:
+        a<public> := c
+    F(T:concrete_subtype(Foo.c)):void = {}
+    G():void = F(Foo.a)
+
+assert_semantic_error(3509):
+    Foo := module:
+        c<public> := class<internal>:
+        F<public>(T:concrete_subtype(c)):void = {}
+        G<public>():void = F(a)                        # 3509 - likewise, although c's constructor is accessible here
+    a := Foo.c
+
+# Before FNv45.00, the constraint is not checked.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            Foo := module:
+                c<public> := class<internal>:
+            F(T:concrete_subtype(Foo.c)):void = {}
+            G():void = F(Foo.c)
+
+# Likewise for an instantiation of a parametric class.
+assert_semantic_error(3509):
+    Foo := module:
+        p<public>(t:type) := class<internal>:
+    F(T:concrete_subtype(Foo.p(int))):void = {}
+    G():void = F(Foo.p(int))                          # 3509 - p's constructor is not accessible here
+
+assert_valid:
+    Foo := module:
+        p<public>(t:type) := class<internal>:
+        F<public>(T:concrete_subtype(p(int))):void = {}
+        G<public>():void = F(p(int))
+
+# A parametric type that is not a class is an alias, so accessibility is
+# decided where the instantiation it returns is written.
+assert_valid:
+    Foo := module:
+        p<public>(t:type) := class<internal>:
+        q<public>(t:type) := p(int)
+    F(T:concrete_subtype(Foo.p(int))):void = {}
+    G():void = F(Foo.q(float))
+
+assert_semantic_error(3509):
+    Foo := module:
+        p<public>(t:type) := class<internal>:
+    q(t:type) := Foo.p(int)
+    F(T:concrete_subtype(Foo.p(int))):void = {}
+    G():void = F(q(float))                            # 3509 - q is defined where p's constructor is not accessible
+
+assert_semantic_error(3509):
+    Foo := module:
+        p<public>(t:type) := class<internal>:
+        F<public>(T:concrete_subtype(p(int))):void = {}
+        G<public>():void = F(q(float))                 # 3509 - likewise, although p's constructor is accessible here
+    q(t:type) := Foo.p(int)
+
+# Likewise for a class that is not parametric.
+assert_semantic_error(3509):
+    Foo := module:
+        c<public> := class<internal>:
+    Q() := Foo.c
+    F(T:concrete_subtype(Foo.c)):void = {}
+    G():void = F(Q())                                 # 3509 - Q is defined where c's constructor is not accessible
+
+assert_valid:
+    Foo := module:
+        c<public> := class<internal>:
+        Q<public>() := c
+    F(T:concrete_subtype(Foo.c)):void = {}
+    G():void = F(Foo.Q())
+
+# The constructor's access level is known before a parametric class's
+# attributes are analyzed, where its type literal is written.
+assert_valid:
+    Foo := module:
+        p<public>(t:type) := class<internal><abstract>:
+        d<public>(t:type) := class(p(t)):
+        F<public>(T:concrete_subtype(p(int))):void = {}
+        G<public>():void = F(d(int))
+
+# A parametric class instantiated through a variable holding it is never
+# concrete, as the class's own type is not (see `CClass::GetTypeType`).
+assert_semantic_error(3509):
+    Foo := module:
+        p<public>(t:type) := class<internal>:
+        F<public>(T:concrete_subtype(p(int))):void = {}
+        G<public>():void =
+            P := p
+            F(P(int))                                 # 3509 - although p's constructor is accessible here
+
+# Before FNv45.00, neither is checked.
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            Foo := module:
+                p<public>(t:type) := class<internal>:
+            F(T:concrete_subtype(Foo.p(int))):void = {}
+            G():void =
+                F(Foo.p(int))
+                P := Foo.p
+                F(P(int))

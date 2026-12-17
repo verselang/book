@@ -1,0 +1,21 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A module-scoped `var` weak_map whose key type is not a class.
+# The key type of a module-scoped weak_map
+# must have `<module_scoped_var_weak_map_key>` (for example `player` or `session`).
+# weak_map.versetest ("Test invalid `weak_map` key type") establishes 3502 for a class key that
+# lacks it; a key that is not a class at all cannot have it either.
+
+assert_semantic_error(3502):
+    struct1 := struct<persistable> {}
+    var Data:weak_map(int, struct1) = map{}
+
+assert_semantic_error(3502):
+    struct1 := struct<persistable> {}
+    var Data:weak_map(string, struct1) = map{}
+
+assert_semantic_error(3502):
+    key_struct := struct<persistable> {}
+    struct1 := struct<persistable> {}
+    var Data:weak_map(key_struct, struct1) = map{}

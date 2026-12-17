@@ -1,0 +1,1203 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# Updates to native fields of each persistable type, in a native struct in a persistent `var`
+# `weak_map` entry, must be reported to the save service, and the reported value must decode to
+# the expected value. Kept in its own package because of the limit of three non-`class`
+# persistent `weak_map`s per package.
+
+# The BPVM replaces struct types across asserts, making them compare as unequal.
+
+var NativeFieldsData<public>:weak_map(persistent_key, native_persistable_fields) = map{}
+
+var NativeArrayData<public>:weak_map(persistent_key, []mutable_struct) = map{}
+
+verse_vm_only {
+
+# VerseVM only: under the BPVM with `--autortfm-retry=nonnested`, writing a `native_persistable_fields`
+# value to a persistent `weak_map` corrupts memory or hangs, independent of update reporting.
+
+#-------------------------------------------------------------------------------------------------
+# The whole value
+
+assert:
+    Key := Persistence.GetOrCreateKey(400)
+    Persistence.Joined["NativeFieldsData", Key, native_persistable_fields{}]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key] = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+assert:
+    Key := Persistence.GetOrCreateKey(400)
+    Value := NativeFieldsData[Key]
+    Value.Logic?
+    Value.Integer = 2
+    Value.Float = 3.5
+    Value.Char = 'c'
+    Value.Char32 = 0u1F600
+    Value.String = "hello"
+    Value.Option? = 4
+    Value.Tuple(0) = 5
+    Value.Tuple(1) = 6.5
+    Value.CharPair(0) = 'x'
+    Value.CharPair(1) = 'y'
+    Value.Enum = native_persistable_enum1.B
+    Value.Array = array{7, 8}
+    Value.Map = map{"a" => 9, "b" => 10}
+    Value.Struct.X = 11
+    Value.StructArray[0].X = 12
+    Value.StructArray[1].X = 13
+    Value.NonNative = 14
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Write the whole value, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(400)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key] = native_persistable_fields{}
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(400)
+    NativeFieldsData[Key].Integer = 2
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+#-------------------------------------------------------------------------------------------------
+# Each native field
+
+# `logic`
+
+assert:
+    Key := Persistence.GetOrCreateKey(401)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Logic = false
+
+assert:
+    Key := Persistence.GetOrCreateKey(401)
+    not NativeFieldsData[Key].Logic?
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := false
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# `int`
+
+assert:
+    Key := Persistence.GetOrCreateKey(402)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Integer += 20
+
+assert:
+    Key := Persistence.GetOrCreateKey(402)
+    NativeFieldsData[Key].Integer = 22
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 22
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# `float`
+
+assert:
+    Key := Persistence.GetOrCreateKey(403)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Float /= 2.0
+
+assert:
+    Key := Persistence.GetOrCreateKey(403)
+    NativeFieldsData[Key].Float = 1.75
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 1.75
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# `char`
+
+assert:
+    Key := Persistence.GetOrCreateKey(404)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Char = 'd'
+
+assert:
+    Key := Persistence.GetOrCreateKey(404)
+    NativeFieldsData[Key].Char = 'd'
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'd'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# `char32`
+
+assert:
+    Key := Persistence.GetOrCreateKey(405)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Char32 = 0u00E9
+
+assert:
+    Key := Persistence.GetOrCreateKey(405)
+    NativeFieldsData[Key].Char32 = 0u00E9
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u00E9
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# `string`
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].String = "world"
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    NativeFieldsData[Key].String = "world"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "world"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].String += "!"
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    NativeFieldsData[Key].String = "world!"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "world!"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].String[0] = 'W'
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    NativeFieldsData[Key].String = "World!"
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "World!"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].String = ""
+
+assert:
+    Key := Persistence.GetOrCreateKey(406)
+    NativeFieldsData[Key].String = ""
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := ""
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Option
+
+assert:
+    Key := Persistence.GetOrCreateKey(407)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Option = false
+
+assert:
+    Key := Persistence.GetOrCreateKey(407)
+    not NativeFieldsData[Key].Option?
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := false
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+assert:
+    Key := Persistence.GetOrCreateKey(407)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Option = option{40}
+
+assert:
+    Key := Persistence.GetOrCreateKey(407)
+    NativeFieldsData[Key].Option? = 40
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{40}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Tuple
+
+assert:
+    Key := Persistence.GetOrCreateKey(408)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Tuple = (50, 51.5)
+
+assert:
+    Key := Persistence.GetOrCreateKey(408)
+    NativeFieldsData[Key].Tuple(0) = 50
+    NativeFieldsData[Key].Tuple(1) = 51.5
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (50, 51.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Tuple of `char`s, which is encoded as a string
+
+assert:
+    Key := Persistence.GetOrCreateKey(409)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].CharPair = ('p', 'q')
+
+assert:
+    Key := Persistence.GetOrCreateKey(409)
+    NativeFieldsData[Key].CharPair(0) = 'p'
+    NativeFieldsData[Key].CharPair(1) = 'q'
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('p', 'q')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Enum
+
+assert:
+    Key := Persistence.GetOrCreateKey(410)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Enum = native_persistable_enum1.A
+
+assert:
+    Key := Persistence.GetOrCreateKey(410)
+    NativeFieldsData[Key].Enum = native_persistable_enum1.A
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.A
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Array
+
+assert:
+    Key := Persistence.GetOrCreateKey(411)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Array[1] = 80
+
+assert:
+    Key := Persistence.GetOrCreateKey(411)
+    NativeFieldsData[Key].Array = array{7, 80}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 80}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# A native array is not a `VMutableArray`, so this uses the slow array append path.
+
+assert:
+    Key := Persistence.GetOrCreateKey(411)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Array += array{81}
+
+assert:
+    Key := Persistence.GetOrCreateKey(411)
+    NativeFieldsData[Key].Array = array{7, 80, 81}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 80, 81}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Map
+
+assert:
+    Key := Persistence.GetOrCreateKey(412)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Map["a"] = 90
+
+assert:
+    Key := Persistence.GetOrCreateKey(412)
+    NativeFieldsData[Key].Map = map{"a" => 90, "b" => 10}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 90, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+assert:
+    Key := Persistence.GetOrCreateKey(412)
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Map["c"] = 91
+
+assert:
+    Key := Persistence.GetOrCreateKey(412)
+    NativeFieldsData[Key].Map = map{"a" => 90, "b" => 10, "c" => 91}
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 90, "b" => 10, "c" => 91}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Native struct
+
+assert:
+    Key := Persistence.GetOrCreateKey(413)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Struct.X = 100
+
+assert:
+    Key := Persistence.GetOrCreateKey(413)
+    NativeFieldsData[Key].Struct.X = 100
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 100}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 14
+
+# Native struct in a native array
+
+assert:
+    Key := Persistence.GetOrCreateKey(414)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].StructArray[1].X = 110
+
+assert:
+    Key := Persistence.GetOrCreateKey(414)
+    NativeFieldsData[Key].StructArray[0].X = 12
+    NativeFieldsData[Key].StructArray[1].X = 110
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 110}}
+            NonNative := 14
+
+# Non-native field
+
+assert:
+    Key := Persistence.GetOrCreateKey(415)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].NonNative += 106
+
+assert:
+    Key := Persistence.GetOrCreateKey(415)
+    NativeFieldsData[Key].NonNative = 120
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeFieldsData"
+    Updates[0](1) = "NativeFieldsData"
+    Updates[0](2) = Key
+    verse_vm_only:
+        Updates[0](3) = native_persistable_fields:
+            Logic := true
+            Integer := 2
+            Float := 3.5
+            Char := 'c'
+            Char32 := 0u1F600
+            String := "hello"
+            Option := option{4}
+            Tuple := (5, 6.5)
+            CharPair := ('x', 'y')
+            Enum := native_persistable_enum1.B
+            Array := array{7, 8}
+            Map := map{"a" => 9, "b" => 10}
+            Struct := mutable_struct{X := 11}
+            StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+            NonNative := 120
+
+# Write native fields, then fail
+
+assert:
+    Key := Persistence.GetOrCreateKey(416)
+    Initial := native_persistable_fields:
+        Logic := true
+        Integer := 2
+        Float := 3.5
+        Char := 'c'
+        Char32 := 0u1F600
+        String := "hello"
+        Option := option{4}
+        Tuple := (5, 6.5)
+        CharPair := ('x', 'y')
+        Enum := native_persistable_enum1.B
+        Array := array{7, 8}
+        Map := map{"a" => 9, "b" => 10}
+        Struct := mutable_struct{X := 11}
+        StructArray := array{mutable_struct{X := 12}, mutable_struct{X := 13}}
+        NonNative := 14
+    Persistence.Joined["NativeFieldsData", Key, Initial]
+    Persistence.RecordUpdates()
+    if:
+        set NativeFieldsData[Key].Integer = 0
+        set NativeFieldsData[Key].String = "failed"
+        set NativeFieldsData[Key].Map["d"] = 0
+        set NativeFieldsData[Key].StructArray[0].X = 0
+        false?
+
+assert:
+    Key := Persistence.GetOrCreateKey(416)
+    NativeFieldsData[Key].Integer = 2
+    NativeFieldsData[Key].String = "hello"
+    not NativeFieldsData[Key].Map["d"]
+    NativeFieldsData[Key].StructArray[0].X = 12
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 0
+
+}
+
+#-------------------------------------------------------------------------------------------------
+# A native struct in an array
+
+assert:
+    Key := Persistence.GetOrCreateKey(420)
+    Persistence.Joined["NativeArrayData", Key, array{}]
+    if:
+        set NativeArrayData[Key] = array{mutable_struct{X := 1}, mutable_struct{X := 2}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(420)
+    Persistence.RecordUpdates()
+    if:
+        set NativeArrayData[Key][1].X = 20
+
+assert:
+    Key := Persistence.GetOrCreateKey(420)
+    NativeArrayData[Key][0].X = 1
+    NativeArrayData[Key][1].X = 20
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](0) = "Verse.org/VerseTests.NativeArrayData"
+    Updates[0](1) = "NativeArrayData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = array{mutable_struct{X := 1}, mutable_struct{X := 20}}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(420)
+    Persistence.RecordUpdates()
+    if:
+        set NativeArrayData[Key] += array{mutable_struct{X := 3}}
+
+assert:
+    Key := Persistence.GetOrCreateKey(420)
+    NativeArrayData[Key].Length = 3
+    NativeArrayData[Key][2].X = 3
+
+    Updates := Persistence.TakeRecordedUpdates()
+
+    Updates.Length = 1
+    Updates[0](1) = "NativeArrayData"
+    Updates[0](2) = Key
+    verse_vm_only{Updates[0](3) = array{mutable_struct{X := 1}, mutable_struct{X := 20}, mutable_struct{X := 3}}}

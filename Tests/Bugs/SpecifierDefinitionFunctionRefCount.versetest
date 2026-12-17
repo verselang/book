@@ -1,0 +1,13 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Definitions directly in the specifiers of a local definition, or of a definition in a
+# function's return type, are rejected without creating references that outlive the
+# enclosing function scope.
+assert_semantic_error(3553){ F():void = { M<(A:int)>:int = 0 } }
+assert_semantic_error(3553){ F():void = { M<(A:=1)>:int = 0 } }
+assert_semantic_error(3553){ C := class { F():void = { M<(A:int)>:int = 0 } } }
+assert_semantic_error(3601, 3547, 3553){ F():(M<(A:int)>:int) = 0 }
+
+# Definitions in control scopes that an attribute argument opens stay allowed inside functions.
+assert_semantic_error(9005){ @attribscope_data Attr := class<computes>(attribute) { V<public>:int }; F():void = { @Attr{V:=block{Z:=1; Z}} X:int = 0 } }

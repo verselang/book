@@ -1,0 +1,19 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+# interface_with_accessors is from another package, and its Value field is backed by <getter>/<setter>,
+# so it has no storage. A class implementing it here must not get storage for Value either, the same
+# as no_defun_easy, which is in the interface's own package.
+verse_vm_todo {
+
+implementer := class(interface_with_accessors):
+
+assert:
+    TestUtils.GetOwnPropertyCount(no_defun_easy) = 0
+
+assert:
+    TestUtils.GetOwnPropertyCount(implementer) = 0
+
+} # verse_vm_todo

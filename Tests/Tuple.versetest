@@ -1,4 +1,5 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 using { /Verse.org/Tests/VerseTestScriptCmd }
 
@@ -473,3 +474,25 @@ verse_vm_only
 assert:
     Main[]
 }
+
+############################################
+# Discarded large tuple results and element reads
+large_tuple_8 := tuple(int, int, int, int, int, int, int, int)
+large_tuple_40 := tuple(large_tuple_8, large_tuple_8, large_tuple_8, large_tuple_8, large_tuple_8)
+
+discarded_large_tuple_holder := class:
+    var Count:int = 0
+
+    MakeLargeTuple()<transacts>:large_tuple_40 =
+        set Count += 1
+        Row := (1, 2, 3, 4, 5, 6, 7, 8)
+        (Row, Row, Row, Row, Row)
+
+    Run()<transacts>:int =
+        MakeLargeTuple()
+        (MakeLargeTuple(), 0)(0)
+        Count
+
+assert:
+    Holder := discarded_large_tuple_holder{}
+    Holder.Run() = 2

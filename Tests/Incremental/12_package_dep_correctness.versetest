@@ -1,0 +1,68 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# Fixture 12 - Ensure private dependency details are properly linked
+
+# Phases:
+#   1. cold build of Base and Derived Compiled
+#   2. Base's member's default value is updated - Base is Compiled
+incremental_compilation
+{
+    # Phase 1: cold build with V1
+    vpackage(BasePackage, /BasePackage, ?Scope:=InternalUser):
+        snippet:
+            base_module<public> := module:
+                base_type<public> := class:
+                    BaseMember<private>:int = 1234
+                    ReturnNumber<public>():int =
+                        1234
+                    Math<public>(A:int, B:int):int =
+                        A+B
+
+    vpackage(DerivedPackage, /DerivedPackage, ?Scope:=InternalUser, ?Dependencies:=("BasePackage")):
+        snippet:
+            using { /BasePackage/base_module }
+            derived_module<public> := module:
+                derived_type<public> := class(base_type){}
+
+    # Verify the compiled packages are working as expected. The test package's asserts run after each
+    # build_packages{} that recompiled anything.
+    test_package(Checks, ?Dependencies:=("DerivedPackage", "BasePackage")):
+        using { /DerivedPackage/derived_module }
+        assert:
+            derived_type{}.ReturnNumber() = 1234 # Passes
+        assert:
+            derived_type{}.Math(2, 2) = 4 # Passes
+
+    # Validate that since we haven't compiled any package before, that build_packages{} builds them all
+    build_packages{}
+    expected_rebuild_set := array{ "BasePackage", "DerivedPackage", "Checks" }
+
+    # Makes an implementation detail change to the BasePackage only
+    vpackage(BasePackage, /BasePackage, ?Scope:=InternalUser):
+        snippet:
+            base_module<public> := module:
+                base_type<public> := class:
+                    BaseMember<private>:int = 12345
+                    ReturnNumber<public>():int =
+                        12345
+                    Math<public>(A:int, B:int):int =
+                        A-B
+
+    # Redeclare the test package with the new expectations for the edited behavior.
+    test_package(Checks, ?Dependencies:=("DerivedPackage", "BasePackage")):
+        using { /DerivedPackage/derived_module }
+        assert:
+            derived_type{}.ReturnNumber() = 12345
+        assert:
+            derived_type{}.Math(2, 2) = 0
+
+    # BasePackage changed. Today DerivedPackage (and Checks) still recompile; once we can skip dependent
+    # package compiles when only private details change (FORT-881643), DerivedPackage would be skipped --
+    # but Checks' asserts must still run because a dependency changed (the rebuild set is non-empty).
+    build_packages{}
+    # Disabled until we can skip dependent package compiles when only private package details change.
+    # See FORT-881643 for details
+    #expected_rebuild_set := array{ "BasePackage", "Checks" }
+    expected_rebuild_set := array{ "BasePackage", "DerivedPackage", "Checks" }
+}

@@ -1,0 +1,15 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `using { Path }` names one module. A `using` with several paths in
+# one clause is a malformed macro, reported as 3544 (ErrSemantic_MalformedMacro).
+assert_semantic_error(3544):
+    vmodule(A){snippet{}}
+    vmodule(B){snippet{}}
+    vmodule(C){snippet{using{A, B}}}
+
+# Control: one `using` per module.
+assert_valid:
+    vmodule(A){snippet{}}
+    vmodule(B){snippet{}}
+    vmodule(C){snippet{using{A}; using{B}}}

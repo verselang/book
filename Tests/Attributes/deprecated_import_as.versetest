@@ -1,0 +1,31 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# A @deprecated type that is also bound to a native or Blueprint type with @import_as.
+# Attributes/deprecated.versetest establishes that @deprecated is valid on classes and enums and
+# that each use of a @deprecated definition is warning 2009 (WarnSemantic_UseOfDeprecatedDefinition).
+# @import_as is the attribute that binds a Verse
+# definition to a C++ or Blueprint definition (Verse/Assets.native.verse uses it the same way).
+# Binding the type with @import_as does not change the deprecation: the use still warns. The three
+# cases are a C++ class path, a Blueprint class path ending in `_C` and a C++ enum path.
+
+assert_semantic_error(2009):
+    using { /Verse.org/Native }
+    @deprecated
+    @import_as("/Script/VerseTestScriptCmd.UDeprecatedImportedClass")
+    c<native> := class{}
+    F(X:c):void = {}
+
+assert_semantic_error(2009):
+    using { /Verse.org/Native }
+    @deprecated
+    @import_as("/TestAssetPath/DeprecatedBlueprint.DeprecatedBlueprint_C")
+    c<native> := class{}
+    F(X:c):void = {}
+
+assert_semantic_error(2009):
+    using { /Verse.org/Native }
+    @deprecated
+    @import_as("/Script/VerseTestScriptCmd.EDeprecatedImportedEnum")
+    e<native> := enum{A}
+    F(X:e):void = {}

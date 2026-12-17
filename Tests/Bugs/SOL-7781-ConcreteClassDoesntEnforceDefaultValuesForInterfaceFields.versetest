@@ -1,9 +1,11 @@
 # Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 # Some tests that the compiler ensures that all data fields have default values in concrete classes.
-# Including fields defined in interfaces.
+# Including fields defined in interfaces.  Only the class marked <concrete> is checked.  A subclass may
+# add uninitialized fields, and is then simply not concrete.
 
-assert_semantic_error(3519, 3519, 3519, 3519, 3519):
+assert_semantic_error(3519, 3519, 3519):              # CA, CB, IA
   interface_a := interface { IA:int }
   interface_b := interface { IB:int }
   interface_ab := interface(interface_a, interface_b) { IAB:int }
@@ -13,7 +15,7 @@ assert_semantic_error(3519, 3519, 3519, 3519, 3519):
   class_c := class(class_b, interface_ab) {}
   class_d := class(class_c) {}
 
-assert_semantic_error(3519, 3519, 3519):
+assert_semantic_error(3519):                          # CB
   interface_a := interface { IA:int }
   interface_b := interface { IB:int }
   interface_ab := interface(interface_a, interface_b) { IAB:int }
@@ -25,7 +27,7 @@ assert_semantic_error(3519, 3519, 3519):
   class_c := class(class_b, interface_ab) {}
   class_d := class(class_c) {}
 
-assert_semantic_error(3519, 3519):
+assert_valid:                                         # class_c is not checked
   interface_a := interface { IA:int }
   interface_b := interface { IB:int }
   interface_ab := interface(interface_a, interface_b) { IAB:int }
@@ -38,7 +40,7 @@ assert_semantic_error(3519, 3519):
   class_c := class(class_b, interface_ab) {}
   class_d := class(class_c) {}
 
-assert_semantic_error(3519, 3519, 3519, 3519):
+assert_semantic_error(3519, 3519, 3519):              # CA, CB, IA
   interface_a := interface { IA:int }
   interface_b := interface { IB:int }
   interface_ab := interface(interface_a, interface_b) { IAB:int }
@@ -51,7 +53,7 @@ assert_semantic_error(3519, 3519, 3519, 3519):
     IB<override>:int = 1
   class_d := class(class_c) {}
 
-assert_semantic_error(3519):
+assert_valid:                                         # class_c is not checked
   interface_a := interface { IA:int }
   interface_b := interface { IB:int }
   interface_ab := interface(interface_a, interface_b) { IAB:int }

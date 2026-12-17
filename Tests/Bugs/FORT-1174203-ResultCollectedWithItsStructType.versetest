@@ -1,0 +1,28 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+using { /Verse.org/Verse }
+
+# A result is a native object whose value can contain structs defined by this script, at any depth. When the harness
+# releases the script's package, those structs and every result whose value contains one are collected together, in
+# no particular order, and each result must still be destroyed safely. That needs results alive at the end of the script, so this has
+# to stay the last assert: the harness collects garbage before every assert. Many results make it near certain
+# that some are destroyed after the struct.
+
+payload := struct:
+    Name:string
+
+nested_payload := struct:
+    Inner:payload
+
+assert:
+    Results := for (Index := 1..200):
+        P := payload{Name := "payload"}
+        array:
+            MakeSuccess(P)
+            MakeSuccess(nested_payload{Inner := P})
+            MakeSuccess(array{P, P})
+            MakeSuccess(map{1 => P})
+            MakeSuccess(option{P})
+            MakeSuccess((P, 1))
+    Results.Length = 200

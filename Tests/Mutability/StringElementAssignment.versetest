@@ -1,0 +1,26 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# `set S[I] = C` on a string fails when I is out of range and leaves the string unchanged.
+# `set Arr[i]=v` fails when the index is out of bounds, and `string` is `[]char`.
+# Covered here for a local string, a string class field, and a string nested in an array.
+
+string_element_holder := class:
+    var S:string = "ab"
+
+assert:
+    var S:string = "ab"
+    if (set S[5] = 'x') then false? else true?
+    S = "ab"
+    set S[1] = 'z'
+    S = "az"
+
+assert:
+    C := string_element_holder{}
+    if (set C.S[5] = 'x') then false? else true?
+    C.S = "ab"
+
+assert:
+    var A:[]string = array{"ab"}
+    if (set A[0][5] = 'x') then false? else true?
+    A[0] = "ab"

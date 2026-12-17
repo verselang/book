@@ -1,0 +1,66 @@
+# Copyright Epic Games, Inc. All Rights Reserved.
+# Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
+
+# IsSignaled, ClearSignal and Await of sticky_event in its signaled and cleared states. The expectations come from the
+# comments on the declarations in
+# Engine/Plugins/Verse/VerseRestricted/Source/VerseRestricted/Verse/StickyEvent.native.verse:
+# - IsSignaled: "Returns true if the event is in a signaled state." (a <decides> function: it succeeds then, and
+#   fails otherwise) "Call `Signal()` to set the signaled state and `ClearSignal()` to clear it."
+# - ClearSignal: "Clears the signaled state if it is set. Once the signaled state is clear any new calls to
+#   `Await()` will suspend/block until the event is signaled again. If the event is already not in a signaled
+#   state then do nothing."
+# - Await: "Suspends/blocks the current task until this event is signaled by having another task call `Signal()`.
+#   If this event is already in a signaled state then this coroutine completes immediately."
+# - Signal: "Sets this event's signaled state and then concurrently (simultaneously within the call) resumes the
+#   tasks of any Await() calls that were suspended until the signaling of this event."
+# Event.versetest covers Await before Signal; this file covers the states around it.
+
+using { /Verse.org/Concurrency }
+using { /Verse.org/Restricted }
+using { /Verse.org/Tests/VerseTestScriptCmd }
+
+sticky_result := class:
+    var Value:int = 0
+    var Count:int = 0
+
+AwaitInto(E:sticky_event(int), R:sticky_result)<suspends>:void =
+    V := E.Await()
+    set R.Value = V
+    set R.Count += 1
+
+SignalWith(E:sticky_event(int), V:int)<suspends>:void =
+    E.Signal(V)
+
+# A new sticky_event is not signaled, and clearing it then does nothing.
+assert:
+    E := sticky_event(int){}
+    not E.IsSignaled[]
+    E.ClearSignal()
+    not E.IsSignaled[]
+
+# Signal sets the signaled state, and an Await made afterwards completes at once with the signaled value.
+assert:
+    E := sticky_event(int){}
+    R := sticky_result{}
+    spawn{SignalWith(E, 7)}
+    E.IsSignaled[]
+    spawn{AwaitInto(E, R)}
+    R.Value = 7
+    spawn{AwaitInto(E, R)}
+    R.Count = 2
+    E.IsSignaled[]
+
+# ClearSignal clears the state; an Await made afterwards suspends until the next Signal, which may then be made.
+assert:
+    E := sticky_event(int){}
+    R := sticky_result{}
+    spawn{SignalWith(E, 1)}
+    E.ClearSignal()
+    not E.IsSignaled[]
+    spawn{AwaitInto(E, R)}
+    CoroUtils.Tick(1)
+    R.Count = 0
+    spawn{SignalWith(E, 9)}
+    R.Value = 9
+    R.Count = 1
+    E.IsSignaled[]
