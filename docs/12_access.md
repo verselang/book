@@ -146,6 +146,56 @@ abstractions. Changes to private members never break external code,
 giving you the freedom to refactor and optimize implementation details
 as needed.
 
+Privacy also keeps a name free for subclasses. A subclass cannot see a
+private member of its parent, so it may define a member of its own with
+the same name, and the two are separate members that merely share a
+spelling. The new member need not have the same type, and it does not
+replace the parent's: methods of the parent go on using the private one.
+What the subclass cannot do is override the hidden member, because
+`<override>` has to name something the subclass can see. The same holds
+for any inherited member the subclass has no access to, such as an
+internal member of a class defined in another module:
+
+<!--versetest
+assert_semantic_error(3593):
+    account2 := class:
+        Balance<private>:int = 100
+    savings2 := class(account2):
+        Balance<override>:int = 0
+assert_semantic_error(3593):
+    Bank2 := module:
+        account<public> := class:
+            Balance:int = 100
+    Branch2 := module:
+        using{Bank2}
+        savings := class(account):
+            Balance<override>:int = 0
+assert_valid:
+    Bank3 := module:
+        account<public> := class:
+            Balance:int = 100
+    Branch3 := module:
+        using{Bank3}
+        savings := class(account):
+            Balance:string = "none"
+-->
+<!-- 04 -->
+```verse
+account := class:
+    Balance<private>:int = 100
+    Report<public>():int = Balance
+
+savings := class(account):
+    # A new member, unrelated to account.Balance, which is invisible here
+    Balance<public>:string = "none"
+
+    # ERROR: Balance<override>:int = 0   - cannot override an inaccessible member
+
+Nest := savings{}
+Nest.Balance = "none"
+Nest.Report() = 100
+```
+
 ## Internal
 
 The `<internal>` specifier, which is the default access level when no
@@ -160,7 +210,7 @@ assert_semantic_error(3593):
         Fall2<internal>(V:float):float = V + 9.81
     Outside2():float = Physics2.Fall2(0.0)
 -->
-<!-- 04 -->
+<!-- 05 -->
 ```verse
 Physics := module:
     # No specifier, so internal to Physics
@@ -195,7 +245,7 @@ entities.
 A scoped access level is created using the `scoped{...}` expression,
 which takes one or more module references:
 
-<!-- 05 -->
+<!-- 06 -->
 ```verse
 Collaboration := module:
     # Create a scope that includes both ModuleA and ModuleB
@@ -220,6 +270,96 @@ definitions. Code within any of the listed entities can access the
 scoped member, while code outside those modules cannot—even if it can
 see the containing scope.
 
+Every entry in the list must be a module. An entry is either the name of
+a module that is in scope, which includes an alias made with `import`, or
+a module path written out in full. An empty list is an error, an entry
+that is some other kind of thing, such as a class or a number, is an
+error, and a name that does not resolve is reported as an unknown
+identifier in the usual way. A scoped access level is also not a value.
+It can be given a name and used as a specifier, but it cannot be stored
+in a variable or passed to a function.
+
+A path is treated differently from a name, and the difference is a trap.
+A path that names no module in the program is not reported at all. The
+compiler has no way to tell a misspelt path from the path of a module
+that another project will supply later, so it accepts the specifier, and
+since the path matches nothing it grants access to nothing. The
+definition quietly behaves as if it were `<internal>`:
+
+<!--versetest
+assert_semantic_error(3544):
+    empty_scope<scoped{}> := class{}
+assert_semantic_error(3614):
+    number_scope<scoped{1}> := class{}
+assert_semantic_error(3614):
+    some_class := class{}
+    class_scope<scoped{some_class}> := class{}
+assert_semantic_error(3506):
+    unknown_scope<scoped{NoSuchModule}> := class{}
+assert_semantic_error(3670, 3509):
+    Friends := module{}
+    Shared := scoped{Friends}
+    Misuse():void =
+        X:int = Shared
+assert_valid:
+    Core := import(/Verse.org/Verse)
+    alias_scope<scoped{Core}> := class{}
+assert_semantic_error(3593):
+    Vault2<public> := module:
+        ledger<scoped{/Bank.example.com/Auditt}> := class {}
+    Audit2<public> := module:
+        report := class:
+            Source:Vault2.ledger
+-->
+<!-- 07 -->
+```verse
+Vault := module:
+    # A typo: no module has this path, and the compiler does not object
+    ledger<scoped{/Bank.example.com/Auditt}> := class:
+        Total<public>:int = 0
+
+    # Inside Vault the class is usable, as an internal class would be
+    Count<public>():int = ledger{}.Total
+
+Vault.Count() = 0
+```
+
+If a scoped definition turns out to be inaccessible from the module you
+meant to share it with, check the spelling of the path first. The error
+appears where the definition is used, as an ordinary access error, and
+never at the `scoped` itself.
+
+A named scope can also be written inside the `class<...>` macro, in the
+position where `class<internal>` or `class<private>` would go. There it
+restricts who may construct instances of the class, while the specifier
+on the class's name continues to say who may refer to the type:
+
+<!--versetest
+assert_semantic_error(3593):
+    Factory2<public> := module:
+        gadget<public> := class<Builders2>:
+            Size<public>:int = 1
+    Builders2<public> := scoped{Workshop2}
+    Workshop2<public> := module:
+        Make<public>():Factory2.gadget = Factory2.gadget{}
+    Showroom2<public> := module:
+        Fake<public>():Factory2.gadget = Factory2.gadget{}
+-->
+<!-- 08 -->
+```verse
+Factory := module:
+    Builders<public> := scoped{Workshop}
+
+    # Any module may name gadget, but only Workshop may construct one
+    gadget<public> := class<Builders>:
+        Size<public>:int = 1
+
+Workshop := module:
+    Make<public>():Factory.gadget = Factory.gadget{}
+
+Workshop.Make().Size = 1
+```
+
 ### Cross-Module Collaboration
 
 The most powerful use of scoped access is enabling controlled
@@ -228,7 +368,7 @@ module but scoped to another, making it accessible where it is needed
 while keeping it hidden elsewhere — the definition itself, not its
 members; see [below](#scoping-a-definition-does-not-scope-its-members):
 
-<!-- 06 -->
+<!-- 09 -->
 ```verse
 bounding_box := class{}
 
@@ -255,7 +395,7 @@ part of either module's public API.
 You can scope a definition to multiple modules, creating a shared
 private space for collaboration:
 
-<!-- 07 -->
+<!-- 10 -->
 ```verse
 Gameplay := module:
     # This scope includes both the inventory and crafting modules
@@ -297,7 +437,7 @@ Gives:
 
 <!--versetest
 -->
-<!-- 08 -->
+<!-- 11 -->
 ```verse
 Inventory := module{}
 Crafting := module{}
@@ -338,7 +478,7 @@ assert_semantic_error(3593, 3593, 3593):
         UseShared():void = Inner.shared{}
 <#
 -->
-<!-- 09 -->
+<!-- 12 -->
 ```verse
 Outer := module:
     # Internal to outer
@@ -370,7 +510,7 @@ assert_semantic_error(3642):
     invalid_scope<scoped{ModuleA}><scoped{ModuleB}> := class{}
 <#
 -->
-<!-- 10 -->
+<!-- 13 -->
 ```verse
 ModuleA := module{}
 ModuleB := module{}
@@ -385,7 +525,7 @@ When a class member has scoped access, overriding members in
 subclasses can maintain or narrow that access, following normal
 inheritance rules:
 
-<!-- 11 -->
+<!-- 14 -->
 ```verse
 ModuleA := module{}
 ModuleB := module{}
@@ -421,7 +561,7 @@ assert_semantic_error(3593):
             S.Size                  # ERROR: Size is internal to Graphics
 <#
 -->
-<!-- 12 -->
+<!-- 15 -->
 ```verse
 Graphics := module:
     shape<scoped{Physics}> := class:
@@ -437,7 +577,7 @@ Physics := module:
 
 To make a member reachable, mark the member too:
 
-<!-- 13 -->
+<!-- 16 -->
 ```verse
 Graphics := module:
     shape<scoped{Physics}> := class:
@@ -470,7 +610,7 @@ assert_semantic_error(3593):
         sphere2 := class<abstract>(collidable2):
             Reset<override>():void = {}
 -->
-<!-- 14 -->
+<!-- 17 -->
 ```verse
 Graphics := module:
     collidable<scoped{Physics}> := interface:
@@ -492,6 +632,12 @@ not exposed as part of the public interface.
 This creates an explicit architectural boundary—only the modules
 listed in the scope can access the scoped primitives, while other
 code must use higher-level public APIs.
+
+The same idea can be applied to a whole package at once. A package may
+declare root module scopes in its project settings, which make everything
+in the package accessible only from the listed modules, as though its
+root module carried a `<scoped>` specifier. See
+[Root Module Scopes](16_modules.md#root-module-scopes).
 
 ### Design Considerations
 
@@ -518,7 +664,7 @@ variable. This fine-grained control allows you to create variables
 that are widely readable but narrowly writable, implementing common
 patterns like read-only properties elegantly:
 
-<!-- 15 -->
+<!-- 18 -->
 ```verse
 game_state := class:
     # Public read, protected write
@@ -547,6 +693,138 @@ code. The write specifier must be at least as restrictive as the read
 specifier — you cannot write to a variable that is privately readable
 but publicly writable, as this would violate basic encapsulation
 principles.
+
+The two-specifier form is not limited to class fields. A module-scoped
+`var` accepts it as well, with the restriction that only the access
+levels meaningful for a module may be used; see
+[Module-Scoped Variables](16_modules.md#module-scoped-variables).
+
+## Where Specifiers Are Written
+
+An access specifier belongs to a definition, and it is written on the
+name being defined. Writing one on a use of that name, as in
+`Open<public>(Box)`, is an error: a call cannot change who is allowed to
+make it. A specifier may also be written only once, so a repeated
+`<constructor>` is rejected rather than ignored.
+
+A class definition has two places for specifiers, and they mean different
+things. Specifiers on the name, such as `vault<public>`, say who may refer
+to the class. Specifiers inside the `class<...>` macro describe the class
+itself: `<final>`, `<abstract>`, `<concrete>`, `<unique>` and the rest,
+together with an access level for its constructor. `<final>` on the name
+of a class therefore seals nothing, and the compiler rejects it so that
+the mistake is not left to be discovered when somebody subclasses the
+class. The meaning of `<final>` itself is covered in
+[Classes and Interfaces](10_classes_interfaces.md).
+
+!!! note "Enforced from Fortnite 42.40"
+    Before 42.40, `<final>` on the name of a class was accepted and
+    silently ignored, so a class written `vault<final> := class{}` could
+    still be subclassed. A project uploaded before 42.40 keeps that
+    behaviour until it is uploaded again.
+
+Interfaces take fewer specifiers than classes. An interface is abstract
+by nature and is never constructed, so both `interface<abstract>` and
+`interface<concrete>` are errors.
+
+<!--versetest
+assert_semantic_error(3596):
+    vault2<final> := class{}
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4230, ?Scope:=PublicAPI):
+        snippet:
+            vault2<public><final> := class {}
+            strongroom2<public> := class(vault2) {}
+assert_semantic_error(3596):
+    vpackage(P0, /A, ?UploadedAtFNVersion:=4240, ?Scope:=PublicAPI):
+        snippet:
+            vault2<public><final> := class {}
+assert_semantic_error(3596):
+    Open2(X:int):int = X
+    Open2(X:float):float = X
+    Use2():int = Open2<public>(1)
+assert_semantic_error(3565):
+    vault3 := class{Code:int = 0}
+    MakeVault3<constructor><constructor>()<transacts> := vault3{}
+assert_semantic_error(3596):
+    lock2 := interface<abstract>{}
+assert_semantic_error(3596):
+    lock3 := interface<concrete>{}
+-->
+<!-- 19 -->
+```verse
+Bank := module:
+    # <public> on the name, <final> in the macro
+    vault<public> := class<final>:
+        Code<public>:int = 0
+
+    Open<public>(Box:vault):int = Box.Code
+
+    # ERROR: vault<final> := class{}         - <final> on the name seals nothing
+    # ERROR: lock := interface<abstract>{}   - not a specifier for interfaces
+
+Bank.Open(Bank.vault{Code := 7}) = 7
+# ERROR: Bank.Open<public>(Bank.vault{})     - an access specifier on a use
+```
+
+## Access and the Types a Definition Mentions
+
+A definition cannot be more accessible than the things its signature
+depends on. A public function that takes a parameter of an internal class
+could be named by code that has no way to name the class, and so could
+never be called correctly from there. The compiler rejects the function
+instead, with the message that the definition should be no more
+accessible than its dependencies. The rule covers parameter types, result
+types and the types of data definitions alike. Either widen the type's
+access or narrow the definition's:
+
+<!--versetest
+assert_semantic_error(3593):
+    receipt2 := class:
+        Total<public>:int = 0
+    Show2<public>(R:receipt2):int = R.Total
+assert_semantic_error(3593):
+    receipt3 := class:
+        Total<public>:int = 0
+    Latest3<public>:?receipt3 = false
+assert_valid:
+    vpackage(P0, /A, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4429):
+        snippet:
+            crate<internal>(t:type) := class {}
+            Ship<public>(:crate(int)):void = {}
+assert_semantic_error(3593):
+    vpackage(P0, /A, ?Scope:=PublicUser, ?UploadedAtFNVersion:=4430):
+        snippet:
+            crate<internal>(t:type) := class {}
+            Ship<public>(:crate(int)):void = {}
+-->
+<!-- 20 -->
+```verse
+receipt := class:              # internal
+    Total<public>:int = 0
+
+crate(t:type) := class:        # internal and parametric
+    Item<public>:?t = false
+
+# Internal functions may mention internal types
+Show(R:receipt):int = R.Total
+Unpack(C:crate(int)):?int = C.Item
+
+# ERROR: Show<public>(R:receipt):int       - more accessible than receipt
+# ERROR: Unpack<public>(C:crate(int)):?int - more accessible than crate
+
+Show(receipt{Total := 3}) = 3
+```
+
+The check applies to parametric types as much as to ordinary ones: a
+public definition that mentions `crate(int)` depends on `crate`, and is
+rejected when `crate` is internal.
+
+!!! note "Enforced from Fortnite 44.30"
+    Before 44.30 the check did not look at parametric types, so a public
+    definition whose signature mentioned an instantiation of a less
+    accessible parametric type was accepted. A project uploaded before
+    44.30 keeps that behaviour until it is uploaded again.
 
 ## Best Practices
 
@@ -579,7 +857,7 @@ observation while maintaining complete control over modifications:
 
 <!--versetest
 -->
-<!-- 16 -->
+<!-- 21 -->
 ```verse
 resource_manager := class:
     var<private> Available<public>:int = 1000
@@ -616,7 +894,7 @@ warnings, but non-deprecated code cannot use deprecated definitions
 without triggering warnings. This allows gradual migration of
 deprecated APIs:
 
-<!-- 17 -->
+<!-- 22 -->
 ```verse
 # Mark a definition as deprecated
 @deprecated
@@ -642,7 +920,56 @@ NewCode() = 42
 The version comparison is `>=`: a package uploaded at **exactly** the cutoff
 already counts as discontinued, not merely deprecated.
 
-<!-- 18 -->
+The two fields are not independent. A definition that sets
+`DiscontinuedAtFNVersion` must also set a non-empty `Message`, since an
+error that only says a name has been discontinued leaves the reader with
+nowhere to go. The fields are always written in braces. The call form
+`@deprecated("Use NewSpawn instead.")` is not accepted.
+
+Once a package is at or past the cutoff, the allowance described above no
+longer applies. Below the cutoff a deprecated function may call another
+deprecated definition without a warning. At or above it the use is an
+error wherever it appears, in a deprecated caller as much as anywhere
+else.
+
+<!--versetest
+assert_semantic_error(3696):
+    @deprecated{DiscontinuedAtFNVersion := 9999}
+    Unexplained:int = 1
+assert_semantic_error(3509, 3547):
+    @deprecated("Use NewSpawn instead.")
+    CallForm:int = 1
+assert_valid:
+    @deprecated{Message := false}
+    NoMessage:int = 1
+assert_semantic_error(2009):
+    vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1999):
+        snippet:
+            @deprecated{Message := "Removed.", DiscontinuedAtFNVersion := 2000}
+            Older():void = {}
+            Caller():void = Older()
+assert_semantic_error(3695):
+    vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2000):
+        snippet:
+            @deprecated{Message := "Removed.", DiscontinuedAtFNVersion := 2000}
+            Older():void = {}
+            Caller():void = Older()
+assert_valid:
+    vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=1999):
+        snippet:
+            @deprecated{Message := "Removed.", DiscontinuedAtFNVersion := 2000}
+            Older():void = {}
+            @deprecated
+            Caller():void = Older()
+assert_semantic_error(3695):
+    vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2500):
+        snippet:
+            @deprecated{Message := "Removed.", DiscontinuedAtFNVersion := 2000}
+            Older():void = {}
+            @deprecated
+            Caller():void = Older()
+-->
+<!-- 23 -->
 ```verse
 @deprecated{Message := "Use NewSpawn instead."}
 OldSpawn():void = {}
@@ -655,12 +982,124 @@ Older():void = {}
 `@deprecated` may also be applied to a module, in which case it covers the
 module's members.
 
+Importing a deprecated module is itself a use of it, so a `using` of one
+produces the warning even before any member is touched. A package that
+has to keep the import for the time being can say so by writing
+`@deprecated` on the `using`. That acknowledges the import and silences
+the warning for that line only; each member of the module still warns
+where it is used. The acknowledgement is checked: `@deprecated` on a
+`using` of a module that is not deprecated earns a warning of its own, so
+that it does not linger after the module has been replaced.
+
+<!--versetest
+assert_semantic_error(2009, 2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            OldModule<public> := module:
+                Helper<public>():void = {}
+
+            using { OldModule }
+            Run():void = Helper()
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            OldModule<public> := module:
+                Helper<public>():void = {}
+
+            @deprecated
+            using { OldModule }
+            Run():void = Helper()
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            @deprecated{Message := "Use NewModule instead."}
+            OldModule<public> := module:
+                Helper<public>():void = {}
+
+            @deprecated
+            using { OldModule }
+assert_semantic_error(2309):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            LiveModule<public> := module{}
+
+            @deprecated
+            using { LiveModule }
+<#
+-->
+<!-- 24 -->
+```verse
+@deprecated{Message := "Use NewModule instead."}
+OldModule<public> := module:
+    Helper<public>():void = {}
+
+# Acknowledged: no warning for the import itself
+@deprecated
+using { OldModule }
+
+# Warning: Helper is deprecated through its module
+Run():void = Helper()
+```
+<!-- #> -->
+
+An override cannot be deprecated on its own. Like accessibility,
+deprecation belongs to the definition being overridden: if the base
+member is deprecated then every override of it is deprecated too, and if
+it is not, an override has no way to become so. Writing `@deprecated` on
+a definition marked `<override>` is therefore an error. A package that
+overrides a deprecated member gets the deprecation warning at the
+override, since implementing a member is as much a use of it as calling
+it.
+
+<!--versetest
+assert_semantic_error(3706):
+    base2 := class:
+        @deprecated{Message := "Use Run instead."}
+        Go<public>():void = {}
+    child2 := class(base2):
+        @deprecated{Message := "Use Run instead."}
+        Go<override>():void = {}
+assert_semantic_error(2009):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalUser):
+        snippet:
+            base2 := class:
+                @deprecated{Message := "Use Run instead."}
+                Go<public>():void = {}
+            child2 := class(base2):
+                Go<override>():void = {}
+assert_semantic_error(3596):
+    Spawn2(@deprecated{Message := "Use Count instead."} Amount:int):void = {}
+assert_semantic_error(3604):
+    Spawn3(Amount:int):void =
+        @deprecated{Message := "Use Amount instead."}
+        Amount
+-->
+<!-- 25 -->
+```verse
+base := class:
+    @deprecated{Message := "Use Run instead."}
+    Go<public>():void = {}
+    Run<public>():void = {}
+
+child := class(base):
+    # Deprecated because base.Go is. Writing @deprecated here would be an error.
+    Go<override>():void = {}
+
+child{}.Run()
+```
+
 The `@deprecated` annotation can be applied to:
 - Functions and methods
 - Classes, interfaces, structs, and enums
 - Individual enum values
 - Data members
 - Modules
+
+It cannot be applied to an override, for the reason just given, nor to a
+function parameter or to an expression inside a function body. Those are
+not definitions that other code can refer to, so there is nobody to warn.
 
 #### @experimental
 
@@ -681,7 +1120,7 @@ experimental_class := class:
 UseExperimental(Obj:experimental_class):int = Obj.NewFeature
 <#
 -->
-<!-- 19 -->
+<!-- 26 -->
 ```verse
 # Mark a feature as experimental
 @experimental
@@ -698,6 +1137,45 @@ ones—experimental definitions can freely use other experimental
 definitions, but stable code cannot use experimental definitions
 unless the `AllowExperimental` flag is set.
 
+Like `@deprecated`, `@experimental` on a module covers everything inside
+it. A member of an experimental module is experimental whether or not it
+carries the annotation itself. Importing the module with `using` is
+reported, and a call to one of its unmarked members is reported twice,
+once for the module and once for the member, which the compiler describes
+as experimental through its enclosing module. The report says that using
+the definition will prevent the project from being published:
+
+<!--versetest
+assert_semantic_error(2304):
+    vpackage(P, /Verse.org/A, ?Scope:=PublicAPI, ?AllowExperimental:=false):
+        snippet:
+            @experimental
+            Prototype<public> := module:
+                Probe<public>():void = {}
+
+            using { Prototype }
+assert_semantic_error(2304, 2304):
+    vpackage(P, /Verse.org/A, ?Scope:=PublicAPI, ?AllowExperimental:=false):
+        snippet:
+            @experimental
+            Prototype<public> := module:
+                Probe<public>():void = {}
+
+            Run():void = Prototype.Probe()
+<#
+-->
+<!-- 27 -->
+```verse
+@experimental
+Prototype<public> := module:
+    Probe<public>():void = {}     # not marked, but experimental all the same
+
+using { Prototype }               # reported: Prototype is experimental
+
+Run():void = Prototype.Probe()    # reported for Prototype and for Probe
+```
+<!-- #> -->
+
 The `@experimental` annotation cannot be applied to:
 - Local variables
 - Override methods (base method's experimental status is inherited)
@@ -705,13 +1183,53 @@ The `@experimental` annotation cannot be applied to:
 #### @available
 
 The `@available` annotation controls when a definition becomes
-available based on version numbers. This enables gradual API rollout
-and version-specific functionality:
+available based on version numbers. A definition marked
+`@available{MinUploadedAtFNVersion := 3000}` can be used by other packages
+only if they were uploaded at Fortnite 30.00 or later. This lets an API
+grow without disturbing projects that were published before the addition
+existed, which may well have chosen the same name for something of their
+own:
 
 <!--versetest
 using { /Verse.org/Native }  # Required for @available
 
-# Multiple definitions can coexist for different versions
+assert_semantic_error(3532):
+    vpackage(P0, /APath, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 2900}
+            Implementation():int = 42
+            @available{MinUploadedAtFNVersion := 3000}
+            Implementation():int = 100
+assert_valid:
+    vpackage(P0, /Own, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 3000}
+            NewImplementation():int = 100
+            Caller():int = NewImplementation()
+assert_semantic_error(3506):
+    vpackage(P0, /Own, ?Scope:=InternalUser, ?UploadedAtFNVersion:=2930):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 3000}
+            NewImplementation<public>():int = 100
+    vpackage(P1, /Other, ?Dependencies:=(P0), ?Scope:=InternalUser, ?UploadedAtFNVersion:=2999):
+        snippet:
+            using { /Own }
+            Caller():int = NewImplementation()
+assert_valid:
+    vpackage(P0, /Own, ?Scope:=InternalUser, ?UploadedAtFNVersion:=3000):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 3000}
+            NewImplementation<public>():int = 100
+    vpackage(P1, /Other, ?Dependencies:=(P0), ?Scope:=InternalUser, ?UploadedAtFNVersion:=3000):
+        snippet:
+            using { /Own }
+            Caller():int = NewImplementation()
+
+# Each definition becomes visible to other packages at its own version
 @available{MinUploadedAtFNVersion := 2900}
 OldImplementation():int = 42
 
@@ -719,11 +1237,11 @@ OldImplementation():int = 42
 NewImplementation():int = 100
 <#
 -->
-<!-- 20 -->
+<!-- 28 -->
 ```verse
 using { /Verse.org/Native }  # Required for @available
 
-# Multiple definitions can coexist for different versions
+# Each definition becomes visible to other packages at its own version
 @available{MinUploadedAtFNVersion := 2900}
 OldImplementation():int = 42
 
@@ -732,8 +1250,242 @@ NewImplementation():int = 100
 ```
 <!-- #> -->
 
+What the annotation does is narrower than its name suggests, and three
+points are worth stating exactly.
+
+First, `@available` affects only whether other packages can find the
+definition. In a package uploaded before the stated version the name does
+not resolve, and the compiler reports an unknown identifier. In a package
+uploaded at that version or later it resolves normally.
+
+Second, the gate is a rule for other packages. The package that contains
+the definition always sees it, whatever version that package was uploaded
+at, so a gated function can be called from its own package and a gated
+module can use its own members. Epic's API packages likewise see every
+definition regardless of its gate.
+
+Third, a gated definition is never removed from the program. It is there
+at every version and merely cannot be named from some packages. Two
+definitions with the same name are therefore duplicates even when their
+versions differ, and the compiler rejects them. `@available` cannot be
+used to supply one implementation of `Implementation()` to older projects
+and another to newer ones. Give the new definition a new name, as the
+example above does.
+
 The `@available` annotation can be applied to the same kinds of
-definitions as `@deprecated`.
+definitions as `@deprecated`. It may also be written on a member of a
+class or interface, and on an individual entry in an inheritance list.
+The remaining rules concern how those gates combine, and they matter
+mostly to authors of API packages.
+
+A member with no annotation of its own takes the gate of the type that
+declares it. A member may also state an earlier version than its type.
+That has no effect through the type itself, which cannot be named before
+its own version, but it does through a subtype: if an ungated class
+inherits from a gated one, older packages can name the subclass, and
+through it they reach exactly those inherited members whose own gate they
+satisfy.
+
+<!--versetest
+assert_valid:
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.Early()
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(S:sub):void = S.Late()
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            base<public> := class<epic_internal>:
+                @available{MinUploadedAtFNVersion := 4400}
+                Early<public>():void = external {}
+                Late<public>():void = external {}
+            sub<public> := class<epic_internal>(base) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4400):
+        snippet:
+            using {/Verse.org/A}
+            G<public>(B:base):void = B.Early()
+<#
+-->
+<!-- 29 -->
+```verse
+# In an API package
+@available{MinUploadedAtFNVersion := 4500}
+base<public> := class<epic_internal>:
+    @available{MinUploadedAtFNVersion := 4400}
+    Early<public>():void = external {}
+    Late<public>():void = external {}      # takes the gate of base: 45.00
+
+sub<public> := class<epic_internal>(base) {}
+
+# In a project uploaded at 44.00
+G<public>(S:sub):void = S.Early()    # allowed: sub is ungated, Early is 44.00
+G<public>(S:sub):void = S.Late()     # ERROR: Late is not available until 45.00
+G<public>(B:base):void = B.Early()   # ERROR: base cannot be named until 45.00
+```
+<!-- #> -->
+
+If that exposure is not wanted, the inheritance itself can be gated by
+writing `@available` in front of the entry in the inheritance list. To a
+package uploaded before the stated version the type then appears not to
+have that parent at all, and none of the parent's members are reachable
+through it:
+
+<!--versetest
+assert_semantic_error(3506):
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(@available{MinUploadedAtFNVersion := 4500} read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4499):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            K<public>(X:has_tags)<decides>:void = X.ContainsTag[]
+assert_valid:
+    vpackage(P0, /Verse.org/Simulation/Tags, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            read_tags<public> := interface<internal>:
+                ContainsTag<public>()<decides>:void
+            has_tags<public> := interface<epic_internal>(@available{MinUploadedAtFNVersion := 4500} read_tags) {}
+    vpackage(P1, /Creator, ?Dependencies:=(P0), ?Scope:=PublicUser, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using {/Verse.org/Simulation/Tags}
+            K<public>(X:has_tags)<decides>:void = X.ContainsTag[]
+<#
+-->
+<!-- 30 -->
+```verse
+# In an API package
+@available{MinUploadedAtFNVersion := 4500}
+read_tags<public> := interface<internal>:
+    ContainsTag<public>()<decides>:void
+
+# The parent is part of has_tags only for packages uploaded at 45.00 or later
+has_tags<public> := interface<epic_internal>(@available{MinUploadedAtFNVersion := 4500} read_tags) {}
+
+# In a project uploaded before 45.00
+K<public>(X:has_tags)<decides>:void = X.ContainsTag[]   # ERROR: unknown identifier
+```
+<!-- #> -->
+
+Three consistency checks keep an API package from publishing gates that
+no project could satisfy. A function without a body has to be implemented
+by whoever implements its type, so it may not be gated later than the
+type that declares it, nor later than the route by which a public subtype
+inherits it: an implementer who can name the type must be able to see
+everything it is obliged to implement. An override belongs to the subtype
+that contains it and is reachable by anyone who can name that subtype, so
+when the overridden member is gated later than the subtype, the override
+must carry an `@available` of its own to show that the difference is
+intended. And a definition may not be more available than anything it
+depends on, by the same reasoning that stops it being more accessible
+(see [Access and the Types a Definition Mentions](#access-and-the-types-a-definition-mentions)).
+That last check includes private members, because those are visible to
+the compiler when it reads the package on behalf of an older project.
+
+<!--versetest
+assert_semantic_error(3700):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            shape<public> := interface:
+                @available{MinUploadedAtFNVersion := 4500}
+                Area<public>():int
+assert_semantic_error(3702):
+    vpackage(P0, /Verse.org/A, ?Role:=External, ?Scope:=PublicAPI, ?UploadedAtFNVersion:=4500):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            shape<public> := interface:
+                Area<public>():int
+            polygon<public> := interface(shape) {}
+assert_semantic_error(3703):
+    vpackage(P, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            figure<public> := class:
+                @available{MinUploadedAtFNVersion := 4500}
+                Label<public>:?int = false
+            circle<public> := class(figure):
+                Label<override>:?int = false
+assert_valid:
+    vpackage(P, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            figure<public> := class:
+                @available{MinUploadedAtFNVersion := 4500}
+                Label<public>:?int = false
+            circle<public> := class(figure):
+                @available{MinUploadedAtFNVersion := 4500}
+                Label<override>:?int = false
+assert_semantic_error(3593):
+    vpackage(P, /Verse.org/A, ?Scope:=InternalAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            token<public> := class {}
+            Latest<public>:?token = false
+assert_semantic_error(3593):
+    vpackage(P, /Verse.org/A, ?Scope:=PublicAPI):
+        snippet:
+            using { /Verse.org/Native }
+            @available{MinUploadedAtFNVersion := 4500}
+            token<public> := class {}
+            holder<public> := class:
+                Take<private>(T:token):void = {}
+<#
+-->
+<!-- 31 -->
+```verse
+# In an API package
+shape<public> := interface:
+    @available{MinUploadedAtFNVersion := 4500}
+    Area<public>():int                 # ERROR 3700: gated later than shape
+
+figure<public> := class:
+    @available{MinUploadedAtFNVersion := 4500}
+    Label<public>:?int = false
+
+circle<public> := class(figure):
+    Label<override>:?int = false       # ERROR 3703: needs its own @available
+
+@available{MinUploadedAtFNVersion := 4500}
+token<public> := class {}
+Latest<public>:?token = false          # ERROR 3593: more available than token
+```
+<!-- #> -->
+
+A bodiless function that is gated later than the route by which a public
+subtype inherits it is reported separately, as error 3702.
 
 ### Custom Attributes
 
@@ -757,7 +1509,7 @@ weapon_system := class:
     Damage:int
 <#
 -->
-<!-- 21 -->
+<!-- 32 -->
 ```verse
 # Define a custom attribute
 @attribscope_class
@@ -813,7 +1565,7 @@ entity := class<abstract>:
     Update():void
 <#
 -->
-<!-- 22 -->
+<!-- 33 -->
 ```verse
 # Attribute that can only be applied to functions
 @attribscope_function
@@ -839,6 +1591,77 @@ Attempting to use an attribute in the wrong location produces a
 compiler error. For example, a function-scoped attribute cannot be
 applied to a class.
 
+Those six scopes name the kind of definition an attribute may decorate.
+A further group names the position in which it is written, because an
+attribute can appear in more places than in front of a definition.
+`@attribscope_struct` does for structs what `@attribscope_class` does for
+classes. `@attribscope_attribute` restricts an attribute to the prefix
+form, `@my_attr` on the line before a definition, so that it cannot be
+written as a suffix specifier. `@attribscope_specifier` and
+`@attribscope_name` cover the suffix form on a definition's name,
+`Name<my_attr>`, and `@attribscope_effect` the effect position after a
+parameter list. The macro position inside `class<...>`, `struct<...>`,
+`interface<...>` or `enum<...>` has scopes of its own, of which
+`@attribscope_structmacro` and `@attribscope_enummacro` are two.
+`@attribscope_identifier` and `@attribscope_expression` allow an attribute
+on a use rather than a definition, as in the call `Compute<my_attr>()`.
+
+The positions are checked as strictly as the kinds. An attribute scoped
+to classes is accepted in front of a class definition but not inside the
+`class<...>` macro, and one scoped to the macro is not accepted in front
+of the definition. A name-only attribute cannot be used as a prefix. An
+attribute on a callee needs the identifier or expression scope. Every
+part of a module that is defined in several pieces is checked, not only
+the first.
+
+<!--versetest
+assert_semantic_error(3596):
+    @attribscope_attribute @attribscope_data @attribscope_name marker2 := class(attribute){}
+    Tagged2<marker2>:int = 0
+assert_semantic_error(3596):
+    @attribscope_class marker3 := class(attribute){}
+    tagged3 := class<marker3>{}
+assert_semantic_error(3596):
+    @attribscope_structmacro marker4 := class(attribute){}
+    @marker4 tagged4 := struct{}
+assert_semantic_error(3596):
+    @attribscope_data @attribscope_name marker5 := class(attribute){}
+    @marker5 Tagged5:int = 0
+assert_semantic_error(3596):
+    @attribscope_function @attribscope_name marker6 := class(attribute){}
+    Compute6():int = 1
+    Use6():int = Compute6<marker6>()
+assert_semantic_error(3596):
+    @attribscope_class marker7 := class(attribute){}
+    Part7 := module{}
+    @marker7 Part7 := module{}
+
+# May only be written as a prefix, and only on data definitions
+@attribscope_attribute
+@attribscope_data
+tracked := class<computes>(attribute){}
+
+settings := class:
+    @tracked
+    Volume:int = 5
+
+assert:
+    settings{}.Volume = 5
+<#
+-->
+<!-- 34 -->
+```verse
+# May only be written as a prefix, and only on data definitions
+@attribscope_attribute
+@attribscope_data
+tracked := class<computes>(attribute){}
+
+settings := class:
+    @tracked
+    Volume:int = 5
+```
+<!-- #> -->
+
 Custom attributes are currently metadata for
 external tooling — the compiler, LSP, and the Unreal Editor can read
 and act on them, but there is no Verse API to query attributes at
@@ -856,7 +1679,7 @@ While not strictly annotations, the `<getter(...)>` and
 controlling field access. These can be applied to both class and
 interface fields to define custom access logic:
 
-<!-- 23 -->
+<!-- 35 -->
 ```verse
 entity := class:
     # External field with custom accessors
@@ -880,7 +1703,118 @@ Constraints on accessors:
 - Not all types are supported for accessor fields
 - Accessor fields are currently only allowed in epic_internal scopes
 
+Each accessor function takes a first parameter of type `accessor`, which
+exists only to mark the function as an accessor and distinguish it from
+an ordinary method of the same name. The getter keeps the default effects
+or declares `<transacts>`; a getter declared `<computes>` is rejected,
+since reading through an accessor is a read of mutable state. The
+initializer must be exactly `external{}`, so that any other expression,
+even one that would produce the right type, is an error. And the names
+inside `<getter(...)>` and `<setter(...)>` are plain identifiers: a
+qualified name such as `(entity:)GetHealth` is not accepted.
+
+When the field is a map, access comes in two depths, the whole map and a
+single entry, and each depth needs its own overload. The overloads are
+told apart by their number of parameters. The whole-map getter takes only
+the `accessor`, and the entry getter takes the `accessor` and a key and
+must be `<decides>`, because the key may be absent. The setters follow
+the same pattern with the new value as a final parameter.
+
+A map field can name a third accessor, `<remover(...)>`. It is called
+when an entry is deleted through the field, which is written with the
+removal form of `set`, `set Object.Field[Key] : false`. The remover
+receives the `accessor` and the key:
+
+<!--versetest
+assert_semantic_error<depends_on_library>(3671, 3558):
+    gauge2 := class:
+        var Level<getter(GetLevel)><setter(SetLevel)>:int = external{}
+        GetLevel(:accessor)<computes>:int = 0
+        SetLevel(:accessor, :int)<transacts>:void = false
+assert_semantic_error<depends_on_library>(3600):
+    gauge3 := class:
+        var Level<getter(GetLevel)><setter(SetLevel)>:int = block{0}
+        GetLevel(:accessor)<transacts>:int = 0
+        SetLevel(:accessor, :int)<transacts>:void = false
+assert_semantic_error<depends_on_library>(3687, 3558):
+    gauge4 := class:
+        var Level<getter((gauge4:)GetLevel)><setter((gauge4:)SetLevel)>:int = external{}
+        GetLevel(:accessor)<transacts>:int = 0
+        SetLevel(:accessor, :int)<transacts>:void = false
+-->
+<!-- 36 -->
+```verse
+inventory := class:
+    var Items<public><getter(GetItems)><setter(SetItems)><remover(RemoveItem)>:[int]int = external{}
+
+    var Store:[int]int = map{}
+
+    # The whole map, and one entry of it
+    GetItems(:accessor)<transacts>:[int]int = Store
+    GetItems(:accessor, Slot:int)<transacts><decides>:int = Store[Slot]
+
+    SetItems(:accessor, NewItems:[int]int)<transacts>:void = set Store = NewItems
+    SetItems(:accessor, Slot:int, Count:int)<transacts>:void =
+        if (set Store[Slot] = Count) {}
+
+    # Called when an entry is removed through Items
+    RemoveItem(:accessor, Slot:int)<transacts>:void =
+        set Store[Slot] : false
+
+Bag := inventory{}
+set Bag.Items[3] = 4
+Bag.Items[3] = 4
+
+set Bag.Items[3] : false
+not Bag.Items[3]
+Bag.Store.Length = 0
+```
+
 For more details on accessor patterns, see [Fields with Accessors](10_classes_interfaces.md).
+
+### Markup
+
+Verse reserves a markup syntax, written with angle-bracket tags in the
+manner of HTML, for attaching structured text to code. It has three
+forms. Paired tags enclose their content, `<b>text</b>`. A single tag
+can hold its content after a semicolon, `<b; text>`. And a tag ending in
+a colon, `<b:>`, takes an indented block on the following lines. Tags
+can nest, a tag can list several names separated by commas, and a tag can
+take arguments.
+
+At present markup is parsed and then ignored. It is kept in the syntax
+tree, where tools can find it, and takes no part in compilation, much
+like a comment. A markup expression consequently has no usable value: it
+can be written where an expression is allowed, but passing it to a
+parameter of some type is a type error. Its practical use today is as a
+structured comment in front of a definition, where it is written after
+an `@`. Malformed markup is still a syntax error, so an end tag with
+nothing to close is rejected.
+
+The name `markup` is reserved for this feature. A project cannot define
+anything called `markup`.
+
+<!--versetest
+assert_semantic_error(3509):
+    Take2(Count:int):void = {}
+    Give2():void = Take2(<b; bold text>)
+assert_syntax_error(3100){"X := \</b\>"}
+assert_semantic_error(3514):
+    vpackage(P0, /P0, ?Scope := PublicUser):
+        snippet:
+            markup := class{}
+-->
+<!-- 37 -->
+```verse
+Scoring := module:
+    @<summary; Doubles the points awarded for a bonus round.>
+    Bonus<public>(Points:int):int = Points * 2
+
+    Describe<public>():void =
+        Banner := <b>Bonus <i>round</i></b>   # parsed, then ignored
+
+Scoring.Bonus(21) = 42
+```
 
 ### Localization
 
@@ -899,7 +1833,7 @@ assert:
     Localize(WelcomeMessage) = "Welcome to the game!"
 <#
 -->
-<!-- 24 -->
+<!-- 38 -->
 ```verse
 # Simple localized message
 WelcomeMessage<localizes> : message = "Welcome to the game!"
@@ -942,7 +1876,7 @@ assert:
     Localize(OptionalParam("Bob", 3)) = "Thanks for playing!"
 <#
 -->
-<!-- 25 -->
+<!-- 39 -->
 ```verse
 # Message with parameter interpolation
 GreetPlayer<localizes>(PlayerName:string) : message = "Hello, {PlayerName}!"
@@ -968,7 +1902,7 @@ assert:
     Localize(HighScore(190091)) = "New record: 190,091 points!"
 <#
 -->
-<!-- 26 -->
+<!-- 40 -->
 ```verse
 HighScore<localizes>(Points:int) : message = "New record: {Points} points!"
 
@@ -990,7 +1924,7 @@ assert:
     Localize(ConfigMessage(?MaxPlayers := 16)) = "Game settings: 16 players, 300 seconds"
 <#
 -->
-<!-- 27 -->
+<!-- 41 -->
 ```verse
 ConfigMessage<localizes>(?MaxPlayers:int = 8, ?TimeLimit:int = 300):message =
     "Game settings: {MaxPlayers} players, {TimeLimit} seconds"
@@ -1014,7 +1948,7 @@ assert:
     Localize(LocationMessage("Hero", (10, 20))) = "Hero is at position (10, 20)"
 <#
 -->
-<!-- 28 -->
+<!-- 42 -->
 ```verse
 LocationMessage<localizes>(Player:string, (X:int, Y:int)) : message =
     "{Player} is at position ({X}, {Y})"
@@ -1050,7 +1984,7 @@ assert:
     Localize(CommentedParam("Aldric")) = "Hello Aldric"
 <#
 -->
-<!-- 29 -->
+<!-- 43 -->
 ```verse
 UnicodeMessage<localizes> : message = "The letter is {0u004d}"
 
@@ -1080,9 +2014,24 @@ TopLevelMessage<localizes> : message = "Valid"
 assert_semantic_error(3506, 3506, 3651):
     BadFunction():void =
         LocalMessage<localizes> : message = "Invalid"  # ERROR
+
+assert_semantic_error<depends_on_library>(3651):
+    vpackage(P0, /LocalizesInInitializer, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3700):
+        snippet:
+            tooltip := class:
+                Text<public><localizes>:message := ""
+            panel := class:
+                Tip:tooltip = tooltip{Text := Plus<localizes>:message = "+"}  # ERROR
+assert_valid<depends_on_library>:
+    vpackage(P0, /LocalizesInInitializer, ?Dependencies:=("Verse/Verse"), ?UploadedAtFNVersion:=3699):
+        snippet:
+            tooltip := class:
+                Text<public><localizes>:message := ""
+            panel := class:
+                Tip:tooltip = tooltip{Text := Plus<localizes>:message = "+"}  # ERROR
 <#
 -->
-<!-- 30 -->
+<!-- 44 -->
 ```verse
 # Valid: module scope
 MyModule := module:
@@ -1093,14 +2042,31 @@ TopLevelMessage<localizes> : message = "Valid"
 
 BadFunction():void =
     LocalMessage<localizes> : message = "Invalid"  # ERROR
+
+tooltip := class:
+    Text<public><localizes>:message := ""
+panel := class:
+    Tip:tooltip = tooltip{Text := Plus<localizes>:message = "+"}  # ERROR
 ```
 <!-- #> -->
+
+The second error in the example is the same rule in a less obvious
+place. The initializer of a class member is an expression, and a
+`<localizes>` definition written inside it, here to supply the `Text` of
+a nested object, is no more at module scope than one written in a
+function body. Define the message as a member or at module scope and
+refer to it by name.
+
+!!! note "Enforced from Fortnite 37.00"
+    Before 37.00 a `<localizes>` definition nested in the initializer of
+    a class member was accepted. A project uploaded before 37.00 keeps
+    that behaviour until it is uploaded again.
 
 #### Inheritance and Override
 
 Localized messages can be overridden in class hierarchies:
 
-<!-- 31 -->
+<!-- 45 -->
 ```verse
 base_ui := class:
     Title<localizes>:message = "Base Title"
@@ -1117,7 +2083,7 @@ Localize(derived_ui{}.Description) = "Base description"
 
 Localized messages can also be abstract:
 
-<!-- 32 -->
+<!-- 46 -->
 ```verse
 quest_base := class<abstract>:
     # Abstract message - must be implemented by subclasses
@@ -1129,6 +2095,26 @@ fetch_quest := class<final>(quest_base):
     TaskDescription<localizes><override> : message = "Collect 10 items"
 
 Localize(fetch_quest{}.TaskDescription) = "Collect 10 items"
+```
+
+Interfaces can declare localized messages on the same terms. A message
+with a default is inherited by every implementing class, and one without
+a default must be supplied by the class, using `<localizes>` together
+with `<override>`:
+
+<!-- 47 -->
+```verse
+has_label := interface:
+    # Inherited as written unless a class overrides it
+    Label<localizes>:message = "Unnamed"
+    # Abstract: every implementing class must provide it
+    Tooltip<localizes>:message
+
+lever := class(has_label):
+    Tooltip<localizes><override>:message = "Pull to open the gate"
+
+Localize(lever{}.Label) = "Unnamed"
+Localize(lever{}.Tooltip) = "Pull to open the gate"
 ```
 
 #### Restrictions and Errors
@@ -1153,7 +2139,7 @@ assert_semantic_error(3652, 3506, 3506):
     ExprMessage<localizes>(Name:string) : message = "{"Hello"}"    # expression
 <#
 -->
-<!-- 33 -->
+<!-- 48 -->
 ```verse
 BadMessage<localizes> := "Text"                                # no `: message`
 InvalidMessage<localizes> : message = "A" + "B"                # not a literal
@@ -1177,7 +2163,7 @@ assert:
     Localize(RefMessage("Hello")) = "Hello to \{GlobalName\}"
 <#
 -->
-<!-- 34 -->
+<!-- 49 -->
 ```verse
 GlobalName:string = "World"
 
@@ -1193,7 +2179,7 @@ Localize(RefMessage("Hello")) = "Hello to \{GlobalName\}"
 
 Localized messages support standard access specifiers:
 
-<!-- 35 -->
+<!-- 50 -->
 ```verse
 MyModule := module:
     PublicMessage<localizes><public> : message = "Public message"
@@ -1204,6 +2190,34 @@ MyModule := module:
 
 Localize(MyModule.PublicMessage) = "Public message"
 ```
+
+#### Joining Messages
+
+`Join` combines an array of messages into one message, placing a
+separator message between consecutive elements. The result is itself a
+`message`, so it is localized as a whole when it is finally passed to
+`Localize`, and the separator can be translated along with everything
+else. This is the supported way to build a list whose length is not known
+until the program runs:
+
+<!--versetest
+Sword<localizes>:message = "sword"
+Shield<localizes>:message = "shield"
+ListSeparator<localizes>:message = ", "
+
+assert:
+    Localize(Join(array{Sword, Shield}, ListSeparator)) = "sword, shield"
+<#
+-->
+<!-- 51 -->
+```verse
+Sword<localizes>:message = "sword"
+Shield<localizes>:message = "shield"
+ListSeparator<localizes>:message = ", "
+
+Localize(Join(array{Sword, Shield}, ListSeparator)) = "sword, shield"
+```
+<!-- #> -->
 
 #### Best Practices
 
@@ -1225,6 +2239,12 @@ Organization:
 - Use descriptive names that indicate message purpose
 - Consider using abstract base classes for message families
 
+The advice against fragments does not rule out lists. Where the parts
+really are independent items, such as the names in an inventory, keep each
+one a complete message and combine them with `Join` and a localized
+separator, rather than converting each to a string and concatenating the
+strings.
+
 <!--versetest
 # Good: Clear, complete, flexible
 PlayerJoined<localizes>(PlayerName:string, TeamName:string) : message =
@@ -1235,7 +2255,7 @@ PlayerJoined<localizes>(PlayerName:string, TeamName:string) : message =
 # JoinedSuffix<localizes>(Team:string) : message = "joined {Team}"
 <#
 -->
-<!-- 36 -->
+<!-- 52 -->
 ```verse
 # Good: Clear, complete, flexible
 PlayerJoined<localizes>(PlayerName:string, TeamName:string) : message =
@@ -1258,9 +2278,14 @@ access levels after publication can break compatibility:
   new commitments
 - Changing protected members affects the inheritance contract
 
-The `<castable>` specifier on classes has special compatibility
-requirements—once published, it cannot be added or removed, as this
-would affect the safety of dynamic casts throughout the codebase.
+The `<castable>` specifier on classes has no compatibility requirements
+of its own. It can be added to or removed from a published class or
+interface, because it no longer decides which classes a dynamic cast or a
+`castable_subtype` accepts; see [Castable](10_classes_interfaces.md#castable)
+and the catalog in [Code Evolution](18_evolution.md#special-attributes).
+The specifier that does carry a one-way commitment is `<final>`: a class
+published without it can never be sealed afterwards, while a final class
+may later be opened.
 
 When designing for long-term evolution, consider using internal access
 for members that might eventually become public. This allows you to
