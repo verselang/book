@@ -296,7 +296,7 @@ variable was chosen, so the `if` cannot stand on the left of an
 assignment as a way of choosing which variable to write. The same is
 true of the other constructs that yield the value of an inner
 expression: `case`, `block` and `profile`. Writing `set` through any
-of them is error 3509. Choose the variable with the control flow
+of them is a compile error. Choose the variable with the control flow
 instead, and put a `set` in each branch:
 
 <!--versetest
@@ -347,7 +347,7 @@ Right = array{9}
     `profile`, and then either silently dropped the assignment or, for
     an element such as `set (if ...)[0] = 9`, performed it. Projects
     uploaded before 44.10 keep that behaviour there. From 44.10 the
-    form is error 3509 everywhere, and the new VM has never accepted
+    form is a compile error everywhere, and the new VM has never accepted
     it.
 
 ### Handling Only Failures
@@ -826,7 +826,7 @@ first matching result from an iteration, use `first` instead of `for`
 (see [First Expressions](#first-expressions) below).
 
 More precisely, `break` belongs to `loop` and to nothing else. Written
-in a `for` that is not inside any `loop`, it is error 3581, a `break`
+in a `for` that is not inside any `loop`, it is an error, a `break`
 outside a breakable context. Written in a `for` that *is* nested in a
 `loop`, it compiles, but it does not mean "stop this `for`": it leaves
 the enclosing `loop`, abandoning the `for` and whatever follows it in
@@ -1093,7 +1093,7 @@ failable expressions works on it: it can be the condition of an `if`,
 the operand of `not`, or the left side of `or`, which supplies a
 default without any `if` at all. A `for` over the same empty array is
 different. It succeeds with an empty array, and using it as a
-condition is rejected, error 3513, because it cannot fail.
+condition is rejected because it cannot fail.
 
 <!--versetest
 assert_semantic_error(3513):
@@ -1153,12 +1153,12 @@ not first{X : Empty}
     Before 44.00 the compiler worked out whether a `first` could fail
     from its filters and its body alone, so a bare `first{X : Xs}` was
     treated as unable to fail. Using one as an `if` condition was
-    rejected with error 3513, and it was accepted in two places that
+    rejected for that reason, and it was accepted in two places that
     refuse failable expressions: the right-hand side of a `set` and the
     key of a `map{...}` literal. Projects uploaded before 44.00 keep
     that behaviour. From 44.00 every `first` is failable, the `if` form
     above is valid, and a `first` written directly as the right-hand
-    side of `set` or as a map key is error 3502; bind its result to a
+    side of `set` or as a map key is a compile error; bind its result to a
     name first and use the name.
 
 Since `first` requires `<decides>`, a common way to use it is to wrap
@@ -1232,7 +1232,7 @@ code. The restriction is not about where in a block the `return`
 stands: it may come early, in a branch of an `if` or in the body of a
 `for`, as the function above shows, as long as it is the last thing
 that branch does. Anything written after an unconditional `return` can
-never run, and the compiler says so with warning 2000, unreachable
+never run, and the compiler says so with a warning about unreachable
 code. The restriction that matters is about failure contexts, and it
 is described after the next example. These forms are all valid:
 
@@ -1266,14 +1266,14 @@ so `return` is only needed for early exits.
 A `return` must carry a value whenever the function has one to give.
 A bare `return` is for functions that return `void`; in a function
 with any other result type it provides nothing of that type and is
-error 3510.
+a compile error.
 
 What a `return` may never do is leave a failure context. A failure
 context is a region whose effects are provisional: they are kept if
 the region succeeds and rolled back if it fails (see
 [Failure](08_failure.md)). A `return` from the middle of such a region
 would exit the function before it is known which of the two will
-happen, so the compiler rejects it with error 3535. The condition of
+happen, so the compiler rejects it. The condition of
 an `if` is a failure context, as are a `for` filter and the inside of
 `option{...}`, so no `return` can be written in any of them. The
 *branches* of an `if` are not part of its condition, which is why the
@@ -1281,7 +1281,7 @@ early returns in the examples above are fine.
 
 The rule bites hardest in a function marked `<decides>`, because the
 whole body of such a function is a failure context. An early `return`
-anywhere in it is error 3535, even from a branch of an `if`. The body
+anywhere in it is that same error, even from a branch of an `if`. The body
 may still fail later on, and a result cannot be handed back before the
 function has finished deciding whether it succeeds. A `<decides>`
 function supplies its result the ordinary way, as the value of its
@@ -1315,7 +1315,7 @@ assert_semantic_error(3510):
 -->
 <!-- 61 -->
 ```verse
-# ERROR 3535: an early return out of the function's failure context
+# ERROR: an early return out of the function's failure context
 # Pick(X:int)<transacts><decides>:int =
 #     if (X = 0):
 #         return 1
@@ -1592,7 +1592,7 @@ The defer statement has important restrictions
 to ensure predictable behavior:
 
 1. **Cannot be empty:** Defer blocks must contain at least one
-   expression. An empty `defer {}` is reported with warning 2001, since
+   expression. An empty `defer {}` is reported with a warning, since
    a cleanup that does nothing is almost certainly a mistake.
 
 2. **Cannot be used as expression:** Defer cannot be used in positions
@@ -1669,4 +1669,4 @@ Doubled = 100.0
 The tag is a single string, written in parentheses after `profile`, or
 it is left out altogether along with the parentheses. Nothing else
 fits there: two tags, as in `profile("Physics", "Collision")`, or an
-empty pair of parentheses, `profile()`, are both error 3540.
+empty pair of parentheses, `profile()`, are both compile errors.
