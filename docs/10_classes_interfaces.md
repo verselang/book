@@ -2653,7 +2653,7 @@ assert_semantic_error(3678):
     container(t:type) := class<castable>:
         Value:t
 
-assert_semantic_error(3502):
+assert_semantic_error(3678):
     container(t:type) := class:
         Value:t
     Test()<decides>:void =
@@ -2967,9 +2967,10 @@ management transparently.
 <!--versetest
 player := string
 
-assert_semantic_error(3663):
-    not_final := class<persistable>:
+assert_semantic_error(3709):
+    saved := class<persistable>:
         Gold:int = 0
+    unsaved := class(saved) {}
 
 assert_semantic_error(3664):
     is_unique := class<final><persistable><unique>:
@@ -2991,8 +2992,11 @@ SavedInventories : weak_map(player, player_inventory) = map{}
 ```
 
 The `<persistable>` specifier enforces strict structural requirements
-to guarantee data integrity across versions. Classes must be `<final>`,
-because inheritance would complicate serialization schemas. They cannot be
+to guarantee data integrity across versions. A persistable class may extend
+another persistable class, but persistence has to run through the whole
+hierarchy: its superclass must be persistable, and so must every subclass.
+Before Fortnite 45.00 a persistable class had to be `<final>` and could not
+inherit at all. They cannot be
 `<unique>`, since identity-based equality does not survive serialization, and
 asking for both is rejected as well. Every data member must itself be
 persistable, which rules out `var` fields — a mutable member is reported as
