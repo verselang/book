@@ -37,7 +37,7 @@ Although `.` appears *between* `Player` and `Respawn` in `Player.Respawn()`, it 
 
 #### Spellings From Other Languages
 
-Verse spells several familiar operators differently from the C family of languages, and the parser rejects the borrowed spellings outright rather than guessing at a meaning. Equality is a single `=`, so `A == B` is a syntax error. The logical operators are the keywords `not`, `and` and `or`, so `!A`, `A && B` and `A || B` are syntax errors as well. A comment starts with `#`, which means that `A // B` is neither a comment nor an integer division. Each of these is reported as error 3100, and the fix is always to write the Verse spelling:
+Verse spells several familiar operators differently from the C family of languages, and the parser rejects the borrowed spellings outright rather than guessing at a meaning. Equality is a single `=`, so `A == B` is a syntax error. The logical operators are the keywords `not`, `and` and `or`, so `!A`, `A && B` and `A || B` are syntax errors as well. A comment starts with `#`, which means that `A // B` is neither a comment nor an integer division. Each of these is reported as a syntax error, and the fix is always to write the Verse spelling:
 
 <!--versetest
 assert_syntax_error(3100){"A == B"}
@@ -60,7 +60,7 @@ A = 1 and B = 2     # conjunction, where C writes A == 1 && B == 2
 A = 2 or B = 2      # disjunction, where C writes A == 2 || B == 2
 ```
 
-The parser also recognizes the words `over`, `when` and `while` between two expressions, as in `A over B`. No construct in the language uses them in that position yet, so each is rejected as unimplemented with error 3101.
+The parser also recognizes the words `over`, `when` and `while` between two expressions, as in `A over B`. No construct in the language uses them in that position yet, so each is rejected as unimplemented.
 
 ## Precedence
 
@@ -103,7 +103,7 @@ Steps := for (I := 1..2 * 2) { I }
 Steps = array{1, 2, 3, 4}       # the upper bound is 2 * 2
 ```
 
-A range has no associativity to speak of. It is not a value, so one range cannot be the bound of another, and `1..2..3` is rejected with error 3552.
+A range has no associativity to speak of. It is not a value, so one range cannot be the bound of another, and `1..2..3` is rejected by the compiler.
 
 The comparison operators are where Verse differs from most languages. They do not share one level: the six of them occupy four. `>` and `>=` bind most tightly, then `<` and `<=`, then `<>`, and finally `=`. The four ordering comparisons group right to left, while `<>` and `=` group left to right. Recall that a comparison which succeeds evaluates to its left operand; together with the right-to-left grouping, that is what makes a chain such as `0 <= X < 10` read the way a mathematician would expect. `X < 10` runs first and yields `X`, and then `0 <= X` is checked.
 
@@ -133,13 +133,13 @@ not 1 <> 2 <> 1      # (1 <> 2) <> 1, which is 1 <> 1
 1 < 2 <> 3           # (1 < 2) <> 3
 1 < 2 = 1            # (1 < 2) = 1
 
-# 1 < 3 > 2          # Error 3100: > cannot follow < without parentheses
-# 1 <> 2 < 3         # Error 3100: nor can an ordering comparison follow <>
+# 1 < 3 > 2          # Error: > cannot follow < without parentheses
+# 1 <> 2 < 3         # Error: nor can an ordering comparison follow <>
 ```
 
 The practical advice is to chain comparisons only in one direction, as in `Low <= X <= High` or `High >= X >= Low`. A chain that changes direction does not mean what it appears to mean. `3 > 1 < 2` asks whether 3 is less than 2, because `3 > 1` is evaluated first and yields 3. Written the other way round, `1 < 3 > 2` does not parse at all: the right operand of `<` may not be a `>` comparison, and the right operand of `<>` may not be an ordering comparison of either kind. When two different comparison operators meet, parentheses or `and` say what is meant.
 
-The grammar also reserves a level between the range and the comparisons for an infix `|` operator. It is not implemented, and `A | B` is error 3101.
+The grammar also reserves a level between the range and the comparisons for an infix `|` operator. It is not implemented, and `A | B` is rejected as unimplemented.
 
 Below the comparisons come the logical operators. `not` binds more loosely than any comparison and more tightly than `and`, which in turn binds more tightly than `or`. Definition and assignment bind more loosely still, so the whole of an expression to the right of `:=` or `set =` becomes the value. Loosest of all is the arrow `=>` that pairs a key with a value in a `map{}` literal and a pattern with a result in `case`:
 
@@ -166,7 +166,7 @@ Fallbacks := map{Empty[0] or 5 => Empty[0] or 6}
 Fallbacks = map{5 => 6}                 # (Empty[0] or 5) => (Empty[0] or 6)
 ```
 
-Outside `map{}` and `case` the arrow is reserved for function literals, which are not yet supported: `K := 1 => 2` is error 3502.
+Outside `map{}` and `case` the arrow is reserved for function literals, which are not yet supported: `K := 1 => 2` is a compile error.
 
 The associativity recorded for `=`, `and` and `or` is the parser's, and it has no observable consequence. `A = B = C` succeeds exactly when all three are equal however it is grouped, and `and` and `or` evaluate their operands from left to right and stop at the same point either way.
 
@@ -246,9 +246,9 @@ Items = array{1, 2, 3, 4, 5, 6, 7}
 # set Count /= 2  # Compile error!
 ```
 
-A compound assignment is always written with `set`. A bare `Score += 50`, as it would be spelled in most other languages, is a syntax error (3100), and so are bare `-=`, `*=` and `/=`. An assignment or definition whose right-hand side is missing altogether, such as `set Score +=` at the end of a line, is error 3104.
+A compound assignment is always written with `set`. A bare `Score += 50`, as it would be spelled in most other languages, is a syntax error, and so are bare `-=`, `*=` and `/=`. An assignment or definition whose right-hand side is missing altogether, such as `set Score +=` at the end of a line, is a syntax error as well.
 
-Spacing matters in one case. `set Score =-1` is valid and assigns `-1`, but the compiler issues warning 2301 for it, because an `=` immediately followed by a sign looks like a mistyped `set Score -= 1`. Put a space between the `=` and the sign, as in `set Score = -1`, and the warning goes away:
+Spacing matters in one case. `set Score =-1` is valid and assigns `-1`, but the compiler issues a warning for it, because an `=` immediately followed by a sign looks like a mistyped `set Score -= 1`. Put a space between the `=` and the sign, as in `set Score = -1`, and the warning goes away:
 
 <!--versetest
 assert_syntax_error(3100){"Score += 50"}
@@ -264,11 +264,11 @@ assert_valid_syntax{"set Score = -1"}
 <!-- 38 -->
 ```verse
 var Score:int = 100
-# Score += 50       # Error 3100: write set Score += 50
+# Score += 50       # Error: write set Score += 50
 set Score += 50
 Score = 150
 
-# set Score =-1     # Warning 2301: reads like a misspelled set Score -= 1
+# set Score =-1     # Warning: reads like a misspelled set Score -= 1
 set Score = -1
 Score = -1
 ```
@@ -281,7 +281,7 @@ the two's complement binary representation of integers.
 
 !!! note "Available from Fortnite 42.00"
     Before 42.00 the names `BitAnd`, `BitOr`, `BitXor` and `BitNot` are
-    not defined, and using one of them is error 3506.
+    not defined, and using one of them is reported as an unknown identifier.
 
 <!--versetest
 assert_valid:
@@ -375,7 +375,7 @@ brackets.
 
 !!! note "Available from Fortnite 44.00"
     Before 44.00 the names `BitShiftLeft` and `BitShiftRight` are not
-    defined, and using one of them is error 3506.
+    defined, and using one of them is reported as an unknown identifier.
 
 <!--versetest
 assert_valid:
@@ -687,7 +687,7 @@ AutoTyped := 42  # Inferred as int
 # Note: var requires explicit type - var X := value is not allowed
 ```
 
-A definition takes a single type annotation. Writing two, as in `Speed:int:float = 0`, is rejected with errors 3601 and 3549.
+A definition takes a single type annotation. Writing two, as in `Speed:int:float = 0`, is rejected, and the compiler reports two errors for it.
 
 The `set =` operator updates variable values:
 
@@ -884,8 +884,8 @@ the same way for `vec2` as it does for numbers.
 
 Only five operators can be overloaded: the binary arithmetic operators `+`,
 `-`, `*` and `/`, and prefix `-`. Every other operator name is reserved.
-Defining one is error 3514 ("Cannot use reserved identifier"), and calling
-one by name is error 3637. The reserved names include:
+Defining one is rejected with "Cannot use reserved identifier", and calling
+one by name is an error as well. The reserved names include:
 
 - the comparisons `operator'='`, `operator'<>'`, `operator'<'`,
   `operator'<='`, `operator'>'` and `operator'>='`
@@ -919,14 +919,14 @@ assert_semantic_error(3518, 3532):
 ```verse
 t := class{}
 
-# operator'<'(A:t, B:t)<transacts><decides>:void = {}   # Error 3514
-# operator'+='(A:t, B:t):void = {}                       # Error 3514
-# operator'and'(A:t, B:t):t = A                          # Error 3514
-# prefix'+'(A:t):t = A                                   # Error 3514
-# operator'dot'(A:t, B:t):int = 0                        # Error 3514
+# operator'<'(A:t, B:t)<transacts><decides>:void = {}   # Error
+# operator'+='(A:t, B:t):void = {}                       # Error
+# operator'and'(A:t, B:t):t = A                          # Error
+# prefix'+'(A:t):t = A                                   # Error
+# operator'dot'(A:t, B:t):int = 0                        # Error
 
 # Built-in operand types cannot be given a new meaning either
-# operator'+'(A:int, B:int):int = 42                     # Error 3532
+# operator'+'(A:int, B:int):int = 42                     # Error
 ```
 
 The last line shows that an overload cannot replace a built-in one. A
@@ -943,7 +943,7 @@ describes which types are comparable.
 Since `operator'+='` cannot be defined, `set X += Y` does not work for a
 type that only overloads `+`. The compound form is not rewritten into
 `set X = X + Y`; the compiler looks for an `operator'+='` that takes a
-reference, finds none, and reports error 3509. Write the assignment out
+reference, finds none, and reports an error. Write the assignment out
 in full instead:
 
 <!--versetest
@@ -960,7 +960,7 @@ money := struct{Cents:int}
 operator'+'(A:money, B:money):money = money{Cents := A.Cents + B.Cents}
 
 var Total:money = money{Cents := 100}
-# set Total += money{Cents := 50}        # Error 3509: no operator'+='
+# set Total += money{Cents := 50}        # Error: no operator'+='
 set Total = Total + money{Cents := 50}   # OK
 Total = money{Cents := 150}
 ```
@@ -991,20 +991,20 @@ Half := ratio{N := 1, D := 1} / 2      # in a failure context: OK
 Half = ratio{N := 1, D := 2}
 not (ratio{N := 1, D := 1} / 0)        # fails, so `not` succeeds
 
-# F(R:ratio):ratio = R / 2   # Error 3512: this division can fail
+# F(R:ratio):ratio = R / 2   # Error: this division can fail
 ```
 
 Because an overloaded operator is a function call, it is subject to the
 rules for calls. In particular, a data-member initializer may not call
 anything, so a field default can use the built-in `1 + 2` but not an
-overloaded `+` (error 3582).
+overloaded `+`, which the compiler rejects.
 
 ### Visibility
 
 An overload is found the same way as any other function: it must be
 visible where the operator is used. An overload declared `<internal>` in
 one module is ignored in another, even if the operand types are public,
-and `A + B` there fails with error 3509. A library that defines a public
+and `A + B` there fails to compile. A library that defines a public
 type with operators should mark the overloads `<public>` as well.
 
 ### Overloads Must Be Free Functions
@@ -1029,7 +1029,7 @@ point := class:
     X:int
     operator'+'(B:point):int = X + B.X
 
-# point{X := 1} + point{X := 2}          # Error 3509: no matching operator'+'
+# point{X := 1} + point{X := 2}          # Error: no matching operator'+'
 point{X := 1}.operator'+'(point{X := 2}) = 3   # OK: an ordinary method call
 ```
 
