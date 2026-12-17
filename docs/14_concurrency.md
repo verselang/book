@@ -230,9 +230,9 @@ simply run to completion at once and contribute their value to the result
 tuple. What the compiler does insist on is that at least two of the arms be
 async. A `sync` in which only one arm can suspend has nothing to overlap, so
 the compiler rejects it and suggests writing the arms in
-sequence instead. That is error 3538, the same error an immediate
+sequence instead. That is the same error an immediate
 expression gets wherever an async one is required. A `sync` written
-with a single arm is a different mistake with its own code, 3539:
+with a single arm is a different mistake with an error of its own:
 every one of these expressions except `branch` needs two or more arms
 before the question of what they do can even be asked.
 
@@ -249,7 +249,7 @@ assert_semantic_error(3539):
 ```verse
 JustOne()<suspends>:void =
     sync:
-        Fetch()      # ERROR 3539: a sync needs two or more arms
+        Fetch()      # ERROR: a sync needs two or more arms
 ```
 <!-- #> -->
 
@@ -588,7 +588,7 @@ spawn{RunSurvey()}
 Sum.Total = 10
 -->
 
-Using a name from another arm, or after the expression, is error 3506,
+Using a name from another arm, or after the expression, is an error,
 the ordinary unknown identifier.
 
 !!! note "Changed in Fortnite 31.00"
@@ -597,7 +597,7 @@ the ordinary unknown identifier.
     the whole expression, so `sync` with the arms `Found:int = Scan()` and
     `Probe()`, followed by a use of `Found`, compiled. Projects uploaded
     before 31.00 keep that behaviour; from 31.00 on the same code is
-    error 3506.
+    rejected as an unknown identifier.
 
 ### Returning from Concurrent Arms
 
@@ -830,7 +830,7 @@ Count.Started = 3
 
 The body of a `branch` is not a failure context. A failable expression
 written directly in it, such as indexing an array, has nowhere to fail
-to and is rejected with error 3512, exactly as it would be in the body
+to and is rejected, exactly as it would be in the body
 of the enclosing function. Give the failure a context of its own, with
 `if` or `or`, inside the branch:
 
@@ -930,9 +930,10 @@ spawn{SafeFailableWork()}  # Valid - failure handled inside
 
 The braces of a `spawn` hold exactly one thing, a single call of a
 `<suspends>` function. It is not a block of code. An immediate
-expression there, even one wrapped up as `spawn{block{1}}`, is error
-3538, and two calls separated by a comma, `spawn{G(), G()}`, are
-reported as error 3508, a wrong number of arguments. Work that takes
+expression there, even one wrapped up as `spawn{block{1}}`, is
+rejected because an async expression is required, and two calls
+separated by a comma, `spawn{G(), G()}`, are reported as a wrong
+number of arguments. Work that takes
 several steps goes into a function of its own, which is then spawned.
 
 <!--versetest
@@ -1121,7 +1122,7 @@ Trace.Finished?
 
 The queries are not yet open to creator code. All eight are declared
 `<epic_internal>`, as is `Cancel()`, so calling one from an ordinary project
-is rejected with error 3593, an invalid access. They are described here
+is rejected as an invalid access. They are described here
 because they are the vocabulary in which the behaviour of tasks is specified,
 and because the states exist whether or not a program can ask about them.
 
@@ -1874,7 +1875,7 @@ matches the provided arguments (:comparable)".
     but it is defined in the module `/Verse.org/Restricted` rather than in
     `/Verse.org/Concurrency`, and that module is not offered to creator
     code. Without `using { /Verse.org/Restricted }` the name `sticky_event`
-    is an unknown identifier, error 3506. The examples in this section are
+    is an unknown identifier. The examples in this section are
     compiled with that `using` in place.
 
 While basic events deliver each signal only to the tasks already waiting for it,
@@ -1962,10 +1963,10 @@ just changed?".
 
 !!! note "Available from Fortnite 43.00"
     Before 43.00 an `event(t)` could only be awaited: it had no
-    `Subscribe` method, and calling one was error 3506, an unknown member.
+    `Subscribe` method, and calling one was an error, an unknown member.
     From 43.00 every `event(t)` can be subscribed to as well. There is
     no separate `subscribable_event` type to reach for; that name is an
-    unknown identifier, also error 3506.
+    unknown identifier as well.
 
 Subscribing to an event implements the observer pattern,
 allowing multiple handlers to react to each signal. Unlike awaiting,
@@ -2384,7 +2385,7 @@ directly inside loop or for bodies, a restriction that prevents
 unbounded task accumulation. When you write a loop that might execute
 hundreds or thousands of times, allowing rush directly would
 create that many groups of background tasks, potentially overwhelming the
-system. The rejection is error 3552. The other concurrency expressions
+system. The compiler rejects the form outright. The other concurrency expressions
 are not restricted in this way: `sync` and `race` leave nothing running
 behind them, and `branch`, although it does, is accepted in a loop (see
 [The branch Expression](#the-branch-expression), which also notes how
