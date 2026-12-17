@@ -442,7 +442,77 @@ The `<converges>` specifier can be used on:
 - Abstract method signatures in classes and interfaces
 - Function signatures in type expressions
 
-Regular function implementations cannot use `<converges>`; it is allowed only on declarations in abstract contexts and on native functions.
+Regular function implementations cannot use `<converges>`; it is allowed only on declarations in abstract contexts and on native functions. Writing it on an ordinary function with a body is error 3565.
+
+There is one place where the distinction already has teeth: type
+expressions. The type written after a colon is evaluated by the
+compiler, which must be certain that the evaluation finishes, so a
+type expression may call only functions that are known to converge.
+An ordinary function is not, whatever its body looks like. A function
+that takes a type and returns a type, declared in the usual way as
+`slot_key(t:type)<computes>:type = t`, cannot be called where a type is
+expected: the call is error 3512, reported as a function with the
+`diverges` effect used in a context that does not allow it. Since
+`<converges>` cannot be written on such a function either, the form to
+use is the one without a return type, `slot_key(t:type) := t`. A
+definition of that shape is a type-level function, checked to be
+nothing more than a computation on types, and may be used in any type
+position.
+
+<!--versetest
+assert_valid<depends_on_library>:
+    vpackage(BeforeConverges, /TypeExprGate, ?UploadedAtFNVersion:=4409):
+        snippet:
+            p(t:type)<computes>:type = t
+            a := class:
+                Field:[p(int)]int = map{}
+assert_semantic_error<depends_on_library>(3512):
+    vpackage(AfterConverges, /TypeExprGate, ?UploadedAtFNVersion:=4410):
+        snippet:
+            p(t:type)<computes>:type = t
+            a := class:
+                Field:[p(int)]int = map{}
+assert_semantic_error(2000):
+    vpackage(BeforeReturnInType, /TypeExprGate, ?UploadedAtFNVersion:=4409):
+        snippet:
+            F():void = ?(return)
+assert_semantic_error(3534, 2000):
+    vpackage(AfterReturnInType, /TypeExprGate, ?UploadedAtFNVersion:=4410):
+        snippet:
+            F():void = ?(return)
+assert_semantic_error(3565):
+    Twice(X:int)<converges>:int = X * 2
+slot_key(t:type) := t
+inventory := class:
+    Slots:[slot_key(int)]int = map{}
+assert:
+    inventory{}.Slots.Length = 0
+<#
+-->
+<!-- 13 -->
+```verse
+# slot_key(t:type)<computes>:type = t   would be an error where it is used below
+
+slot_key(t:type) := t
+
+inventory := class:
+    Slots:[slot_key(int)]int = map{}
+
+inventory{}.Slots.Length = 0
+```
+<!-- #> -->
+
+For the same reason a type expression cannot contain a `return`. A
+`return` there would leave the enclosing function in the middle of
+working out a type, and it is rejected with error 3534.
+
+!!! note "Changed in Fortnite 44.10"
+    Before 44.10 type expressions were not held to this rule. A
+    `<computes>` function returning `type` could be called in a type
+    position, and a `return` inside a type expression drew only the
+    unreachable-code warning 2000. Projects uploaded before 44.10 keep
+    that behaviour. From 44.10 type expressions allow only converging
+    calls and reject `return`.
 
 
 <!-- TODO: write more -->
@@ -459,7 +529,7 @@ failure failure in a condition does not propagate to the enclosing
 function:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 14 -->
 ```verse
 SafeMod(A:int, B:int)<computes>:int =
     if (V:= Mod[A,B])  then V else 0
@@ -473,7 +543,7 @@ independently:
 GetNextTrack():int=0
 PlayTrack(:int)<suspends>:void={}
 -->
-<!-- 14 -->
+<!-- 15 -->
 ```verse
 Play()<suspends>:void =
         loop:
@@ -494,7 +564,7 @@ handled without `<decides>`:
 <!--versetest
 item:=struct{}
 -->
-<!-- 15 -->
+<!-- 16 -->
 ```verse
 TryGetItem(Items:[]item, Index:int):?item =
     option{Items[Index]}  # Array access might fail, option catches it
@@ -511,7 +581,7 @@ resource:=class{}
 DoAsyncWork():void={}
 GetResource()<transacts>:resource=resource{}
 -->
-<!-- 16 -->
+<!-- 17 -->
 ```verse
 AcquireResource()<transacts>:resource = GetResource()
 ReleaseResource(R:resource)<transacts>:void = {}
@@ -540,7 +610,7 @@ A function with **fewer effects** can be used where a function with
 **more effects** is expected. This is effect subtyping: a function that
 does less is compatible with a context that allows more:
 
-<!-- 17 -->
+<!-- 18 -->
 ```verse
 # Pure function with only computes
 PureAdd(X:int)<computes>:int = X + 1
@@ -580,7 +650,7 @@ assert_semantic_error(3509):
         X
     F20:type{_(:int)<computes>:int} = Validate20
 -->
-<!-- 18 -->
+<!-- 19 -->
 ```verse
 Validate(X:int)<computes><decides>:int =
     X > 0
@@ -602,7 +672,7 @@ assert_semantic_error(3509):
         C.Count
     F20:type{_(:c20)<computes>:int} = Increment20
 -->
-<!-- 19 -->
+<!-- 20 -->
 ```verse
 counter := class:
     var Count:int = 0
@@ -628,7 +698,7 @@ effects, the resulting expression has the union of all possible
 effects. This is *effect joining*: the compiler conservatively assumes
 the result might perform any effect that any branch could perform:
 
-<!-- 20 -->
+<!-- 21 -->
 ```verse
 Identity(X:int)<computes>:int = X
 
@@ -659,7 +729,7 @@ functions, not just `if`.
 
 Effect subtyping enables flexible function parameters:
 
-<!-- 21 -->
+<!-- 22 -->
 ```verse
 # Accepts any function that does not exceed <transacts><decides>
 ProcessValues(
@@ -682,7 +752,7 @@ ProcessValues(array{-1, 2, 3}, Positive) = array{2, 3}
 
 Effect subtyping makes function composition work naturally:
 
-<!-- 22 -->
+<!-- 23 -->
 ```verse
 PureFunction(X:int)<computes>:int = X + 1
 FailableFunction(X:int)<computes><decides>:int =
@@ -729,7 +799,7 @@ useful for ensuring that creating certain objects remains pure or has
 limited effects:
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 24 -->
 ```verse
 # Pure data structure - constructor has no effects
 vector3 := struct<computes>:
@@ -753,7 +823,7 @@ assert_semantic_error(3512):
 assert_semantic_error(3512):
     invalid_struct29 := struct<decides>{}
 -->
-<!-- 24 -->
+<!-- 25 -->
 ```verse
 # Valid effect specifiers for classes/interfaces/structs:
 valid_class := class<computes>{}
@@ -770,7 +840,7 @@ This restriction applies to the class/struct **declaration** itself.
 The archetype constructor `my_class{...}` cannot be failable or
 suspending. However, **constructor functions** can use `<decides>`:
 
-<!-- 25 -->
+<!-- 26 -->
 ```verse
 # The class declaration cannot be <decides>
 my_class := class:
@@ -805,7 +875,7 @@ assert_semantic_error(3512, 3512):
         block:
             set Counter = 1
 -->
-<!-- 26 -->
+<!-- 27 -->
 ```verse
 # Field initializers must use pure functions
 HelperFunction()<transacts>:int = 42
@@ -847,7 +917,7 @@ assert_semantic_error(3512):
     transacting31 := interface<transacts>{}
     invalid31 := class<computes>(transacting31){}
 -->
-<!-- 27 -->
+<!-- 28 -->
 ```verse
 # Interface with transacts effect
 transacting_interface := interface<transacts>{}
@@ -867,7 +937,7 @@ assert_semantic_error(3512):
     invalid_interface32 := interface<computes>:
         Instance:tc32 = tc32{}
 -->
-<!-- 28 -->
+<!-- 29 -->
 ```verse
 transacting_class := class<transacts>{}
 
@@ -906,7 +976,7 @@ weapon:=struct<computes>{Type:weapon_type,Damage:int}
 weapon_type:=enum:
     Sword
 -->
-<!-- 29 -->
+<!-- 30 -->
 ```verse
 # API promises it might read state
 GetDefaultWeapon()<reads>:weapon =
