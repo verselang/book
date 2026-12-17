@@ -803,69 +803,112 @@ parts of an entity, not the entity as a whole, that carry collision.
 <!-- no documentation in the engine source -->
 ## has_dynamics
 
-Implemented by things that take part in the physics simulation: mass, velocity,
-and the forces and impulses that change them.
+<!-- engine text:
+Gives access to the motion of the physics bodies of a mesh part.
+  * If the mesh part has more than one physics body, the functions treat the bodies as one aggregate body: a single body with their total mass, combined center of mass and combined inertia. Functions that read motion return the motion of the aggregate body. Functions that change motion give each body the change that it would have as part of the aggregate body.
+  * Bodies that are not joined together then move apart over time, but the instantaneous result is the same as for the aggregate body.
+  * The functions that change motion apply only the change that the call causes. They do not apply the forces that keep moving bodies together.
+  * Kinematic bodies are part of the aggregate body, with the mass and inertia that they would have if they were dynamic. The functions that change motion calculate the change for the whole aggregate body, but they change only the dynamic bodies. Kinematic bodies keep their own motion.
+  * A mesh part becomes physical when it first has collision or queries, or is made dynamic. It then stays physical while it is in the simulation. Before a mesh part is physical, the functions that read motion or mass return `NaN`, and the functions that change motion have no effect. The speed limits are kept, and apply when the mesh part becomes physical. This behavior may change in a future version.
+-->
 
-Like `has_collision`, each method delegates to the `mesh_part` behind `Self`. If
-there is no such part the call is quietly a no-op, or returns a zero value, so
-these are safe to call on something that turns out not to be simulated.
-
-<!-- no documentation in the engine source -->
 ## has_dynamics.ApplyLinearImpulse
 
-Adds an instantaneous change of momentum, in the direction and magnitude of
-`LinearImpulse`. Use this for a kick, a hit, a jump — a one-off event — where
-`ApplyForce` is for something sustained.
+<!-- engine text:
+Applies a linear impulse at the combined center of mass of this mesh part's physics bodies, in global space, in newton-seconds.
+  * If the mesh part has more than one physics body, divides the impulse between the bodies in proportion to their mass. Every body gets the same change in velocity, so the bodies do not start to rotate.
+  * The change in velocity is visible after the next simulation step.
+  * Has no effect on kinematic bodies. They are still part of the calculation.
+  * Rejects the call if any component of `LinearImpulse` is `NaN`, `Inf` or `-Inf`, or if the mesh part has more than one body and their total mass is too small for the physics engine to combine their mass properties, or if the values calculated for the physics bodies are not finite. A rejected call applies no impulse, and logs a warning.
+  * Has no effect if the mesh part has no physics body or is not yet physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.ApplyAngularImpulse
 
-Adds an instantaneous change of angular momentum, setting the body spinning
-about the axis of `AngularImpulse` in proportion to its magnitude.
+<!-- engine text:
+Applies an angular impulse to this mesh part's physics bodies, in global space, in newton-meter-seconds.
+  * The direction of `AngularImpulse` is the rotation axis.
+  * If the mesh part has more than one physics body, gives each body the change in motion that it would have as part of the aggregate body. The bodies start to rotate about their combined center of mass, and the velocity of that point does not change.
+  * The change in angular velocity is visible after the next simulation step.
+  * Has no effect on kinematic bodies. They are still part of the calculation.
+  * Rejects the call if any component of `AngularImpulse` is `NaN`, `Inf` or `-Inf`, or if the mesh part has more than one body and their total mass is too small for the physics engine to combine their mass properties or their combined inertia tensor is too close to singular to invert accurately, or if the values calculated for the physics bodies are not finite. A rejected call applies no impulse, and logs a warning.
+  * Has no effect if the mesh part has no physics body or is not yet physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.GetLinearVelocity
 
-The body's current velocity, in world space.
+<!-- engine text:
+Returns the linear velocity of this mesh part, in global space, in meters per second.
+  * If the mesh part has more than one physics body, returns the velocity of their combined center of mass. This is the mean of the body velocities, weighted by body mass.
+  * Returns `NaN` in all components if the mesh part has no physics body or is not yet physical, if it has more than one body and their total mass is too small for the physics engine to combine their mass properties, or if the result is not finite.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.SetLinearVelocity
 
-Replaces the body's velocity outright, rather than nudging it as an impulse
-would. Convenient for teleporting motion, but it discards momentum, so a body
-moved this way will not conserve energy in a collision the way a body pushed by
-an impulse does.
+<!-- engine text:
+Sets the linear velocity of this mesh part, in global space, in meters per second.
+  * If the mesh part has more than one physics body, sets the velocity of their combined center of mass. Every body gets the same change in velocity, so any rotation of the bodies does not change.
+  * If all bodies are dynamic, `GetLinearVelocity` returns the new velocity immediately, without waiting for a simulation step. If some bodies are kinematic, they keep their own velocity, so `GetLinearVelocity` returns a value that includes their velocity.
+  * Wakes the bodies if they are asleep.
+  * Has no effect on kinematic bodies. They are still part of the calculation.
+  * Rejects the call if any component of `NewLinearVelocity` is `NaN`, `Inf` or `-Inf`, or if the mesh part has more than one body and their total mass is too small for the physics engine to combine their mass properties, or if the values calculated for the physics bodies are not finite. A rejected call does not change the velocity, and logs a warning.
+  * Has no effect if the mesh part has no physics body or is not yet physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.GetAngularVelocity
 
-The body's current rate of rotation.
+<!-- engine text:
+Returns the angular velocity of this mesh part, in global space, in radians per second.
+  * The direction of the result is the rotation axis, and its length is the angular speed.
+  * If the mesh part has more than one physics body, treats the bodies as one aggregate body. The result is their total angular momentum about their combined center of mass, multiplied by the inverse of their combined inertia tensor about that point. If the bodies move together rigidly, this is the angular velocity that they share.
+  * Returns `NaN` in all components if the mesh part has no physics body or is not yet physical, if it has more than one body and their total mass is too small for the physics engine to combine their mass properties or their combined inertia tensor is too close to singular to invert accurately, or if the result is not finite.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.SetAngularVelocity
 
-Replaces the body's rate of rotation outright.
+<!-- engine text:
+Sets the angular velocity of this mesh part, in global space, in radians per second.
+  * The direction of `NewAngularVelocity` is the rotation axis, and its length is the angular speed.
+  * If the mesh part has more than one physics body, adds a rotation of the aggregate body about the combined center of mass of the bodies, so that the angular velocity of the aggregate body becomes `NewAngularVelocity`. The velocity of the combined center of mass does not change.
+  * If all bodies are dynamic, `GetAngularVelocity` returns the new angular velocity immediately, without waiting for a simulation step. If some bodies are kinematic, they keep their own velocities, so `GetAngularVelocity` returns a value that includes their motion.
+  * Wakes the bodies if they are asleep.
+  * Has no effect on kinematic bodies. They are still part of the calculation.
+  * Rejects the call if any component of `NewAngularVelocity` is `NaN`, `Inf` or `-Inf`, or if the mesh part has more than one body and their total mass is too small for the physics engine to combine their mass properties or their combined inertia tensor is too close to singular to invert accurately, or if the values calculated for the physics bodies are not finite. A rejected call does not change the angular velocity, and logs a warning.
+  * Has no effect if the mesh part has no physics body or is not yet physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.ApplyForce
 
-Adds a force, which acts over time rather than all at once. Applied once it has
-almost no visible effect; applied every tick it produces steady acceleration —
-thrust, wind, a tractor beam.
+<!-- engine text:
+Applies a force at the combined center of mass of this mesh part's physics bodies, in global space, in newtons.
+  * If the mesh part has more than one physics body, divides the force between the bodies in proportion to their mass. Every body gets the same acceleration, so the bodies do not start to rotate.
+  * The change in velocity is visible after the next simulation step.
+  * Has no effect on kinematic bodies. They are still part of the calculation.
+  * Rejects the call if any component of `Force` is `NaN`, `Inf` or `-Inf`, or if the mesh part has more than one body and their total mass is too small for the physics engine to combine their mass properties, or if the values calculated for the physics bodies are not finite. A rejected call applies no force, and logs a warning.
+  * Has no effect if the mesh part has no physics body or is not yet physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.ApplyTorque
 
-Adds a rotational force about the axis of `Torque`, accelerating the body's spin
-for as long as it keeps being applied.
+<!-- engine text:
+Applies a torque to this mesh part's physics bodies, in global space, in newton-meters.
+  * The direction of `Torque` is the rotation axis.
+  * If the mesh part has more than one physics body, gives each body the force and torque that give it the acceleration it would have as part of the aggregate body. The combined center of mass does not accelerate.
+  * The change in angular velocity is visible after the next simulation step.
+  * The forces and torques on the bodies depend only on `Torque`, and not on the existing motion of the bodies.
+  * Has no effect on kinematic bodies. They are still part of the calculation.
+  * Rejects the call if any component of `Torque` is `NaN`, `Inf` or `-Inf`, or if the mesh part has more than one body and their total mass is too small for the physics engine to combine their mass properties or their combined inertia tensor is too close to singular to invert accurately, or if the values calculated for the physics bodies are not finite. A rejected call applies no torque, and logs a warning.
+  * Has no effect if the mesh part has no physics body or is not yet physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## has_dynamics.GetMass
 
-The body's mass, which is what decides how much a given impulse or force moves
-it. Mass comes from the physics setup of the mesh part rather than from Verse.
+<!-- engine text:
+Returns the total mass of this mesh part's physics bodies, in kilograms.
+  * Returns `NaN` if the mesh part has no physics body or is not yet physical, or if the total mass is not finite.
+  * A future version may return the mass even if the mesh part has not been made physical.
+-->
 
-<!-- no documentation in the engine source -->
 ## KeyframedMovement.easing_function.Evaluate
 
 Maps a progress value to an eased one. Subclasses supply the curve;
@@ -1418,19 +1461,24 @@ When you need non-ASCII text, decode the string as a whole instead of
 promoting bytes one at a time.
 
 <!-- no documentation in the engine source -->
-## operator'char32.ToAsciiString'
+## operator'char32.ToChars'
 
-The name undersells it: this encodes any Unicode scalar as UTF-8, emitting
-between one and four `char` values, not just ASCII. It cannot fail, because a
-`char32` is always a valid scalar and no range check is needed, and it is the
-natural counterpart to `ToAsciiChar32`, which handles only the single-byte
-case.
+Encodes one Unicode scalar as UTF-8, written `C.ToChars()`, emitting between
+one and four `char` values. It cannot fail, because a `char32` is always a
+valid scalar and no range check is needed, and it is the natural counterpart
+to `ToAsciiChar32`, which handles only the single-byte case in the other
+direction.
+
+This is the operation that used to be called `ToAsciiString`. The behaviour
+did not change with the name: it never was limited to ASCII, which is why the
+old name was dropped.
 
 Since the result is `[]char` — that is, `string` — one character can lengthen
 a string by up to four elements. Any code tracking positions by index is
 tracking bytes, not characters.
 
 <!-- no documentation in the engine source -->
+
 ## operator'int.ToChar32'
 
 Written `N.ToChar32[]`: it is `<decides>`, so the square brackets are
@@ -1454,33 +1502,6 @@ and being wrong is undefined behaviour rather than a failure you can catch.
 
 The checked alternative is an ordinary type cast inside a failure context,
 which actually tests the value and fails when it does not match.
-
-<!-- no documentation in the engine source -->
-## PredictsGetDataValue
-
-Looks up a `@predicts` data member on an object by name at runtime and returns
-its current value. The name must correspond to a `predicts` var recorded on
-the object's class; if it does not, the implementation asserts rather than
-failing, so this is not a general reflection facility. Passing something that
-is neither an object nor a reference to one, or a null object, raises an
-internal runtime error.
-
-The lookup also has a side effect the signature gives no hint of: it marks the
-object's field dirty for prediction bookkeeping before the value is read. It
-is implemented only for the older VM — the VerseVM code generator has no entry
-for it at all.
-
-<!-- no documentation in the engine source -->
-## PredictsGetDataRef
-
-The same lookup, yielding a reference to the underlying property instead of a
-copy so that the caller can write through it. It shares its implementation
-with the value form, including the dirty-marking side effect.
-
-The reference it hands back is a BPVM-style reference rather than the kind
-used for array and map element access, which is the stated reason `predicts`
-vars of array type are not yet supported: the two reference mechanisms have
-not been unified.
 
 <!-- no documentation in the engine source -->
 ## Inf
@@ -1593,15 +1614,16 @@ Succeeds only for a JSON `null` and carries no payload, so it is purely a
 predicate: use it to distinguish an explicitly null field from a missing one,
 which `AsObject` reports by failing the map lookup instead.
 
-Worth knowing about the shape of this API as a whole: the corresponding
-`AsBool` accessor is commented out of the declaration, so JSON `true` and
-`false` are currently unreachable from Verse. All six accessors simply fail
-on a boolean, which makes a boolean field indistinguishable from a malformed
-one.
+Together with `AsBool`, which arrived in 45.00, this completes the set: every
+JSON kind now has an accessor that succeeds for it and for nothing else, so a
+value can be classified by trying them in turn. Uploads targeting earlier
+versions have no `AsBool`, and for them a boolean field is indistinguishable
+from a malformed one, since the other six accessors all fail on it.
 
 <!-- engine text:
 Retrieve an object value or fail if value is not null
 -->
+
 ## Parse
 
 Parses in strict mode: no comments, no trailing commas, no `NaN` or
@@ -1843,7 +1865,7 @@ everyone.
 <!-- engine text:
 Clears all debug draw from this debug_draw instance.
 -->
-## debug_draw.DrawSphere((/Verse.org/SpatialMath:)vector3,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,int=12,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+## debug_draw.DrawSphere(vector3,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,int=12,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 A wireframe sphere of latitude and longitude rings. `?NumSegments` — default
 `12`, clamped up to a minimum of 4 — controls both directions at once, so the
@@ -1858,7 +1880,8 @@ small enough to be easy to miss; `?Thickness` of `0.0` gives hairline lines.
 <!-- engine text:
 Draws a sphere at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawSphere((/UnrealEngine.com/Temporary/SpatialMath:)vector3,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,int=12,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawSphere(SpatialMath.vector3,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,int=12,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 An overload for the deprecated `/UnrealEngine.com/Temporary/SpatialMath`
 `vector3`. It is a plain Verse-level wrapper that converts the centre with
@@ -1869,7 +1892,8 @@ older callers keep compiling.
 <!-- engine text:
 Draws a sphere at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawBox((/Verse.org/SpatialMath:)vector3,(/Verse.org/SpatialMath:)rotation,(/Verse.org/SpatialMath:)vector3=(/Verse.org/SpatialMath:)vector3{Forward:=DefaultDebugDrawSize,Left:=DefaultDebugDrawSize,Up:=DefaultDebugDrawSize},color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawBox(vector3,rotation,vector3=vector3{Forward:=DefaultDebugDrawSize,Left:=DefaultDebugDrawSize,Up:=DefaultDebugDrawSize},color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 A twelve-line box wireframe. The important detail is that `?Extent` is a
 half-extent measured outward from `Center` along each axis, so the default of
@@ -1881,9 +1905,10 @@ The extent's components are named `Forward`, `Left` and `Up` here, matching
 `/Verse.org/SpatialMath`.
 
 <!-- engine text:
-Draws a box at the named location, and using the provided draw parameters
+Draws a box at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawBox((/UnrealEngine.com/Temporary/SpatialMath:)vector3,(/UnrealEngine.com/Temporary/SpatialMath:)rotation,(/UnrealEngine.com/Temporary/SpatialMath:)vector3=(/UnrealEngine.com/Temporary/SpatialMath:)vector3{X:=DefaultDebugDrawSize,Y:=DefaultDebugDrawSize,Z:=DefaultDebugDrawSize},color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawBox(SpatialMath.vector3,SpatialMath.rotation,SpatialMath.vector3=SpatialMath.vector3{X:=DefaultDebugDrawSize,Y:=DefaultDebugDrawSize,Z:=DefaultDebugDrawSize},color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload, converting centre, rotation and extent and
 forwarding to the `/Verse.org/SpatialMath` version. Note that here the extent's
@@ -1894,7 +1919,8 @@ overload.
 <!-- engine text:
 Draws a box at the named location, and using the provided draw parameters
 -->
-## debug_draw.DrawCapsule((/Verse.org/SpatialMath:)vector3,(/Verse.org/SpatialMath:)rotation,float=DefaultDebugDrawSize,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawCapsule(vector3,rotation,float=DefaultDebugDrawSize,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 Draws a capsule around `Center`, its axis along the rotated up direction, with
 a fixed sixteen sides — there is no segment count to tune. `?Height` is the
@@ -1911,7 +1937,8 @@ you want something recognisably capsule-shaped.
 <!-- engine text:
 Draws a capsule at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawCapsule((/UnrealEngine.com/Temporary/SpatialMath:)vector3,(/UnrealEngine.com/Temporary/SpatialMath:)rotation,float=DefaultDebugDrawSize,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawCapsule(SpatialMath.vector3,SpatialMath.rotation,float=DefaultDebugDrawSize,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload: it converts `Center` and `Rotation` and
 forwards to the `/Verse.org/SpatialMath` version, defaults and quirks included.
@@ -1920,7 +1947,8 @@ Prefer the other overload.
 <!-- engine text:
 Draws a capsule at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawCone((/Verse.org/SpatialMath:)vector3,(/Verse.org/SpatialMath:)vector3,float=DefaultDebugDrawSize,int=12,float=PiFloat/4.0,float=PiFloat/4.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawCone(vector3,vector3,float=DefaultDebugDrawSize,int=12,float=PiFloat/4.0,float=PiFloat/4.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 `Origin` is the apex and `Direction` the axis the cone opens along; `?Height`
 is its length along that axis. The two angles are full apex angles in radians,
@@ -1935,7 +1963,8 @@ around the rim.
 <!-- engine text:
 Draws a cone at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawCone((/UnrealEngine.com/Temporary/SpatialMath:)vector3,(/UnrealEngine.com/Temporary/SpatialMath:)vector3,float=DefaultDebugDrawSize,int=12,float=PiFloat/4.0,float=PiFloat/4.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawCone(SpatialMath.vector3,SpatialMath.vector3,float=DefaultDebugDrawSize,int=12,float=PiFloat/4.0,float=PiFloat/4.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload, converting both vectors and forwarding to
 the `/Verse.org/SpatialMath` version. Prefer the other overload.
@@ -1943,7 +1972,8 @@ the `/Verse.org/SpatialMath` version. Prefer the other overload.
 <!-- engine text:
 Draws a cone at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawCylinder((/Verse.org/SpatialMath:)vector3,(/Verse.org/SpatialMath:)vector3,int=12,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawCylinder(vector3,vector3,int=12,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 Unusually for this family, the cylinder is specified by its two end centres
 rather than a centre and a rotation, which makes it convenient for visualising
@@ -1955,7 +1985,8 @@ falls back to world up rather than failing.
 <!-- engine text:
 Draws a cylinder at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawCylinder((/UnrealEngine.com/Temporary/SpatialMath:)vector3,(/UnrealEngine.com/Temporary/SpatialMath:)vector3,int=12,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawCylinder(SpatialMath.vector3,SpatialMath.vector3,int=12,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload, converting both endpoints and forwarding to
 the `/Verse.org/SpatialMath` version. Prefer the other overload.
@@ -1963,7 +1994,8 @@ the `/Verse.org/SpatialMath` version. Prefer the other overload.
 <!-- engine text:
 Draws a cylinder at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawLine((/Verse.org/SpatialMath:)vector3,(/Verse.org/SpatialMath:)vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawLine(vector3,vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The cheapest primitive here — one line, and the unit every other shape is built
 out of. `?Thickness` is in centimetres and defaults to `0.0`, which draws a
@@ -1975,7 +2007,8 @@ time.
 <!-- engine text:
 Draws a line from Start to End locations, and using the provided draw parameters.
 -->
-## debug_draw.DrawLine((/UnrealEngine.com/Temporary/SpatialMath:)vector3,(/UnrealEngine.com/Temporary/SpatialMath:)vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawLine(SpatialMath.vector3,SpatialMath.vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload, converting both endpoints and forwarding to
 the `/Verse.org/SpatialMath` version. Prefer the other overload.
@@ -1983,7 +2016,8 @@ the `/Verse.org/SpatialMath` version. Prefer the other overload.
 <!-- engine text:
 Draws a line from Start to End locations, and using the provided draw parameters.
 -->
-## debug_draw.DrawPoint((/Verse.org/SpatialMath:)vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawPoint(vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 A single screen-facing dot. The parameter to watch is `?Thickness`, which is not
 a line width here — it is passed straight through as the point's size — and it
@@ -1998,7 +2032,8 @@ noticeably brighter as a point than as a line.
 <!-- engine text:
 Draws a point at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawPoint((/UnrealEngine.com/Temporary/SpatialMath:)vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawPoint(SpatialMath.vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload, converting the position and forwarding to the
 `/Verse.org/SpatialMath` version — including the zero default size. Prefer the
@@ -2007,7 +2042,8 @@ other overload.
 <!-- engine text:
 Draws a point at the named location, and using the provided draw parameters.
 -->
-## debug_draw.DrawArrow((/Verse.org/SpatialMath:)vector3,(/Verse.org/SpatialMath:)vector3,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawArrow(vector3,vector3,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 A `DrawLine` from `Start` to `End` plus a two-line arrowhead at the `End`,
 which makes it the natural choice for velocities, normals and aim directions —
@@ -2021,7 +2057,8 @@ the default of `25.0`. The head therefore grows very slowly, and you need
 <!-- engine text:
 Draws an arrow pointing from Start to End locations, and using the provided draw parameters.
 -->
-## debug_draw.DrawArrow((/UnrealEngine.com/Temporary/SpatialMath:)vector3,(/UnrealEngine.com/Temporary/SpatialMath:)vector3,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+## debug_draw.DrawArrow(SpatialMath.vector3,SpatialMath.vector3,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
 
 The deprecated-`vector3` overload, converting both endpoints and forwarding to
 the `/Verse.org/SpatialMath` version. Prefer the other overload.
@@ -2029,7 +2066,8 @@ the `/Verse.org/SpatialMath` version. Prefer the other overload.
 <!-- engine text:
 Draws an arrow pointing from Start to End locations, and using the provided draw parameters.
 -->
-## debug_draw.DrawText(string,(/Verse.org/SpatialMath:)vector3,color=DefaultDebugDrawColor,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration,float=DefaultDebugTextFontScale,logic=false)
+
+## debug_draw.DrawText(string,vector3,color=DefaultDebugDrawColor,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration,float=DefaultDebugTextFontScale,logic=false)
 
 The odd one out: text is not a line-batcher primitive but an entry in the
 player's HUD debug-text list, re-submitted every tick and drawn as flat screen
@@ -2045,7 +2083,8 @@ a label re-drawn every tick updates in place rather than accumulating.
 <!-- engine text:
 Draws a 3D text using the provided draw parameters.
 -->
-## debug_draw.DrawText(string,(/UnrealEngine.com/Temporary/SpatialMath:)vector3,color=DefaultDebugDrawColor,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration,float=DefaultDebugTextFontScale,logic=false)
+
+## debug_draw.DrawText(string,SpatialMath.vector3,color=DefaultDebugDrawColor,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration,float=DefaultDebugTextFontScale,logic=false)
 
 The deprecated-`vector3` overload, converting the position and forwarding to the
 `/Verse.org/SpatialMath` version. Prefer the other overload.
@@ -2053,6 +2092,7 @@ The deprecated-`vector3` overload, converting the position and forwarding to the
 <!-- engine text:
 Draws a 3D text using the provided draw parameters.
 -->
+
 ## log_level
 
 Selects the Unreal log verbosity the message is emitted at on the `LogVerse`
@@ -2213,7 +2253,7 @@ wart.
 <!-- engine text:
 Prints the current script call stack using the given log level.
 -->
-## Rotation_Deprecated:rotation
+## SpatialMath.rotation
 
 An opaque wrapper around Unreal's `FQuat` — four doubles, none of them
 exposed to Verse. Because the struct declares no members you cannot build
@@ -2236,7 +2276,8 @@ its yaw/pitch/roll or axis and angle yourself.
 <!-- engine text:
 An abstract representation of an orientation change in 3d-space.
 -->
-## MakeRotation
+
+## SpatialMath.MakeRotation
 
 The axis need not be unit length; it is normalised internally. If
 normalisation fails you get the identity rotation instead of a rotation
@@ -2257,7 +2298,8 @@ drop-in replacement.
 <!-- engine text:
 Makes a `rotation` from `Axis` and `AngleRadians` using a left-handed sign convention (e.g. a positive rotation around +Z takes +X to +Y). If `Axis.IsAlmostZero[]`, make the identity rotation.
 -->
-## Rotation_Deprecated:MakeRotationFromYawPitchRollDegrees(float,float,float)
+
+## SpatialMath.MakeRotationFromYawPitchRollDegrees
 
 Angles are in degrees, unlike almost everything else in this module.
 Internally this builds an Unreal `FRotator(Pitch, Yaw, Roll)` and converts
@@ -2282,7 +2324,8 @@ Makes a `rotation` by applying `YawRightDegrees`, `PitchUpDegrees`, and `RollClo
  * followed by a *roll* about the new X axis axis with a positive angle indicating a clockwise rotation when viewed along +X.
 Note that these conventions differ from `MakeRotation` but match `ApplyYaw`, `ApplyPitch`, and `ApplyRoll`.
 -->
-## Rotation_Deprecated:IdentityRotation()
+
+## SpatialMath.IdentityRotation
 
 Returns `FQuat::Identity`. Since it takes no arguments and is `<converges>`
 it is effectively a constant, and it is the default value of
@@ -2296,7 +2339,8 @@ returns `0.0` and `GetAxis` returns the `+X` axis.
 <!-- engine text:
 Makes the identity `rotation`.
 -->
-## Rotation_Deprecated:Distance(rotation,rotation)
+
+## SpatialMath.Distance
 
 Computed as `1.0 - Abs(DotProduct(Q1, Q2))` on the underlying unit
 quaternions, which works out to `1 - Abs(Cos(Angle/2))`. That makes it
@@ -2316,7 +2360,8 @@ Returns the 'distance' between `Rotation1` and `Rotation2`. The result will be b
  * `0.0`, representing equivalent rotations and
  * `1.0` representing rotations which are 180 degrees apart (i.e., the shortest rotation between them is 180 degrees around some axis).
 -->
-## AngularDistance
+
+## SpatialMath.AngularDistance
 
 Implemented by building the shortest rotation between the two arguments and
 asking for its angle, so the result is genuinely the smallest angle in
@@ -2333,7 +2378,8 @@ name.
 <!-- engine text:
 Returns the 'smallest angular distance' between `Rotation1` and `Rotation2` in radians.
 -->
-## ApplyPitch
+
+## SpatialMath.ApplyPitch
 
 Post-multiplies the delta onto `InitialRotation`, which is what makes it a
 local-frame operation: the pitch is taken about the body's own `+Y` axis
@@ -2351,7 +2397,8 @@ about their respective axes.
 <!-- engine text:
 Makes a `rotation` by applying `PitchUpRadians` of right-handed rotation around the local +Y axis to `InitialRotation`.
 -->
-## ApplyRoll
+
+## SpatialMath.ApplyRoll
 
 Post-multiplies a roll about the body's own `+X` axis, so it is applied
 after `InitialRotation` in the local frame, and the result is renormalised.
@@ -2365,7 +2412,8 @@ four share a sign convention that `MakeRotation` does not.
 <!-- engine text:
 Makes a `rotation` by applying `RollClockwiseRadians` of right-handed rotation around the local +X axis to `InitialRotation`.
 -->
-## ApplyYaw
+
+## SpatialMath.ApplyYaw
 
 Post-multiplies a yaw about the body's own `+Z` axis onto
 `InitialRotation`, in radians, renormalising the result. Unlike
@@ -2381,7 +2429,8 @@ keeps turning about the world vertical.
 <!-- engine text:
 Makes a `rotation` by applying `YawRightRadians` of left-handed rotation around the local +Z axis to `InitialRotation`.
 -->
-## ApplyWorldRotationX
+
+## SpatialMath.ApplyWorldRotationX
 
 Pre-multiplies the delta, so unlike `ApplyPitch`, `ApplyRoll` and
 `ApplyYaw` the axis is the fixed world `+X` and not a body axis:
@@ -2397,7 +2446,8 @@ differ.
 <!-- engine text:
 Makes a `rotation` by applying `AngleRadians` of left-handed rotation around the world +X axis to `InitialRotation`.
 -->
-## ApplyWorldRotationY
+
+## SpatialMath.ApplyWorldRotationY
 
 The world-space sibling of `ApplyPitch`: the delta is pre-multiplied about
 the fixed world `+Y` axis, so the result is `InitialRotation` followed by
@@ -2411,7 +2461,8 @@ well as changing the frame.
 <!-- engine text:
 Makes a `rotation` by applying `AngleRadians` of left-handed rotation around the world +Y axis to `InitialRotation`.
 -->
-## ApplyWorldRotationZ
+
+## SpatialMath.ApplyWorldRotationZ
 
 Pre-multiplies a rotation about the fixed world `+Z` axis, so
 `InitialRotation` is applied first and this turn is stacked on top of it in
@@ -2425,7 +2476,8 @@ vertical, because it is unaffected by any pitch or roll already present in
 <!-- engine text:
 Makes a `rotation` by applying `AngleRadians` of left-handed rotation around the world +Z axis to `InitialRotation`.
 -->
-## RotateBy
+
+## SpatialMath.RotateBy
 
 Composition, ordered so that `InitialRotation` is applied first and
 `AdditionalRotation` second — the native code reverses the quaternion
@@ -2443,7 +2495,8 @@ application order.
 <!-- engine text:
 Makes a `rotation` by composing `AdditionalRotation` to `InitialRotation`.
 -->
-## UnrotateBy
+
+## SpatialMath.UnrotateBy
 
 Pre-multiplies the inverse of `RotationToRemove`, which cancels a rotation
 that was applied after `InitialRotation` — the exact undo of
@@ -2459,7 +2512,8 @@ construct in this module is normalised.
 <!-- engine text:
 Makes a `rotation` by composing the inverse of `RotationToRemove` from `InitialRotation`. such that InitialRotation = RotateBy(UnrotateBy(InitialRotation, RotationToRemove), RotationToRemove). This is equivalent to RotateBy(InitialRotation, InvertRotation(RotationToRemove))
 -->
-## Rotation_Deprecated:GetYawPitchRollDegrees()
+
+## SpatialMath.GetYawPitchRollDegrees
 
 Returns a three-element `[]float`, so every read is a failable array index
 and you need a failure context to get at the numbers. The module's own
@@ -2483,7 +2537,8 @@ Makes an `[]float` with three elements:
  * *roll* degrees of `rotation`
 using the conventions of `MakeRotationFromYawPitchRollDegrees`.
 -->
-## Rotation_Deprecated:GetAxis()
+
+## SpatialMath.GetAxis
 
 Always returns a unit vector. When the quaternion's vector part has a
 squared length below `1.0e-8` — a rotation of essentially nothing — there
@@ -2500,7 +2555,8 @@ this axis rather than the equivalent short rotation about its opposite.
 Makes a `vector3` from the axis of `rotation`.
 If `rotation` is nearly identity, this will return the +X axis. See also `GetAngle`.
 -->
-## GetAngle
+
+## SpatialMath.GetAngle
 
 Computed as `2 * Acos(W)` on the underlying quaternion, so the result is in
 radians and never negative, but it ranges over `[0.0, 2*PiFloat]` rather
@@ -2515,7 +2571,8 @@ shortest arc first. Use `GetAxis` for the matching axis.
 <!-- engine text:
 Returns the radians of `rotation` around the axis of `rotation`. See also `GetAxis`.
 -->
-## MakeShortestRotationBetween(rotation,rotation)
+
+## SpatialMath.MakeShortestRotationBetween(rotation,rotation)
 
 Negates `FinalRotation`'s quaternion when its dot product with
 `InitialRotation` is negative — the standard shortest-arc fix for the
@@ -2533,7 +2590,8 @@ Makes the smallest angular `rotation` from `InitialRotation` to `FinalRotation` 
 `InitialRotation.RotateBy(MakeShortestRotationBetween(InitialRotation, FinalRotation)) = FinalRotation` and
 `MakeShortestRotationBetween(InitialRotation, FinalRotation)?.GetAngle()` is as small as possible.
 -->
-## Rotation_Deprecated:MakeShortestRotationBetween(vector3,vector3)
+
+## SpatialMath.MakeShortestRotationBetween(vector3,vector3)
 
 Neither vector needs to be unit length; the implementation scales by
 `Sqrt(LengthSquared(A) * LengthSquared(B))`, so magnitudes cancel out. Only
@@ -2552,7 +2610,8 @@ Makes the smallest angular `rotation` from `InitialVector` to `FinalVector` such
 `InitialVector.RotateBy(MakeShortestRotationBetween(InitialVector, Vector)) = FinalVector` and
 `MakeShortestRotationBetween(InitialVector, FinalVector)?.GetAngle()` is as small as possible.
 -->
-## MakeComponentWiseDeltaRotation
+
+## SpatialMath.MakeComponentWiseDeltaRotation
 
 This is not a geometric difference between two rotations, and it is worth
 being blunt about that. Both arguments are converted to Unreal `FRotator`s,
@@ -2571,7 +2630,8 @@ separable. There is no equivalent in `/Verse.org/SpatialMath`.
 Makes a new `rotation` from the component wise subtraction of the Euler angle components in `RotationA` by 
 the Euler angle components in `RotationB` and ensures the returned value is normalized.
 -->
-## Rotation_Deprecated:Slerp(rotation,rotation,float)
+
+## SpatialMath.Slerp
 
 The `<decides>` effect is doing real work here: the native code checks
 `0.0 <= Parameter <= 1.0` up front and simply produces nothing if the
@@ -2590,7 +2650,8 @@ indistinguishable from a true slerp at that separation.
 <!-- engine text:
 Used to perform spherical linear interpolation between `From` (when `Parameter = 0.0`) and `To` (when `Parameter = 1.0`). Expects that `0.0 <= Parameter <= 1.0`.
 -->
-## RotateVector
+
+## SpatialMath.RotateVector
 
 A quaternion-vector rotation, so it preserves length up to floating-point
 error and is equally suitable for directions and for positions about the
@@ -2604,7 +2665,8 @@ in the same left-to-right application order as chained rotations.
 <!-- engine text:
 Makes a `vector3` by applying `Rotation` to `Vector`.
 -->
-## UnrotateVector
+
+## SpatialMath.UnrotateVector
 
 Applies the inverse rotation, which in practice is the world-to-local
 direction: given a `vector3` in world space and the object's `rotation`,
@@ -2618,7 +2680,8 @@ this hands you the vector in the object's own axes. It calls Unreal's
 <!-- engine text:
 Makes a `vector3` by applying the inverse of `Rotation` to `Vector`.
 -->
-## Rotation_Deprecated:Invert()
+
+## SpatialMath.Invert
 
 Implemented as the quaternion conjugate — three sign flips and nothing
 else — which is exact and cheap, and is the true inverse because every
@@ -2633,7 +2696,8 @@ identity it is reaching for is
 <!-- engine text:
 Makes a `rotation` by inverting `Rotation` such that `ApplyRotation(Rotation, Rotation.Invert())) = IdentityRotation`.
 -->
-## Rotation_Deprecated:IsFinite()
+
+## SpatialMath.IsFinite
 
 Tests the four components of the underlying quaternion, not any derived
 axis or Euler angles, and returns the rotation itself on success so you can
@@ -2650,7 +2714,8 @@ guard at all.
 <!-- engine text:
 Returns `Rotation` if it does not contain `NaN`, `Inf` or `-Inf`.
 -->
-## Transform_Deprecated:transform
+
+## SpatialMath.transform
 
 Scale, then rotation, then translation, applied in that order — the same
 decomposition as Unreal's `FTransform`, which is what it converts to
@@ -2669,7 +2734,8 @@ for composing two `transform`s and no inverse; the successor in
 <!-- engine text:
 A combination of scale, rotation, and translation, applied in that order.
 -->
-## Transform_Deprecated:transform.Scale
+
+## SpatialMath.transform.Scale
 
 A component-wise multiplier applied to a vector in the transform's own
 axes, before the rotation. Defaults to `vector3{X:=1.0, Y:=1.0, Z:=1.0}`.
@@ -2687,7 +2753,8 @@ the two modules — use the scalar form for scales.
 <!-- engine text:
 The scale of this `transform`.
 -->
-## Transform_Deprecated:transform.Rotation
+
+## SpatialMath.transform.Rotation
 
 Defaults to `IdentityRotation()`. Applied after `Scale` and before
 `Translation`, so a non-uniform scale is stretched along the transform's
@@ -2702,7 +2769,8 @@ unchanged.
 <!-- engine text:
 The rotation of this `transform`.
 -->
-## Transform_Deprecated:transform.Translation
+
+## SpatialMath.transform.Translation
 
 Applied last, after scale and rotation, in the coordinates of whatever
 space the transform is expressed in. Defaults to the origin.
@@ -2715,7 +2783,8 @@ translation yourself or rotate with `RotateVector` instead.
 <!-- engine text:
 The location of this `transform`.
 -->
-## vector2
+
+## UI.vector2
 
 A pair of doubles named `X` and `Y`, both defaulting to `0.0`, backed
 natively by Unreal's `FVector2D` conventions. It is `<computes>` and
@@ -2733,20 +2802,28 @@ components exactly, bit pattern for bit pattern, so vectors that merely
 agree to within rounding are not equal — use `IsAlmostEqual` with a
 tolerance you choose.
 
+The type now lives in `/UnrealEngine.com/Temporary/UI`. The name
+`vector2` in `/UnrealEngine.com/Temporary/SpatialMath` is a deprecated alias
+for it, so existing code compiles with a warning and the two names denote one
+type.
+
 <!-- engine text:
 2-dimensional vector with `float` components.
 -->
-## vector2.X
+
+## UI.vector2.X
 
 The first component, conventionally the horizontal one.
 
 <!-- no documentation in the engine source -->
-## vector2.Y
+
+## UI.vector2.Y
 
 The second component, conventionally the vertical one.
 
 <!-- no documentation in the engine source -->
-## vector2i
+
+## UI.vector2i
 
 A pair of integers, `X` and `Y`, stored natively as `int64` and defaulting
 to `0`. `<computes>` and `<persistable>`, and the natural type for grid
@@ -2761,22 +2838,28 @@ length — the source has an outstanding TODO for the missing operators.
 `ToVector2i` truncates a `vector2` component-wise and fails if either
 component cannot be converted.
 
+Like `vector2`, it is declared in `/UnrealEngine.com/Temporary/UI`, and the
+`/UnrealEngine.com/Temporary/SpatialMath` name is a deprecated alias.
+
 <!-- engine text:
 2-dimensional vector with `int` components.
 -->
-## vector2i.X
+
+## UI.vector2i.X
 
 The first component, conventionally the horizontal one. Being an `int`, a
 `vector2i` names a cell rather than a position — a pixel, a tile, a grid
 coordinate — where `vector2` names a point that can lie between them.
 
 <!-- no documentation in the engine source -->
-## vector2i.Y
+
+## UI.vector2i.Y
 
 The second component, conventionally the vertical one.
 
 <!-- no documentation in the engine source -->
-## Vector3_Deprecated:vector3
+
+## SpatialMath.vector3
 
 Three doubles named `X`, `Y` and `Z` that map straight onto Unreal's
 `FVector` with no transformation whatsoever: `X` forward, `Y` right, `Z`
@@ -2800,7 +2883,8 @@ vector, whereas the newer one divides unconditionally and will hand you
 <!-- engine text:
 3-dimensional vector with `float` components.
 -->
-## vector3.X
+
+## SpatialMath.vector3.X
 
 Unreal's `X` axis, forward, passed through natively with no sign change.
 Defaults to `0.0` and is `@editable`, so it appears in the editor's details
@@ -2810,7 +2894,8 @@ The corresponding axis in `/Verse.org/SpatialMath` is `Forward`, with the
 same sign.
 
 <!-- no documentation in the engine source -->
-## vector3.Y
+
+## SpatialMath.vector3.Y
 
 Unreal's `Y` axis, which points to the right in Unreal's left-handed basis.
 Defaults to `0.0` and is `@editable`. This is the component that changes
@@ -2819,7 +2904,8 @@ the negation of this value; if you copy a `Y` into a `Left` by hand rather
 than using `FromVector3`, you will mirror the vector.
 
 <!-- no documentation in the engine source -->
-## vector3.Z
+
+## SpatialMath.vector3.Z
 
 Unreal's `Z` axis, up. Defaults to `0.0` and is `@editable`. It survives
 the move to `/Verse.org/SpatialMath` unchanged as `Up`, sign and all. This
@@ -2828,6 +2914,7 @@ is the component that `LengthXY`, `LengthSquaredXY`, `DistanceXY` and
 distances between two points at different heights.
 
 <!-- no documentation in the engine source -->
+
 ## modifier
 
 A single-method interface: given a `t`, return a possibly modified `t`.
@@ -2845,83 +2932,58 @@ Implemented by classes to provide a method for modification evaluation.
 -->
 ## modifier_stack
 
-Entries are held in an array kept sorted by position, and that array is
+Entries are held in an array in the order they were added, and that array is
 `@replicated`, so a stack is a networked, server-authoritative structure
-whose composition propagates to clients rather than a local convenience.
+whose composition propagates to clients and not a local convenience.
 
-Positions are `rational` rather than `int` precisely so that you can always
-insert between two existing entries without renumbering anything — there is
-always another rational between any two. They are stored exactly as supplied,
-deliberately not reduced, so that a position read back matches what was
-passed in; comparison reduces and sign-normalises first and then cross
-multiplies, so ordering is exact rather than floating point.
+Order of application is order of insertion. Earlier versions let each entry
+carry a `rational` position so that a modifier could be slotted between two
+others; that is gone, together with `FirstPosition` and `LastPosition`, and
+the only public way in is `AddModifier`, which appends. The engine keeps a
+prepend for its own use, but creator code that needs one modifier to act
+before another has to add them in that order, or group them.
 
-Because the class implements `modifier(t)`, a stack is also a modifier, and
-nesting stacks is how you express priority bands.
+Grouping is the remaining way to express priority bands: because the class
+implements `modifier(t)`, a stack is also a modifier, and a whole stack can be
+added to another as a single entry whose internal order is its own business.
 
 <!-- engine text:
 Modifier stacks provide an ordered application of modifiers.
 -->
+
 ## modifier_stack.Evaluate
 
-Threads `InValue` through every entry in ascending position order, each
-modifier seeing the previous one's output; an empty stack returns `InValue`
-unchanged. Nothing is memoised — every call re-runs the whole chain, which is
-exactly why `modifier.Evaluate` is confined to `<reads>`.
+Threads `InValue` through every entry from first added to last, each modifier
+seeing the previous one's output; an empty stack returns `InValue` unchanged.
+Nothing is memoised — every call re-runs the whole chain, which is exactly why
+`modifier.Evaluate` is confined to `<reads>`.
 
-The traversal is written as recursion rather than iteration, one Verse frame
-per entry, terminating when the index runs past the end of the array. Deep
-stacks therefore cost proportional call depth as well as time, which is worth
+The traversal is written as recursion, not iteration, one Verse frame per
+entry, terminating when the index runs past the end of the array. Deep stacks
+therefore cost proportional call depth as well as time, which is worth
 remembering if a stack is driven from a per-frame update.
 
 <!-- engine text:
-Returns a t which is the input evaluated against each modifier in the stack, executed in position order.
+Returns a t which is the input evaluated against each modifier in the stack, executed in stack order.
 -->
+
 ## modifier_stack.AddModifier
 
-Inserts into sorted position, placing a new entry *after* any already sitting
-at the same position — so among equal positions insertion order is evaluation
-order, and the most recently added modifier has the last word. Prepending and
-appending are recognised by comparing against the cached first and last
-positions and cost nothing to locate; an insertion strictly inside the
-occupied range is a linear scan plus an array shift.
+Appends, so the new modifier sees the output of every modifier already in the
+stack and has the last word. There is no position argument any more and no
+deduplication: adding the same modifier object twice creates two entries, and
+it runs twice per evaluation.
 
 The returned `cancelable` is the only handle for removal, so keep it if the
 modifier is not meant to live for ever. `Cancel` unlinks that one entry and
-recomputes the cached bounds; calling it a second time is harmless, because
-it simply finds no matching entry.
+leaves the relative order of the others alone; calling it a second time is
+harmless, because it simply finds no matching entry.
 
 <!-- engine text:
-Insert a Modifier at Position in the stack.
-If multiple modifiers are added at the same position, they are applied such that the most recently added is the last evaluated.
+Add a Modifier to the end of the stack, so it is evaluated after all existing modifiers.
 Returns a cancelable which can be used to remove Modifier from the stack.
 -->
-## modifier_stack.FirstPosition
 
-A cached copy of the position of the entry at index zero, maintained as
-modifiers are added and removed, rather than a value computed on demand.
-
-The wrinkle is the empty case: when the last entry leaves, this resets to the
-default `rational` value of zero, which is indistinguishable from a stack
-that genuinely holds a modifier at position zero. If the difference matters,
-test emptiness separately. The value returned is the exact rational passed to
-`AddModifier`, not a reduced form of it.
-
-<!-- engine text:
-Returns the current first position in the stack. If the stack is empty, this is the default position (0).
--->
-## modifier_stack.LastPosition
-
-The mirror of `FirstPosition`: the position of the final entry, cached and
-maintained in step with insertions and removals, and reset to zero when the
-stack empties. Together the two bound the occupied range, which is what makes
-"apply this after everything currently registered" expressible — pass any
-position greater than `LastPosition`. As with `FirstPosition`, zero means
-either "empty" or "one modifier at zero".
-
-<!-- engine text:
-Returns the current last position in the stack. If the stack is empty, this is the default position (0).
--->
 ## StickyEvent:sticky_event(type)
 
 A latch rather than a doorbell. Signal it once and it stays signalled: the
@@ -3068,8 +3130,9 @@ is already a member signals `MemberInfoChangeEvent` instead, so a subscriber
 that only listens here will see each agent at most once per membership.
 
 <!-- engine text:
-Signalled whenever an agent successfully joins this agent group.Passes in the agent that joined along with their member_info.
+Signalled whenever an agent successfully joins this agent group. Passes in the agent that joined along with their member_info.
 -->
+
 ## agent_group_interface.RemoveMemberEvent
 
 The payload carries the `member_info` that was in force at the moment of
@@ -3083,8 +3146,9 @@ triggered by a player disconnecting. It fires only when someone calls
 `RemoveMember`, and only when there was in fact a member to remove.
 
 <!-- engine text:
-Signalled whenever an agent successfully leaves this agent group.Passes in the agent that left along with their member_info.
+Signalled whenever an agent successfully leaves this agent group. Passes in the agent that left along with their member_info.
 -->
+
 ## agent_group_interface.MemberInfoChangeEvent
 
 Fires when an agent who is already a member is given a fresh `member_info`
@@ -3098,8 +3162,9 @@ read it out of `GetMemberMap` before the change, or keep it from the
 `AddMemberEvent` or earlier `MemberInfoChangeEvent` that delivered it.
 
 <!-- engine text:
-Signalled whenever the MemberInfo class is re-instantiated for a given agent.Passes in the agent that was updated along with their new member_info.
+Signalled whenever the MemberInfo class is re-instantiated for a given agent. Passes in the agent that was updated along with their new member_info.
 -->
+
 ## agent_group
 
 A concrete group: a `[agent]member_info` map plus the three events, with
@@ -3117,8 +3182,9 @@ membership is driven from native code; its public API is exposed as
 if you build your own group and do not want callers mutating it.
 
 <!-- engine text:
-An agent group is defined as a set of agents that share a common ownership.This class stores agents and specific information about each member via the member_info type provided.
+An agent group is defined as a set of agents that share a common ownership. This class stores agents and specific information about each member via the member_info type provided.
 -->
+
 ## agent_group.GetMemberMap
 
 Hands back the group's backing map directly. Because Verse maps are values,
@@ -3152,8 +3218,9 @@ native code specifically to escape the rollback discipline that a
 un-run if the surrounding transaction later rolls back.
 
 <!-- engine text:
-Attempt to add the given agent to this agent group.This function returns a result that will either succeed or return an error.
+Adds `Agent` to this agent group with `MemberInfo`, and signals `AddMemberEvent`. If `Agent` is already a member, replaces its member info with `MemberInfo` and signals `MemberInfoChangeEvent`. Returns `void` if the add or replacement is successful, or an error if it fails.
 -->
+
 ## agent_group.RemoveMember
 
 Idempotent by design: removing an agent who is not a member is not an error,
@@ -3168,8 +3235,9 @@ always empty; writing the branch anyway costs little and guards against that
 changing.
 
 <!-- engine text:
-Attempt to remove the given agent from this agent group.This function returns a result that will either succeed or return an error.
+Attempt to remove the given agent from this agent group. This function returns a result that will either succeed or return an error.
 -->
+
 ## agent_group.AddMemberEvent
 
 One event object per group instance, so subscriptions are scoped to the group
@@ -3184,8 +3252,9 @@ subscribers were reached. Do not treat a successful `AddMember` as proof that
 your callback ran.
 
 <!-- engine text:
-Signalled whenever an agent successfully joins this agent group.Passes in the agent that joined along with their member_info.
+Signalled whenever an agent successfully joins this agent group. Passes in the agent that joined along with their member_info.
 -->
+
 ## agent_group.RemoveMemberEvent
 
 Raised from `RemoveMember`, and only when an agent was actually removed, with
@@ -3197,8 +3266,9 @@ a subscription outlives the individual memberships it reports on. Cancel it
 when the observer goes away rather than relying on the group being collected.
 
 <!-- engine text:
-Signalled whenever an agent successfully leaves this agent group.Passes in the agent that left along with their member_info.
+Signalled whenever an agent successfully leaves this agent group. Passes in the agent that left along with their member_info.
 -->
+
 ## agent_group.MemberInfoChangeEvent
 
 Raised when `AddMember` is called for an agent that is already a member, i.e.
@@ -3212,8 +3282,9 @@ failure to deliver is silently swallowed rather than reported through the
 `result` of `AddMember`.
 
 <!-- engine text:
-Signalled whenever the MemberInfo class is re-instantiated for a given agent.Passes in the agent that was updated along with their new member_info.
+Signalled whenever the MemberInfo class is re-instantiated for a given agent. Passes in the agent that was updated along with their new member_info.
 -->
+
 ## add_member_error
 
 The declared error type of `agent_group.AddMember`, and nothing more: it is
@@ -3337,11 +3408,6 @@ comes from `light_component`.
 <!-- engine text:
 A `capsule_light_component` emits light in all directions into the scene from a capsule shaped source with a specified radius and length. A radius and length of 0 makes it a point light. You can use these
 to simulate any kind of light sources that emit in all directions and need an elongated source shape, such as a long light bulb.
--->
-## capsule_light_component.OnAddedToSceneInternal
-
-<!-- engine text:
-component interface
 -->
 ## capsule_light_component.Intensity
 
@@ -3550,11 +3616,11 @@ that yields nothing.
 The count can exceed the number of physical intersections. The converter emits
 one hit per *target* `mesh_part` it can resolve for a result, and a single
 part-less hit when it can resolve none, so two hits may differ only in their
-`TargetMeshHit`. Results whose component belongs to no entity — plain UE actors
+`TargetMeshHandle`. Results whose component belongs to no entity — plain UE actors
 with no SceneGraph presence — are dropped before you see them.
 
-Read a hit through `SourceMeshHit` and `TargetMeshHit`. The component and volume
-fields are the original, pre-`mesh_hit` shape of this struct, and the volumes in
+Read a hit through `SourceMeshHandle` and `TargetMeshHandle`. The component and volume
+fields are the original, pre-handle shape of this struct, and the volumes in
 particular have never carried real data.
 
 <!-- engine text:
@@ -3565,10 +3631,10 @@ The results of an overlap query. See entity.FindOverlapHits(). We will get one o
 Set for a query that started from something in the scene, and `false` for a
 query built from a bare shape — `FindOverlapHits(GlobalTransform, Volume)` —
 for the honest reason that such a query has no source object at all. Native code
-produces this field and `SourceMeshHit` together so the two can never disagree
+produces this field and `SourceMeshHandle` together so the two can never disagree
 about who asked.
 
-For the bare-shape case the source `mesh_hit` still has to name an entity, so it
+For the bare-shape case the source handle still has to name an entity, so it
 substitutes the target's simulation entity; that is the one place where reading
 the source end of a hit tells you about the scene rather than about the query.
 
@@ -3584,7 +3650,7 @@ a single shared object. There is no shape, radius or profile to read, and no
 public type to downcast to.
 
 The information you actually want — which mesh, which part — now travels in
-`SourceMeshHit`.
+`SourceMeshHandle`.
 
 <!-- engine text:
 The source volume (query input)
@@ -3606,7 +3672,7 @@ The SceneGraph `component` that was intersected — non-optional, because a hit
 with no resolvable target component is discarded rather than reported. Note that
 it need not be a `mesh_component`: components that own physics directly are
 reported as whatever they are, which is why the mesh-specific detail lives in
-`TargetMeshHit` and is allowed to be absent there.
+`TargetMeshHandle` and is allowed to be absent there.
 
 <!-- engine text:
 The component that was hit by SourceVolume
@@ -3617,42 +3683,53 @@ Like `SourceVolume`, a pooled placeholder rather than the geometry you hit. Even
 when it is populated with a per-shape-index dummy it is an internal class, so it
 downcasts to none of `collision_sphere`, `collision_box` and friends, and its
 `CollisionProfile` is default-constructed rather than the profile of the thing
-that was hit. Use `TargetMeshHit` to identify the target.
+that was hit. Use `TargetMeshHandle` to identify the target.
 
 <!-- engine text:
 The volume that was hit by SourceVolume
 -->
-## overlap_hit.SourceMeshHit
+## overlap_hit.SourceMeshHandle
 
-The querying end of the intersection, as an entity plus, where applicable, a
-`mesh_component` and `mesh_part`. Its accessors are `<decides>` deliberately:
-resolution is deferred to the moment you ask, so `GetHitEntity[]` and
-`GetMeshComponent[]` can fail for a hit whose object is gone or which never had
-one — a bare-shape query, or an end that owns physics without being a mesh.
+The querying end of the intersection, as a `mesh_part_handle`: a reference to
+an entity plus, where applicable, a `mesh_component`, that names them without
+handing them over. You get the objects by asking, with `GetEntity[]` and
+`GetComponent[]`, and both are `<decides>`: the handle's fields are optional,
+so they fail for an end that never had the object — a bare-shape query, or an
+end that owns physics without being a mesh. The engine comment adds "or not
+accessible"; in the current native code that check is a placeholder that always
+passes, so today a set handle always resolves.
 
-For overlaps raised through `has_collision.GetBeginOverlapEvent` this identifies
-the `mesh_part` whose event you subscribed to. One caveat on cost-tuned builds:
-with `SceneGraph.GenerateMeshHits` set to false, every hit shares a single empty
-`mesh_hit`, and all three accessors fail.
+This field replaces `SourceMeshHit`, and the `mesh_hit` type with it. The
+handle also records which `mesh_part` was involved, but that accessor,
+`GetMeshPart[]`, is `<epic_internal>`, so creator code can resolve a hit to an
+entity and a mesh component and no further.
+
+One caveat on cost-tuned builds: with `SceneGraph.GenerateMeshHits` set to
+false every hit shares a single empty handle, and both accessors fail.
 
 <!-- engine text:
-Hit data for the source mesh
+Handle to the mesh part on the source end of the hit
 -->
-## overlap_hit.TargetMeshHit
+
+## overlap_hit.TargetMeshHandle
 
 The other end, and the field that explains the hit count. Native code resolves
-which `mesh_part`s of the target body a result belongs to and emits one hit for
-each; when it can resolve none you get a single hit whose `GetMeshPart[]` fails.
+which mesh parts of the target body a result belongs to and emits one hit for
+each, so several hits that differ in nothing you can see are several parts of
+one target; when it can resolve none you get a single hit.
 
-Today that is the *normal* case for overlaps: the underlying `FOverlapResult`
-carries no shape index, so only parts that claim a whole body can be named.
-Sweeps do better, resolving the part from the hit element index. If you need
-part-accurate overlap information, a sweep with a small displacement resolves
-targets more precisely than an overlap does.
+Today that single hit is the normal case for overlaps: the underlying
+`FOverlapResult` carries no shape index, so only parts that claim a whole body
+can be named. Sweeps do better, resolving the part from the hit element index.
+
+`GetEntity[]` answers "who did I overlap" and `GetComponent[]` yields the
+`mesh_component`, failing when the target is not a mesh. The part itself is
+behind the `<epic_internal>` `GetMeshPart[]`.
 
 <!-- engine text:
-Hit data for the target mesh
+Handle to the mesh part on the target end of the hit
 -->
+
 ## sweep_hit
 
 The result of tracing a shape or an entity along a displacement vector. Hits
@@ -3668,7 +3745,7 @@ instead of overlap.
 
 Sweeps also resolve target `mesh_part`s properly, from the hit element index, so
 you may get several hits for one geometric contact — one per part — differing
-only in `TargetMeshHit`.
+only in `TargetMeshHandle`.
 
 <!-- engine text:
 The results of a sweep query. See entity.FindSweepHits(). We will get one sweep_hit for each intersection of any volume in SourceVolumes with any other volume.
@@ -3677,8 +3754,8 @@ The results of a sweep query. See entity.FindSweepHits(). We will get one sweep_
 
 Set when the sweep began from something in the scene, `false` when it began from
 a bare volume or a line trace, which have no source object. Produced in lockstep
-with `SourceMeshHit`, so the two always name the same source, and for the
-objectless case the source `mesh_hit` falls back to the target's simulation
+with `SourceMeshHandle`, so the two always name the same source, and for the
+objectless case the source handle falls back to the target's simulation
 entity.
 
 <!-- engine text:
@@ -3689,7 +3766,7 @@ The source component and volume (query input). For compound inputs (like an enti
 Placeholder data, as on `overlap_hit`: the physics scene assigns a pooled
 internal volume per shape index so that hits stay distinguishable, and there is
 no real shape, extent or profile behind it. Identify the swept object through
-`SourceMeshHit` instead.
+`SourceMeshHandle` instead.
 
 <!-- engine text:
 The source volume (query input).
@@ -3735,40 +3812,41 @@ The component that was hit by SourceVolume.
 Another pooled placeholder of an internal element type. Even for shapes that
 *do* have a public Verse class this is not that class, and for shapes that do not
 (triangle mesh, heightfield, convex hull) there would be nothing to downcast to
-anyway. `TargetMeshHit` is the field with real information.
+anyway. `TargetMeshHandle` is the field with real information.
 
 <!-- engine text:
 The volume that was hit by SourceVolume.
 -->
-## sweep_hit.SourceMeshHit
+## sweep_hit.SourceMeshHandle
 
-Identifies the swept end: entity, and mesh component and part when there are
-any. `mesh_part` is null for whole-entity sweeps, since the query geometry there
-is a whole mesh component rather than one of its parts, so expect
-`GetMeshPart[]` to fail on this end unless the sweep came from a part-level
-system.
+Identifies the swept end: its entity, and its mesh component when there is one,
+through `GetEntity[]` and `GetComponent[]`. The handle's mesh part is unset for
+whole-entity sweeps, since the query geometry there is a whole mesh component
+and not one of its parts.
 
-The accessors are `<decides>` because access is evaluated lazily, at the point
-of use, and they all fail for the shared empty `mesh_hit` handed out when
+Both accessors are `<decides>` because the handle's fields are optional, and
+both fail for the shared empty handle handed out when
 `SceneGraph.GenerateMeshHits` is disabled.
 
 <!-- engine text:
-Hit data for the source mesh
+Handle to the mesh part on the source end of the hit
 -->
-## sweep_hit.TargetMeshHit
 
-The end that was hit, resolved down to the `mesh_part` when the engine can
-name one: sweeps carry a hit element index, which is enough to map the contact
-onto specific parts of the target body. Where several parts match, you receive
-one hit per part with everything else identical; where none match, a single hit
-whose `GetMeshPart[]` fails but whose entity and component still resolve.
+## sweep_hit.TargetMeshHandle
 
-A target that is not a mesh at all still reports its entity here, with the mesh
-fields unset — so prefer `GetHitEntity[]` when all you want is "who did I hit".
+The end that was hit. Sweeps carry a hit element index, which is enough to map
+the contact onto specific parts of the target body: where several parts match,
+you receive one hit per part with everything else identical; where none match,
+a single hit whose entity and component still resolve.
+
+A target that is not a mesh at all still reports its entity here, with the
+component unset — so use `GetEntity[]` when all you want is "who did I hit",
+and treat a failing `GetComponent[]` as "not a mesh", not as an error.
 
 <!-- engine text:
-Hit data for the target mesh
+Handle to the mesh part on the target end of the hit
 -->
+
 ## sweep_hit.SourceHitDistance
 
 Distance travelled along the sweep before contact, in world units, taken
@@ -3826,43 +3904,44 @@ Contacts from the physics solver, as opposed to the query results in
 end collision events, which fire only for pairs whose profiles resolve to
 `Block` — an `Overlap` pair produces overlap events and no contacts.
 
-The struct is deliberately thin: two `mesh_hit`s and the contact points. There
+The struct is deliberately thin: two `mesh_part_handle`s and the contact points. There
 are no volumes and no transforms, because the identity of each end now travels
-in the `mesh_hit` pair. As with the query results, one hit is emitted per
+in the handle pair. As with the query results, one hit is emitted per
 resolved target `mesh_part`, and collisions with bodies that have no SceneGraph
 component are skipped entirely.
 
 Also worth knowing: the type has no equality operator, so you cannot use a
 `collision_hit` as a key to correlate a begin with its matching end. Match on the
-target identity you read out of `TargetMeshHit` instead.
+target identity you read out of `TargetMeshHandle` instead.
 
 <!-- engine text:
 The result of a collision in the physics engine. See has_collision::GetCollisionEvent()
 -->
-## collision_hit.SourceMeshHit
+## collision_hit.SourceMeshHandle
 
-The end that owns the event — the `mesh_part` whose `has_collision` listenable
-you subscribed to, together with its component and entity. It is filled from the
-subscribing part rather than from the solver's ordering, which matters because
-the solver may report the pair in either order; native code swaps the ends (and
+The end that owns the event — the mesh whose collision listenable was
+subscribed to, as a handle to its component and entity. It is filled from the
+subscribing part and not from the solver's ordering, which matters because the
+solver may report the pair in either order; native code swaps the ends (and
 negates the contact normals and impulses) so that "source" always means you.
 
 <!-- engine text:
-Hit data for the source mesh
+Handle to the mesh part on the source end of the hit
 -->
-## collision_hit.TargetMeshHit
 
-The thing you collided with, resolved to a `mesh_part` where the shape index
-identifies one. Either end of a solver contact may be a non-mesh component, in
-which case the entity resolves and the mesh fields do not.
+## collision_hit.TargetMeshHandle
+
+The thing you collided with. Either end of a solver contact may be a non-mesh
+component, in which case `GetEntity[]` resolves and `GetComponent[]` fails.
 
 This is the field to key on for tracking: the engine itself diffs contacts
 frame to frame by target part, and rebuilds end-collision events from nothing but
 the recorded target identity.
 
 <!-- engine text:
-Hit data for the target mesh
+Handle to the mesh part on the target end of the hit
 -->
+
 ## collision_hit.ContactPoints
 
 Position, normal, impulse and penetration depth per contact, oriented so that
@@ -3983,10 +4062,11 @@ The collision_profile for this volume.
 -->
 ## collision_capsule
 
-Always aligned along its local Z axis; to lie a capsule down, rotate it via
-`SetLocalTransform` rather than looking for an axis field. It is one of the four
-shapes supported for overlap and sweep queries, which makes it the usual choice
-for character-shaped tests.
+Always aligned along the Up axis of its local transform, and centred on that
+transform's origin; to lie a capsule down, rotate it via `SetLocalTransform`
+instead of looking for an axis field. It is one of the four shapes supported
+for overlap and sweep queries, which makes it the usual choice for
+character-shaped tests.
 
 Defaults are a radius of 50 and a length of 100. Note how the native conversion
 builds the query shape: it passes half of `Length` as UE's capsule half-height,
@@ -3994,8 +4074,9 @@ which UE measures including the end caps. The shape a query actually uses is
 therefore `Length` tall overall, not `Length + 2 * Radius`.
 
 <!-- engine text:
-A collision capsule aligned along the Z axis.
+A collision capsule aligned along the Up axis of its local transform. The center of the capsule is at the origin of its local transform.
 -->
+
 ## collision_capsule.Radius
 
 The radius of both hemispherical caps and of the cylindrical section, replicated
@@ -4024,13 +4105,15 @@ The length of the capsule's cylindrical section (distance between the two end ca
 ## collision_sphere
 
 The cheapest and best-supported query shape, and the one the engine falls back
-to internally when a volume type has no real conversion. It is `<predicts>`, so
-client-predicted code can construct one and sweep with it — which, combined with
-`FindSweepHits`, is the standard way to do a thick line trace in SceneGraph.
+to internally when a volume type has no real conversion. Its centre is the
+origin of its local transform. It is `<predicts>`, so client-predicted code can
+construct one and sweep with it — which, combined with `FindSweepHits`, is the
+standard way to do a thick line trace in SceneGraph.
 
 <!-- engine text:
-A collision sphere.
+A collision sphere. The center of the sphere is at the origin of its local transform.
 -->
+
 ## collision_sphere.Radius
 
 Radius in world units, replicated with `RepNotify`, defaulting to 50. Queries
@@ -4042,33 +4125,36 @@ The radius of the sphere
 -->
 ## collision_point
 
-A degenerate element with no parameters at all: the native conversion turns it
-into a sphere of radius zero. Swept, it behaves like a line trace along the
-displacement vector; used for an overlap, it asks "is this exact point inside
-anything".
+A degenerate element with no parameters at all, sitting at the origin of its
+local transform: the native conversion turns it into a sphere of radius zero.
+Swept, it behaves like a line trace along the displacement vector; used for an
+overlap, it asks "is this exact point inside anything".
 
 It is `<concrete>`, so unlike most of the hierarchy you can write
 `collision_point{}` with no arguments — position and orientation come entirely
 from its local transform composed with the query transform.
 
 <!-- engine text:
-A collision point.
+A collision volume with no size, at the origin of its local transform.
 -->
+
 ## collision_box
 
-Axis-aligned in its *own* space, not in world space: the local transform and the
-query transform both apply, so a rotated box is perfectly possible — the
-constraint is only that the box has no independent orientation of its own.
+Aligned with the axes of its *own* local transform, not with world space, and
+centred on that transform's origin: the local transform and the query transform
+both apply, so a rotated box is perfectly possible — the constraint is only
+that the box has no independent orientation of its own.
 
 Its extents are half-sizes, matching UE's convention, and the default is
 `{100, 100, 100}` — a 200-unit cube, not a 100-unit one. Getting this wrong by a
 factor of two is the most common mistake with box queries; the per-component
 accessors that take a member name (`"Forward"`, `"Left"`, `"Up"`) return zero for
-any other string rather than failing, so a typo shows up as a flat box.
+any other string instead of failing, so a typo shows up as a flat box.
 
 <!-- engine text:
-An axis-aligned collision box.
+A collision box, aligned with the axes of its local transform. The center of the box is at the origin of its local transform.
 -->
+
 ## collision_box.Extents
 
 The half-dimensions of the box, measured from its centre outwards along each
@@ -4077,7 +4163,10 @@ axis. A box with extents of `(50, 50, 50)` is 100 units on a side.
 Half-extents rather than full ones because collision maths works from the centre:
 every test becomes a comparison against a distance from the middle.
 
-<!-- no documentation in the engine source -->
+<!-- engine text:
+Half the size of the box along each axis
+-->
+
 ## directional_light_component
 
 The light has no position, only a direction: it is read from the entity's
@@ -4221,7 +4310,7 @@ is already inside.
 
 The payload is a `generator`, so each signal delivers a batch of `overlap_hit`s
 rather than one. Bear in mind the target-`mesh_part` resolution caveat on
-`overlap_hit.TargetMeshHit`: for overlaps specifically, the target part usually
+`overlap_hit.TargetMeshHandle`: for overlaps specifically, the target part usually
 cannot be named.
 
 <!-- engine text:
@@ -4245,37 +4334,18 @@ Temp workaround: Once <native> can be written in interfaces, use the listenable 
 -->
 ## has_dynamics.GetDynamic
 
-True if any physics body associated with this `mesh_part` is currently
-simulating. It is read from the bodies themselves, so it reflects reality rather
-than intent — with one useful exception: before the part is wired to an owner,
-it falls back to the last replicated value, which is what makes the answer
-sensible on a client that has received the state but not yet finished
-initialising.
-
-Like the rest of these interface methods it is implemented as a cast of `Self`
-to `mesh_part` and returns `false` when that cast fails, so it never fails
-outright.
-
 <!-- engine text:
-By default, true if any associated physics objects are physically simulated
+Returns true if the mesh part has at least one physics body and all of its bodies are dynamic (simulated by the physics engine). A sleeping body counts as dynamic.
+  * If any body is kinematic, returns false.
 -->
+
 ## has_dynamics.SetDynamic
 
-Does considerably more than flip a flag. It sets a replicated value whose
-notification writes the dynamic state onto every associated body; then it tells
-the owning `mesh_component` that its dynamism changed, which is what starts or
-stops the ticking that pushes simulated transforms into the scene; then it
-flushes the mesh transform immediately rather than at the end of the frame; and
-finally it asks the entity's physics replication component to gather a first
-frame of movement, so the first replicated update is not a frame late.
-
-That bundle is the reason to prefer this over trying to assemble the same effect
-from lower-level calls. It is also why toggling dynamism every frame is a bad
-idea: each call forces a transform flush and a replication gather.
-
 <!-- engine text:
-By default, set the dynamic state for all associated physics objects
+Makes all of this mesh part's physics bodies dynamic (`true`) or kinematic (`false`).
+  * `SetDynamic(true)` makes the mesh part physical, if it is not physical yet.
 -->
+
 ## KeyframedMovement
 
 A self-contained module for moving an entity along a canned path: the
@@ -5355,11 +5425,6 @@ A `rect_light_component` emits light into the scene from a rectangular plane wit
 to simulate any kind of light sources that have rectangular areas, such as televisions or monitor screens, overhead lighting
 fixtures, or wall sconces.
 -->
-## rect_light_component.OnAddedToSceneInternal
-
-<!-- engine text:
-component interface
--->
 ## rect_light_component.Intensity
 
 Candelas, `8.0` by default, pushed to the renderer as soon as you assign it;
@@ -5593,11 +5658,6 @@ the capsule when the emitter needs to be elongated, the sphere otherwise.
 A `sphere_light_component` emits light in all directions into the scene from a spherical source shape with a specified radius. A radius of 0 makes it a point light. You can use these
 to simulate any kind of light sources that emit in all directions, such as a light bulb.
 -->
-## sphere_light_component.OnAddedToSceneInternal
-
-<!-- engine text:
-component interface
--->
 ## sphere_light_component.Intensity
 
 Candelas, `8.0` by default; the proxy light's intensity units are set
@@ -5686,11 +5746,6 @@ A `spot_light_component` emits light from a single point in a cone shape. The sh
 and `OuterConeAngleDegrees`. Within the `InnerConeAngleDegrees` the light achieves full brightness. As you go from the extent of the inner radius to the
 extents of the `OuterConeAngleDegrees` a falloff takes place, creating a penumbra, or softening around the `spot_light_component`'s disc of
 illumination. The Radius of the light defines the length of the cones. More simply, this will work like a flash light or stage can light.
--->
-## spot_light_component.OnAddedToSceneInternal
-
-<!-- engine text:
-component interface
 -->
 ## spot_light_component.Intensity
 
@@ -6281,7 +6336,7 @@ Removes this entity from its parent. This is used to remove entities from the sc
   * Components on this entity and its children will run through `OnEndSimulation` -> `OnRemovingFromScene`.
   * Entity can be added back later by using `NewParent.AddEntities`.
 -->
-## entity.AddEntities
+## entity.AddEntities([]entity)
 
 Parents the given entities under this one. An entity that already has a parent
 is removed from it first, so this doubles as reparenting — there is no
@@ -6300,6 +6355,7 @@ Adds the provided entities as children of this entity.
   * If child entity already has a parent, removes the entity from its current parent and adds it to the new one.
   * Added child entities will move through their lifetime methods until they match the state of the new parent.
 -->
+
 ## entity.GetEntities
 
 Returns the direct children visible from the calling context — one level
@@ -6350,7 +6406,7 @@ phase-aware.
 <!-- engine text:
 Returns the child components belonging to this entity which are accessible from the calling context.
 -->
-## entity.AddComponents
+## entity.AddComponents([]component)
 
 Attaches components, in a deliberate three-pass order: all of them join the
 entity's child list first, then all of them receive `OnAddedToScene` if the
@@ -6359,14 +6415,19 @@ simulating. That batching is what lets a set of mutually dependent components
 be added together — each can already see the others by the time its hooks
 run.
 
+A component belongs to the entity it was constructed with. Passing one built
+for a different entity is not supported, and whatever it happens to do today
+should not be relied on.
+
 A component that is not permitted on this entity — typically because its
-subclass group is already occupied — is skipped silently rather than
+subclass group is already occupied — is skipped silently, with nothing
 reported, so do not assume every component you passed was accepted. As with
 `GetComponent`, calling this during a lifecycle phase brings the new
 components up to that same phase before returning.
 
 <!-- engine text:
 Adds the provided components to the entity.
+  * A component should only be added to the entity it was constructed with. Adding it to a different entity is not supported and should not be relied upon.
   * If a component is not allowed to be added to this entity it is skipped.
   Note: When called during the AddedToScene or BeginSimulation phase, it will make sure the added component has achieved the corresponding phase.
   * Components are added following these rules:
@@ -6374,6 +6435,7 @@ Adds the provided components to the entity.
       2. All components have `OnAddedToScene` called (if this entity is in the scene).
       3. All components have `OnBeginSimulation` called (if this entity is simulating).
 -->
+
 ## entity.GetDiagnostic
 
 Satisfies `diagnosable` for entities, yielding the value the engine uses to
@@ -6958,9 +7020,16 @@ It never fails, so a returned identity may mean "at the origin" or "nothing in
 this branch has a transform". Reading through this path also heals any pending
 transform updates, so the value reflects moves made earlier in the frame.
 
+There is one read the engine declines. In `<predicts>` code running on a
+client, a transform that follows an origin other than an entity — directly or
+through an ancestor — cannot be read, because a resimulation rewinds entities
+and never rewinds whatever such an origin is following, so the answer would
+not be reproducible.
+
 <!-- engine text:
-Returns the global transform of this entity, in the case the entity does not have a transform_component it will return the transform of the first parent that has a transform
+Returns the global transform of this entity, in the case the entity does not have a transform_component it will return the transform of the first parent that has a transform. From <predicts> code on a client, a transform that follows an origin other than an entity, itself or through an ancestor, refuses the read: a resimulation never rewinds what such an origin follows.
 -->
+
 ## GetLocalTransform
 
 Returns the entity's transform relative to its parent or `origin`. Unlike
@@ -7001,9 +7070,18 @@ That silent component creation makes this convenient but not free: it changes
 the entity's structure. If you are positioning an entity you will move often,
 fetch the `transform_component` once and use it directly.
 
+`<predicts>` code on a client is more restricted. It cannot add the missing
+component, so an entity that will be moved predictively needs its
+`transform_component` before prediction starts. When the component exists, the
+write moves the client's local copy, and the replicated transform later
+confirms or corrects it. Two cases are refused outright: a transform driven
+from outside Scene Graph, such as a character's movement, and one that follows
+an origin, directly or through an ancestor.
+
 <!-- engine text:
-Sets the global transform of this entity, in the case the entity does not have a transform_component it will create one and set its global transform
+Sets the global transform of this entity, in the case the entity does not have a transform_component it will create one and set its global transform, except from <predicts> code on a client, which can't add one: give the entity its transform_component outside <predicts>. From <predicts> code on a client it moves the local copy, which the replicated transform later confirms or corrects, unless something outside Scene Graph drives that transform, such as a character's movement, or it follows an origin, itself or through an ancestor, where the write is refused.
 -->
+
 ## SetLocalTransform
 
 Places an entity relative to its parent or `origin`, creating a
@@ -7278,6 +7356,13 @@ times over, whereas every query and every bulk removal is expressed in terms
 of a tag type and matches subclasses as well. Adding is by instance,
 asking is by type.
 
+The interface no longer declares anything itself. Its eight methods now live
+in two halves, `read_tags` for the three queries and `write_tags` for the five
+mutations, and `has_tags` is simply both at once. Code that calls
+`Entity.ContainsTag[...]` or `Entity.AddTag(...)` is unaffected: the methods
+are inherited, and they remain available to every upload version even though
+the two halves are only nameable from 45.00.
+
 The interface name is visible but only engine types may implement it. The one
 that matters is `entity`, which forwards all eight methods to a tag component
 created on demand, so tags on an entity are reached straight through the
@@ -7285,9 +7370,10 @@ entity. There is also an experimental standalone `tag_set` for tag collections
 that are not attached to anything.
 
 <!-- engine text:
-An interface representing a mutable collection of tags.
+An interface representing a queryable and mutable collection of tags.
 -->
-## has_tags.AddTag
+
+## write_tags.AddTag
 
 Never fails and never deduplicates. It does not look to see whether an
 equivalent tag is already present, so calling it twice with the same tag
@@ -7304,7 +7390,8 @@ before that, the query and removal calls simply find nothing.
 <!-- engine text:
 Adds a `tag` instance to this container. Returns a `tag_key` that is uniquely associated with the added instance.
 -->
-## has_tags.RemoveTag
+
+## write_tags.RemoveTag
 
 Removes precisely the one entry the key names, leaving every other entry and
 every other key untouched — keys are independent handles, not indices, so
@@ -7319,7 +7406,8 @@ that failure is "this tag was already gone".
 <!-- engine text:
 Removes the tag instance associated with the `tag_key`, succeeds if an instance was removed, fails otherwise.
 -->
-## has_tags.RemoveAllTags
+
+## write_tags.RemoveAllTags
 
 Type-directed bulk removal, and inclusive of subclasses: passing an interior
 tag type removes every instance of it and of every type derived from it, and
@@ -7334,7 +7422,8 @@ instance stops matching from here on.
 <!-- engine text:
 Removes all tag instances of type `tag_type`, succeeds if at least one instance was removed, fails otherwise.
 -->
-## has_tags.RemoveAllTagsExcept(castable_subtype(tag))
+
+## write_tags.RemoveAllTagsExcept(castable_subtype(tag))
 
 The complement of `RemoveAllTags`: instances of the given type and its
 subtypes are kept and everything else is dropped, in a single pass. Useful for
@@ -7350,7 +7439,8 @@ dead.
 <!-- engine text:
 Removes all tag instances that are not of type `tag_type`, succeeds if at least one instance was removed, fails otherwise.
 -->
-## has_tags.RemoveAllTagsExcept([]castable_subtype(tag))
+
+## write_tags.RemoveAllTagsExcept([]castable_subtype(tag))
 
 Same operation as the single-type overload, generalised: an instance survives
 if it matches any one of the listed types, subclasses included, and is dropped
@@ -7365,7 +7455,8 @@ drop what the first one spared.
 <!-- engine text:
 Removes all tag instances that are not of any of the types in `tag_types`, succeeds if at least one instance was removed, fails otherwise.
 -->
-## has_tags.ContainsTag
+
+## read_tags.ContainsTag
 
 The right way to ask a yes/no question about a tag type, and subclass
 inclusive: a query for a parent type succeeds when the container holds any
@@ -7380,7 +7471,8 @@ yourself.
 <!-- engine text:
 Succeeds if at least one tag of type `tag_type` is found in this container, fails otherwise.
 -->
-## has_tags.ContainsAllTags
+
+## read_tags.ContainsAllTags
 
 Conjunction over a list of tag types, each matched subclass-inclusively, and
 it gives up on the first one it cannot find. The empty-array case succeeds,
@@ -7396,7 +7488,8 @@ answers you want rather than letting the choice of call decide for you.
 <!-- engine text:
 Fails if at least one type in `tag_types` cannot be found in this container, succeeds otherwise. Note that this means that if `tag_types` is empty this call succeeds.
 -->
-## has_tags.ContainsAnyTag
+
+## read_tags.ContainsAnyTag
 
 Disjunction over a list of tag types, subclass-inclusive, succeeding as soon
 as one is found. An empty list fails, since there is nothing that could
@@ -7409,8 +7502,9 @@ call, but say so deliberately in a comment, because the asymmetry between the
 two is easy to misread later.
 
 <!-- engine text:
-Succeeds if at least of the types in `tag_types` is found in this container, fails otherwise. Note that this means that if `tag_types` is empty this call fails.
+Succeeds if at least one of the types in `tag_types` is found in this container, fails otherwise. Note that this means that if `tag_types` is empty this call fails.
 -->
+
 ## tag
 
 The root of the user-defined tag hierarchy, and the hierarchy really is class
@@ -9308,3 +9402,2562 @@ are rounded, so very long spans lose microsecond fidelity here even though
 `Ticks` still holds it precisely.
 
 <!-- no documentation in the engine source -->
+
+## RemoveKey
+
+What `set M[K] : false` compiles to: removal of a key from a map held in a
+`var`. You do not call it by name, and it is `<epic_internal>`.
+
+Removing a key that is not there is not a failure. The statement succeeds and
+leaves the map as it was, so it can be issued without first testing for the
+key, and repeated without harm. When the key is present the map shrinks by
+one and the survivors keep their insertion order, which matters because both
+iteration and map equality depend on that order. A key that is removed and
+later put back goes to the end, not to its old place.
+
+Removal is an assignment like any other for the transaction system: inside a
+failure context that fails, the map is restored, order included.
+
+The same syntax reaches through nesting — `set M[A][B] : false` removes `B`
+from the inner map — and works on map-typed class and struct fields. Arrays
+cannot be shrunk this way, and neither can the result of a `<decides>` call.
+
+<!-- no documentation in the engine source -->
+
+## RemoveWeakMapKey
+
+The `weak_map` counterpart of `RemoveKey`, behind the same `set M[K] : false`
+syntax, with the same rules: removing an absent key is a silent no-op, and a
+removal inside a failing context is undone.
+
+It applies to `weak_map`s held in locals and in class fields, including ones
+nested inside other maps. A module-scoped `weak_map` variable is the
+exception: removal from one is rejected at compile time, in keeping with the
+rule that such a map can be neither iterated nor measured, since its entries
+belong to whoever holds the keys.
+
+<!-- no documentation in the engine source -->
+
+## InitializerSelf
+
+Inside the default-value expression of an instance data member, evaluates to
+the object under construction, so that a subobject created there can keep a
+pointer back to its owner:
+`Child:child = child{Owner := InitializerSelf(parent)}`. It is
+`<epic_internal>`, so it appears in engine modules and not in creator code.
+
+The type argument says what type the result should have, and it must be the
+enclosing class or interface, or one of its supertypes. Each instance gets its
+own object back, including instances of subclasses that inherit the field.
+
+It is accepted only in the initializer of an instance data member of a class
+or interface. At module scope, in a method body, in a parameter default, in a
+struct, and in a `<persistable>` class it is error 3552.
+
+Two obligations fall on the author and are not fully checked. The object is
+still being built, so the reference should be stored and not read through:
+its other fields may not have been initialised yet. And the field that
+receives it must be one Unreal remaps when it copies an archetype, or the copy
+will point back at the original owner.
+
+<!-- no documentation in the engine source -->
+
+## input_events
+
+The `/UnrealEngine.com/ControlInput` form of `input_events`, deprecated in
+favour of the class of the same name in `/Verse.org/Input`. It models the
+same lifecycle with the same payloads, under older event names:
+`ActivationTriggeredEvent`, `ActivationCanceledEvent`, `DetectionBeginEvent`,
+`DetectionOngoingEvent` and `DetectionEndEvent`.
+
+Two differences matter when migrating. The events here are not `<predicts>`,
+so handlers run on the server only. And the names are not interchangeable:
+moving to the new module means renaming every subscription.
+
+<!-- engine text:
+Deprecated: use 'input_events' from the '/Verse.org/Input' module instead. Input_events is a container for user input events which can be subscribed to.
+  * Use the 'GetPlayerInput' and 'GetInputEvents' functions to retrieve an input_events object for a given player.
+  * Low-level notifications of current user input: DetectionBeginEvent, DetectionOngoingEvent, and DetectionEndEvent.
+  * High-level notifications of triggered events: ActivationTriggeredEvent and ActivationCanceledEvent.
+
+                        /—----------<-------\ 
+ DetectionBeginEvent -> DetectionOngoingEvent -> ActivationTriggeredEvent -> DetectionEndEvent 
+           /\                         /\                                            / 
+             \---------------------&gt; ActivationCanceledEvent ----------------------/
+-->
+
+## input_events.ActivationTriggeredEvent
+
+The action fired. Payload: the player and the input's value. The replacement
+in `/Verse.org/Input` is `TriggerActivationEvent`.
+
+<!-- engine text:
+This input has met all required conditions and has successfully fired. Most of the time, you should bind to this event.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+-->
+
+## input_events.ActivationCanceledEvent
+
+Detection ended without the action firing. Payload: the player, the value,
+and the seconds since detection began. Replaced by `CancelActivationEvent`.
+
+<!-- engine text:
+This input has been canceled before activation. For example, if the key is released before a “Press and Hold” time threshold.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+                2: elapsed seconds since detection began
+-->
+
+## input_events.DetectionBeginEvent
+
+A required input was engaged. Always first in a lifecycle and always paired
+with `DetectionEndEvent`. Replaced by `BeginDetectEvent`.
+
+<!-- engine text:
+Detection has started for this input e.g. a required key is now held down. Note: ActivationTriggeredEvent may also occur this frame,
+ but this event will always be fired first. DetectionBegin and DetectionEnd will always fire, regardless of whether the input is
+ successful or canceled.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+-->
+
+## input_events.DetectionOngoingEvent
+
+Raised while the action is still being evaluated, with the value and the
+elapsed seconds. This one kept its name in `/Verse.org/Input`.
+
+<!-- engine text:
+Detection for this input is still being processed. For example, a time threshold may not be met.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+                2: elapsed seconds since detection began
+-->
+
+## input_events.DetectionEndEvent
+
+The lifecycle is over. Payload: the player and the elapsed seconds. Replaced
+by `EndDetectEvent`.
+
+<!-- engine text:
+Detection has finished e.g. no required keys are now down. Will always fire as a pair with DetectionBegin.
+ Tuple payload: 0: the player generating this event
+                1: elapsed seconds since detection began
+-->
+
+## GetPlayerInput
+
+The deprecated `/UnrealEngine.com/ControlInput` entry point, returning that
+module's `player_input`. It fails under the same conditions as its
+replacement in `/Verse.org/Input`, which is the one to call in new code.
+
+<!-- engine text:
+Deprecated: use 'GetPlayerInput' from the '/Verse.org/Input' module instead. Access input-related data and settings for a player.
+-->
+
+## player_input
+
+The deprecated `/UnrealEngine.com/ControlInput` input manager. It offers only
+the three original operations — `AddInputMapping`, `RemoveInputMapping` and
+`GetInputEvents` — and none of the device queries, Scene Graph subscription
+or cancelable mappings of the `/Verse.org/Input` class that replaces it.
+
+<!-- engine text:
+Deprecated: use 'player_input' from the '/Verse.org/Input' module instead. This is the main manager class for input-related settings and functions for a player.
+-->
+
+## player_input.AddInputMapping
+
+Activates a mapping for the player, as the method of the same name in
+`/Verse.org/Input` does.
+
+<!-- no documentation in the engine source -->
+
+## player_input.RemoveInputMapping
+
+Deactivates a mapping previously added with `AddInputMapping`.
+
+<!-- no documentation in the engine source -->
+
+## player_input.GetInputEvents
+
+Returns this module's deprecated `input_events` for the action. The events
+fire only while a mapping referencing the action is active on the player.
+
+<!-- no documentation in the engine source -->
+
+## value.AsBool
+
+Returns `true` or `false` for a JSON boolean and fails for every other kind.
+Nothing is coerced in either direction: the numbers `0` and `1`, the strings
+`"true"` and `"false"`, and `null` all fail here, and a JSON boolean in turn
+fails `AsInt[]` and `AsString[]`.
+
+Because the result is a `logic` delivered through a `<decides>` call, there
+are two layers to keep apart. `V.AsBool[]` failing means "not a boolean";
+succeeding with `false` means the document said `false`. Write
+`if (B := V.AsBool[], B?)` to test for a JSON `true`.
+
+Before 45.00 there was no accessor for booleans at all, and a document's
+`true` and `false` could be detected only by elimination.
+
+<!-- engine text:
+Retrieve a logic value or fail if value is not a json true or false
+-->
+
+## Rotation_Deprecated:SpatialMath
+
+The older spatial-math module, `/UnrealEngine.com/Temporary/SpatialMath`,
+now declared as a nested module and deprecated as a whole in favour of
+`/Verse.org/SpatialMath`. This part of it holds `rotation` and the functions
+that build, combine and apply rotations.
+
+Everything here follows Unreal's left-handed conventions with `X`, `Y`, `Z`
+components, where the replacement module is right-handed with `Forward`,
+`Left`, `Up`. The two sets of types are distinct, and values cross between
+them only through conversion functions such as `FromRotation` and
+`FromVector3`, so migrating is a matter of converting at the boundary and not
+of renaming.
+
+<!-- no documentation in the engine source -->
+
+## Transform_Deprecated:SpatialMath
+
+The part of the deprecated `/UnrealEngine.com/Temporary/SpatialMath` module
+that declares `transform`: a scale, a rotation and a translation, using that
+module's own `vector3` and `rotation`. New code should use the `transform`
+in `/Verse.org/SpatialMath`.
+
+<!-- no documentation in the engine source -->
+
+## Vector2:UI
+
+`/UnrealEngine.com/Temporary/UI`, the home of the two-dimensional vector
+types. They used to be declared in `/UnrealEngine.com/Temporary/SpatialMath`
+and moved here when that module was deprecated, because there is no 2D
+vector in `/Verse.org/SpatialMath` to replace them with. The old names
+survive in the deprecated module as aliases that point here. This part
+declares `vector2`.
+
+<!-- no documentation in the engine source -->
+
+## Vector2i:UI
+
+The part of `/UnrealEngine.com/Temporary/UI` that declares `vector2i`, the
+integer counterpart of `vector2`.
+
+<!-- no documentation in the engine source -->
+
+## Vector3_Deprecated:SpatialMath
+
+The part of the deprecated `/UnrealEngine.com/Temporary/SpatialMath` module
+that declares `vector3`, with `X`, `Y` and `Z` components in Unreal's
+left-handed frame. Its replacement in `/Verse.org/SpatialMath` names the
+components `Forward`, `Left` and `Up`, and its `Left` points the opposite way
+to this type's `Y`, which is why conversion goes through `FromVector3` and
+cannot be done by copying fields.
+
+<!-- no documentation in the engine source -->
+
+## debug_draw.DrawSphere(comparable,vector3,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,int=12,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+Draws exactly what the overload without `Context` draws, with the same
+defaults, limits and per-frame budget, and additionally offers the shape to
+Unreal's Visual Logger, filed under `Context`. In a recording you can then
+scrub back through time and see this sphere on the track of the thing it was
+about, which a shape that merely appeared on screen cannot give you.
+
+`Context` is typed `comparable` so that anything can be passed, but only an
+object has a debug track: an entity, a component, an agent, a class instance.
+Pass a number, a string or a struct and the shape is filed under the world
+the script runs in, which is also where the context-free overload files its
+shapes.
+
+Recording is off unless the engine console variable
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on and the build has debug
+recording compiled in, so in the ordinary case this overload behaves exactly
+like the other one. Like the on-screen draw, the record is made when the
+enclosing transaction commits, and a rolled-back draw records nothing. The
+record carries position, radius and colour; segment count, thickness and
+duration apply to the on-screen draw only.
+
+<!-- engine text:
+Draws a sphere at the named location, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawBox(comparable,vector3,rotation,vector3=vector3{Forward:=DefaultDebugDrawSize,Left:=DefaultDebugDrawSize,Up:=DefaultDebugDrawSize},color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawBox`: the same box, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the box is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+<!-- engine text:
+Draws a box at the named location, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawCapsule(comparable,vector3,rotation,float=DefaultDebugDrawSize,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawCapsule`: the same capsule, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the capsule is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+<!-- engine text:
+Draws a capsule at the named location, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawCone(comparable,vector3,vector3,float=DefaultDebugDrawSize,int=12,float=PiFloat/4.0,float=PiFloat/4.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawCone`: the same cone, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the cone is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+<!-- engine text:
+Draws a cone at the named location, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawCylinder(comparable,vector3,vector3,int=12,float=DefaultDebugDrawSize,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawCylinder`: the same cylinder, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the cylinder is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+<!-- engine text:
+Draws a cylinder at the named location, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawLine(comparable,vector3,vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawLine`: the same line, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the line is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+The recorded segment keeps its thickness, unlike most of the other shapes,
+whose records carry geometry and colour only.
+
+<!-- engine text:
+Draws a line from Start to End locations, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawPoint(comparable,vector3,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawPoint`: the same point, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the point is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+<!-- engine text:
+Draws a point at the named location, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawArrow(comparable,vector3,vector3,float=25.0,color=DefaultDebugDrawColor,float=DefaultDebugDrawThickness,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration)
+
+The `Context` form of `DrawArrow`: the same arrow, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the arrow is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+<!-- engine text:
+Draws an arrow pointing from Start to End locations, and using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## debug_draw.DrawText(comparable,string,vector3,color=DefaultDebugDrawColor,debug_draw_duration_policy=DefaultDebugDrawDurationPolicy,float=DefaultDebugDrawDuration,float=DefaultDebugTextFontScale,logic=false)
+
+The `Context` form of `DrawText`: the same text, drawn the same way, and also
+offered to the Visual Logger on the debug track of `Context` when
+`VerseDebugDraw.EnableTraceForRemoteDebugging` is on. A `Context` that is not
+an object has no track of its own, and the text is filed under the script's
+world instead. See the `Context` overload of `DrawSphere` for the details,
+which are identical for every shape.
+
+For text the recorded entry is the string at its world position, in the given
+colour. Font scale and the drop shadow are on-screen properties and are not
+recorded.
+
+<!-- engine text:
+Draws a 3D text using the provided draw parameters. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## log.Print(comparable,string,log_level=DefaultLevel)
+
+Prints exactly as `Print(Message, ?Level)` does, and additionally attributes
+the line to `Context` for Unreal's Visual Logger, so that in a recording the
+message appears on the debug track of the object it concerns instead of in one
+undifferentiated stream.
+
+`Context` is typed `comparable` so that any value is accepted, but only an
+object can own a track — an entity, a component, an agent, an instance of a
+class. For anything else the context is ignored and the call is
+indistinguishable from the plain overload. The message still goes to the
+ordinary log either way; the context adds a destination and removes none.
+
+<!-- engine text:
+Print `Message` using the given log level. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## log.Print(comparable,diagnostic,log_level=DefaultLevel)
+
+The `Context` form of the `diagnostic` overload: it prints the diagnostic's
+string at the given level and attributes it to `Context` for the Visual
+Logger, when `Context` is an object. As with the `string` form, a context
+that is not an object is ignored.
+
+<!-- engine text:
+Print `Message` diagnostic using the given log level. When possible, the Visual Logger records this output on the debug track of `Context`.
+-->
+
+## CoreSense:Perception
+
+The part of the `Perception` module that every sense shares: the detection
+lifecycle states, and the base event that sight, hearing and touch events
+derive from. The module as a whole requires 43.10; the public sense types in
+it require 44.20.
+
+Perception is built on Scene Graph. Something perceivable carries an emitter
+component, something perceiving carries a detector component, and detections
+arrive as scene events sent down to an entity that subscribed to the
+detector.
+
+<!-- no documentation in the engine source -->
+
+## Perception.sense_detection_state
+
+The stage of a detection that an event reports. Continuous detections come in
+pairs: an event with `Active` when the emitter is first perceived, and later
+the *same event instance* again with `Inactive` when it stops being
+perceived. The instance is the identity of the detection, so a receiver can
+match an end to its beginning by comparing events and needs no key of its
+own.
+
+`Instant` is the third case, a one-shot detection such as a single noise,
+which has no end and is never followed by `Inactive`.
+
+The enum is `<open>`, so a `case` over it needs a default arm.
+
+<!-- engine text:
+Detection lifecycle stage carried on every perception event.
+-->
+
+## Perception.sense_detection_state.Active
+
+A continuous detection has begun. Every `Active` a receiver is sent is
+eventually followed by an `Inactive` for the same event instance, including
+when the detector or emitter leaves the simulation.
+
+<!-- engine text:
+Continuous detection begins.
+-->
+
+## Perception.sense_detection_state.Inactive
+
+A continuous detection has ended. It arrives on the instance that was
+delivered as `Active`, with that instance's data updated to the moment of
+loss.
+
+<!-- engine text:
+Continuous detection ends.
+-->
+
+## Perception.sense_detection_state.Instant
+
+A single detection with no duration, such as a noise raised by `Emit`. There
+is no matching end event.
+
+<!-- engine text:
+A single fire-and-done detection with no begin/end pairing.
+-->
+
+## Hearing:Perception
+
+The hearing sense: `hearing_emitter_component` makes an entity audible,
+`hearing_detector_component` makes one able to hear, and what a detector
+hears is delivered as `hearing_detection_event`s carrying a `hearing_data`.
+
+Hearing is spatial. A sound is heard when emitter and detector overlap —
+when either lies inside the other's volume — and not by a loudness falling
+off with distance; `Loudness` is carried to the receiver as information and
+does not itself decide who hears.
+
+<!-- no documentation in the engine source -->
+
+## Perception.hearing_emitter_component
+
+Makes its entity audible to `hearing_detector_component`s, in two distinct
+ways. Passive emission is a standing sound: while `PassiveEmissionEnabled` is
+true, any detector that overlaps the emitter receives an `Active` detection,
+and an `Inactive` when the overlap ends or the flag is cleared. `Emit` is a
+pulse: a one-shot `Instant` event to whichever detectors overlap at that
+moment, whatever the passive flag says.
+
+The emitter is a point at its entity's transform unless the entity also has
+a `mesh_component`, which then defines the volume the sound occupies.
+Passive emission is off by default, so a freshly added emitter is silent
+until it is enabled or `Emit` is called.
+
+Subclassing is how attribution is customised; see `GetRepresentedEntity`.
+
+<!-- engine text:
+Marks an entity as something that can be heard.
+-->
+
+## Perception.hearing_emitter_component.PassiveEmissionEnabled
+
+Whether the emitter's standing sound is audible. Default `false`.
+
+Changing it while the emitter is simulating takes effect at once for
+detectors that already overlap: setting it to `true` opens a detection for
+each of them, and setting it to `false` closes those detections with an
+`Inactive`. Assigning the value it already has does nothing. `Emit` ignores
+this flag entirely.
+
+<!-- engine text:
+Whether passive emission is active.
+When true, this emitter is discoverable by hearing detectors via its passive channel.
+Emit pulses are unaffected.
+-->
+
+## Perception.hearing_emitter_component.PassiveEmissionLoudness
+
+The loudness reported for the standing sound, in decibels at the source. It
+has no default and must be given when the component is created. The value is
+handed to receivers in `hearing_data.Loudness`; it does not widen or narrow
+the region in which the sound is heard, which is determined by overlap.
+
+<!-- engine text:
+Passive Loudness at the source, in decibels.
+-->
+
+## Perception.hearing_emitter_component.PassiveEmissionSoundTags
+
+Tags describing the standing sound, delivered to receivers in
+`hearing_data.SoundTags`. They are what a subscription's filter usually
+tests to decide whether a sound is of interest. Empty by default.
+
+<!-- engine text:
+Passive emission Tags applied to this emitter's sound.
+-->
+
+## Perception.hearing_emitter_component.OnBeginSimulation
+
+Enrols the emitter with the perception system so detectors can find it. This
+happens whether or not passive emission is enabled, because enrolment only
+tracks overlap; audibility is decided separately.
+
+<!-- no documentation in the engine source -->
+
+## Perception.hearing_emitter_component.OnEndSimulation
+
+Withdraws the enrolment. Detections of this emitter that are still open are
+ended, so receivers get their `Inactive`. The component instance is reused if
+the entity re-enters the scene, and `OnBeginSimulation` enrols it again.
+
+<!-- engine text:
+The component instance is reused if its entity re-enters the scene, so remove the registration here.
+-->
+
+## Perception.hearing_emitter_component.GetRepresentedEntity
+
+Says which entity a sound from this emitter is about, as an `entity_handle`.
+By default that is the emitter's own entity. Override it in a subclass when
+the thing making the noise is not the thing a listener should react to — a
+thrown object attributed to whoever threw it, for instance. Receivers read
+the answer from the event's `DetectedEntity`, and the sound's reported
+position is taken from the represented entity too.
+
+<!-- engine text:
+Returns the entity this emitter attributes perceptions to.
+Override for dynamic attribution.
+Defaults to the emitter's own entity.
+-->
+
+## Perception.hearing_emitter_component.GetPassiveHearingData
+
+Builds the `hearing_data` describing the standing sound right now: the
+passive loudness and tags, and the position of the represented entity. An
+entity with no `transform_component` of its own reports its nearest
+ancestor's position. A detector calls this when a detection opens and again
+when it closes, so the data on an `Inactive` event describes the moment the
+sound was lost.
+
+<!-- engine text:
+Returns this emitter's passive hearing_data.
+-->
+
+## Perception.hearing_emitter_component.Emit
+
+Sends a one-shot sound to every detector that overlaps the emitter at the
+moment of the call. Each receives a `hearing_detection_event` in the
+`Instant` state carrying exactly the `hearing_data` passed in, so loudness,
+position and tags are the caller's to choose and need not match the passive
+settings.
+
+Overlap is evaluated on demand, so a pulse reaches detectors without waiting
+for the perception system's next sweep and regardless of
+`PassiveEmissionEnabled`. A detector that is not overlapping at that instant
+never hears the pulse; nothing is queued for later.
+
+<!-- engine text:
+Fires a one-shot hearing_detection_event with DetectionState = Instant to overlapping detectors, carrying the given SenseData.
+Fires regardless of PassiveEmissionEnabled.
+-->
+
+## Perception.hearing_detector_component
+
+Makes its entity able to hear. On its own it does nothing observable: events
+go to entities that have subscribed with `Subscribe`, and the detector does
+not even enrol with the perception system until it has a subscriber.
+
+Like the emitter, it detects from a point at its entity's transform unless a
+`mesh_component` on the entity gives it a volume. It hears only
+`hearing_emitter_component`s and their subclasses.
+
+<!-- engine text:
+Marks an entity as something that can hear.
+-->
+
+## Perception.hearing_detector_component.EmitterType
+
+Fixed to `hearing_emitter_component`: this detector pairs with hearing
+emitters and nothing else.
+
+<!-- engine text:
+The emitter type this detector pairs with.
+-->
+
+## Perception.hearing_detector_component.OnSimulate
+
+Runs for as long as the component simulates, delivering events that were
+queued when overlaps changed. Delivery is deferred in this way because
+overlap changes are reported from inside the perception system's own
+transaction, where events cannot be sent; a detection therefore reaches
+receivers slightly after the overlap that caused it.
+
+<!-- no documentation in the engine source -->
+
+## Perception.hearing_detector_component.OnEndSimulation
+
+Closes everything the detector has open. Queued events are delivered first,
+and then every `Active` a subscriber holds is ended with an `Inactive`, so
+no receiver is left believing it can still hear something. Subscriptions
+themselves survive, and resume when the entity re-enters the scene.
+
+<!-- engine text:
+Ends every detection delivered to a subscriber. The component instance is reused if its entity re-enters the scene, so clear all registration state and queued work here.
+-->
+
+## Perception.hearing_detector_component.OnBeginSimulation
+
+If the detector acquired subscribers while it was out of the scene, enrols it
+now; otherwise enrolment waits for the first `Subscribe`.
+
+<!-- no documentation in the engine source -->
+
+## Perception.hearing_detector_component.Subscribe
+
+Arranges for `Receiver` to be sent this detector's
+`hearing_detection_event`s, as scene events delivered down to it, whenever
+`Filter` succeeds for the event. The filter is a `<decides><reads>` function
+of the event; one that always succeeds receives everything.
+
+A receiver that subscribes while sounds are already being heard is sent an
+`Active` for each of them straight away, so it does not have to wait for the
+next change to learn the current state. Each subscription tracks what it has
+delivered separately, because different filters accept different sounds, and
+an `Active` that a filter accepted is always followed by its `Inactive`.
+
+Cancel the returned `cancelable` to unsubscribe. When the last subscription
+goes, the detector withdraws from the perception system.
+
+<!-- engine text:
+Subscribes Receiver to hearing events.
+When a `hearing_detection_event` from this detector passes Filter, it is sent down to Receiver.
+Cancel the returned cancelable to unsubscribe.
+-->
+
+## Perception.hearing_detector_component.OnSpatialChange
+
+The perception system's notification that an emitter has started or stopped
+overlapping this detector. It only queues work; `OnSimulate` does the
+delivering. A newly overlapping emitter opens a detection only if its
+`PassiveEmissionEnabled` is true at that moment.
+
+<!-- engine text:
+Called by the broadphase from inside its transaction, so this can only queue events. OnSimulate delivers them.
+-->
+
+## Perception.hearing_detector_component.RemoveSubscriptionById
+
+The implementation behind a subscription's `cancelable`. Removing an id that
+is already gone does nothing. It is public only because the interface it
+implements requires it; cancel the handle `Subscribe` returned instead of
+calling this.
+
+<!-- engine text:
+Drop the subscription with this id.
+Dropping one that is already gone is a no-op.
+-->
+
+## Sight:Perception
+
+The sight sense: `sight_emitter_component` makes an entity visible,
+`sight_detector_component` gives one a cone of vision, and sightings are
+delivered as `sight_detection_event`s carrying a `sight_data`.
+
+Unlike hearing, sight is not an overlap test. An emitter is seen when it is
+inside the detector's cone and there is a clear line of sight to at least one
+of its visibility points.
+
+<!-- no documentation in the engine source -->
+
+## Perception.sight_emitter_component
+
+Makes its entity something sight detectors can see. It is visible by default:
+`PassiveEmissionEnabled` starts `true`, the opposite of the hearing emitter.
+
+An emitter is perceived while its transform is inside a detector's cone and
+any of its `VisibilityPoints` has a clear line to the detector. With no
+points configured there is one, at the entity's transform.
+
+<!-- engine text:
+Marks an entity as something that can be seen.
+-->
+
+## Perception.sight_emitter_component.VisibilityPoints
+
+The points a detector tests for line of sight, as `origin`s. One visible
+point is enough for the entity to count as seen, so several points spread
+over a large entity keep it visible when it is partly hidden. Left empty, the
+default, the single point is the entity's transform.
+
+The points only answer the occlusion question. Whether the entity is inside
+the cone is always judged from its transform, so points placed far from the
+transform do not extend where the entity can be seen from. Positions are
+read afresh on every test, so an origin that follows a moving socket is
+tracked.
+
+<!-- engine text:
+Points on the entity whose visibility determines the entity's visibility.
+The entity is perceived while any of these points are visible and its transform is inside the detector's cone.
+An empty array defaults to a single point at the attached entity's transform.
+-->
+
+## Perception.sight_emitter_component.PassiveEmissionEnabled
+
+Whether detectors can currently see this emitter. Default `true`. Setting it
+to `false` hides the entity from the sight sense, which is the way to
+implement invisibility or stealth without removing the component.
+
+<!-- engine text:
+Whether this emitter is currently perceivable by sight detectors. Set to false to suppress passive detection.
+-->
+
+## Perception.sight_emitter_component.OnBeginSimulation
+
+Registers the emitter with the sight sense, unless passive emission is
+switched off.
+
+<!-- engine text:
+Registers the emitter with the sight sense, unless passive emission is switched off.
+-->
+
+## Perception.sight_emitter_component.OnEndSimulation
+
+Unregisters the emitter. The component instance is reused if its entity
+re-enters the scene, and `OnBeginSimulation` registers it again.
+
+<!-- engine text:
+The component instance is reused if its entity re-enters the scene, so unregister here to avoid leaving a stale registration. OnBeginSimulation registers again on re-entry.
+-->
+
+## Perception.sight_emitter_component.GetRepresentedEntity
+
+Which entity a sighting of this emitter is attributed to. It defaults to the
+entity the emitter is attached to; override it when what is seen stands for
+something else, as a held weapon stands for whoever is holding it. The
+position reported in `sight_data` is the represented entity's.
+
+<!-- engine text:
+Returns the entity this emitter attributes perceptions to.
+Override for dynamic attribution, e.g. a held weapon attributing to its wielder.
+Defaults to the entity this emitter is attached to.
+-->
+
+## Perception.sight_emitter_component.GetSightData
+
+Builds the `sight_data` for a sighting from `DetectorPosition`: the
+represented entity's position, the detector position passed in, and a
+`Clarity` of `1.0`. The base implementation never reports partial clarity;
+the parameter is there so that a subclass can make clarity depend on where
+the observer is.
+
+<!-- engine text:
+Returns this emitter's current sight_data, evaluated from the given detector position.
+-->
+
+## Perception.sight_detector_component
+
+Gives its entity a cone of vision along its Forward axis. `HalfAngle` and
+`Range` set the cone's width and length, and `NearClipRadius` removes a
+sphere around the sensor. Both `HalfAngle` and `Range` must be supplied when
+the component is created.
+
+As with hearing, the detector reports only to entities that have subscribed,
+and does not take part in the sight sense until it has a subscriber.
+
+<!-- engine text:
+Marks an entity as something that can see.
+HalfAngle, Range, and NearClipRadius together define the sight cone, aligned along the entity's Forward axis.
+-->
+
+## Perception.sight_detector_component.HalfAngle
+
+Half the angular width of the cone, in radians, measured from the Forward
+axis: about `0.785` sees 45 degrees to either side, and `1.571` gives a
+180-degree field of view. Values are clamped between `0.0` and pi, the
+latter meaning the detector sees in every direction.
+
+<!-- engine text:
+Cone half-angle in radians. Clamped between `0.0` and `pi`.
+-->
+
+## Perception.sight_detector_component.Range
+
+How far the detector sees, in centimetres: `1000.0` is ten metres.
+
+<!-- engine text:
+Cone length in centimeters.
+-->
+
+## Perception.sight_detector_component.HysteresisAngle
+
+Extra radians, beyond `HalfAngle`, that an emitter already in sight may
+stray before it is lost. It applies only to keeping a detection, never to
+starting one, and its purpose is to stop a target hovering at the edge of
+the cone from flickering between `Active` and `Inactive`. Default `0.0`.
+
+<!-- engine text:
+Additional radians beyond HalfAngle before an Active detection transitions to Inactive.
+-->
+
+## Perception.sight_detector_component.HysteresisRange
+
+The same margin for distance: extra centimetres beyond `Range` within which
+an existing detection is kept. Default `0.0`.
+
+<!-- engine text:
+Additional centimeters beyond Range before an Active detection transitions to Inactive.
+-->
+
+## Perception.sight_detector_component.NearClipRadius
+
+Emitters closer than this many centimetres to the sensor are not perceived.
+Use it to stop a detector seeing things attached to its own entity. Default
+`0.0`.
+
+<!-- engine text:
+Radius in centimeters around the sensor within which emitters are not perceived.
+-->
+
+## Perception.sight_detector_component.OnBeginSimulation
+
+Re-registers the detector with the sight sense if it still has subscriptions
+from before its entity left the scene.
+
+<!-- engine text:
+If subscriptions survived the entity leaving the scene, register this detector again on re-entry.
+-->
+
+## Perception.sight_detector_component.OnSimulate
+
+Waits for queued sight events and delivers them to subscribers, for as long
+as the component simulates.
+
+<!-- engine text:
+Waits for queued events and delivers them.
+-->
+
+## Perception.sight_detector_component.OnEndSimulation
+
+Ends every detection a subscriber has been told about, so each `Active` gets
+its `Inactive`, then clears the registration and anything still queued.
+
+<!-- engine text:
+Ends every detection delivered to a subscriber. The component instance is reused if its entity re-enters the scene, so clear the registration, pending events and delivery records here.
+-->
+
+## Perception.sight_detector_component.Subscribe
+
+Arranges for `Receiver` to be sent this detector's `sight_detection_event`s
+whenever `Filter` succeeds for the event. The event arrives as a scene event
+sent down to the receiver, in the `Active` state when an emitter comes into
+sight and again, as the same instance, in the `Inactive` state when it is
+lost.
+
+Cancel the returned `cancelable` to unsubscribe.
+
+<!-- engine text:
+Subscribes Receiver to sight events.
+When a `sight_detection_event` from this detector passes Filter, it is sent down to Receiver.
+Cancel the returned cancelable to unsubscribe.
+-->
+
+## Perception.sight_detector_component.RemoveSubscriptionById
+
+The implementation behind a subscription's `cancelable`; removing an id that
+is already gone does nothing. Cancel the handle `Subscribe` returned instead
+of calling this directly.
+
+<!-- engine text:
+Drop the subscription with this id. Dropping one that is already gone is a no-op.
+-->
+
+## SpatialSense:Perception
+
+The overlap machinery under the spatial senses. `spatial_sense_emitter` and
+`spatial_sense_detector` are interfaces a `component` implements to take
+part: each is a point at its entity's transform, or the volume of the
+entity's `mesh_component` if it has one, and a detector detects an emitter
+when either lies inside the other.
+
+Hearing is built on these interfaces. They are public so that a custom sense
+can be built the same way.
+
+<!-- no documentation in the engine source -->
+
+## Perception.spatial_sense_emitter
+
+Implemented by a component to be detectable by overlap. The emitter is a
+point at its entity's transform, or the entity's `mesh_component` volume
+when there is one.
+
+Implementing the interface is not enough: the component must call
+`RegisterEmitter[]`, normally when it begins simulating, and cancel the
+result when it stops.
+
+<!-- engine text:
+Paired with a `spatial_sense_detector`, implement this interface on a `component` to mark it as a sense emitter.
+Emits as a point at the entity's transform. A `mesh_component` can be added to the entity to define an emission volume.
+An emitter is detected when either an emitter is inside a detector's volume or a detector is inside an emitter's volume.
+-->
+
+## Perception.spatial_sense_emitter.RegisterEmitter
+
+Enrols the emitter so detectors can find it, returning a `cancelable` that
+withdraws it. It fails when the implementer is not a `component`, and when
+the emitter is already enrolled, so a second call without cancelling the
+first fails.
+
+Cancelling is safe to repeat: the handle withdraws the emitter once and
+ignores later calls.
+
+<!-- engine text:
+Enrolls this emitter in the spatial perception system so detectors can find it. Fails if the implementer is not a `component`, or is already enrolled. Cancel the returned cancelable to unenroll.
+-->
+
+## Perception.spatial_sense_detector
+
+Implemented by a component to detect emitters by overlap. `EmitterType`
+selects which emitters it pairs with, and `OnSpatialChange` is the callback
+the perception system invokes when a paired emitter starts or stops
+overlapping. As with emitters, the component must enrol itself with
+`RegisterDetector[]`.
+
+<!-- engine text:
+Paired with a `spatial_sense_emitter`, implement this interface on a `component` to mark it as a sense detector. Detects from a point at the entity's transform.
+A `mesh_component` can be added to the entity to define a detection volume.
+A detector detects a sense when either an emitter is inside a detector's volume or a detector is inside an emitter's volume.
+On detection, `OnSpatialChange` is invoked.
+-->
+
+## Perception.spatial_sense_detector.EmitterType
+
+The class of emitter this detector responds to. Emitters whose runtime type
+is that class or a subclass are paired with it; all others are ignored, which
+is how several senses share one overlap system without hearing each other's
+emitters.
+
+<!-- engine text:
+The emitter type this detector pairs with.
+-->
+
+## Perception.spatial_sense_detector.RegisterDetector
+
+Enrols the detector, returning a `cancelable` that withdraws it. Fails when
+the implementer is not a `component` or the detector is already enrolled.
+After enrolment, overlap changes with paired emitters arrive through
+`OnSpatialChange`.
+
+<!-- engine text:
+Enrolls this detector in the perception system so it can perceive emitters. Fails if the implementer is not a `component`, or is already enrolled. Cancel the returned cancelable to unenroll.
+-->
+
+## team_collection
+
+A set of teams that belong together — the two sides of a match, say — where
+a team is anything implementing `agent_group_interface`. The interface has a
+single method, `GetTeams`, and says nothing about how the set is stored or
+changed, so a collection can be computed as easily as kept. A team may appear
+in more than one collection.
+
+It is `<unique>`, so collections are compared by identity, which is what
+lets `find_team_collection_event` list each one once. The ready-made
+implementation is `team_collection_component`. Requires 45.00.
+
+<!-- engine text:
+A collection of `agent_group_interface` implementors. Implement this to define a set of related teams. A team can belong to more than one collection.
+-->
+
+## team_collection.GetTeams
+
+The teams currently in the collection, typed at the most general
+`agent_group_interface(member_info_interface)` so that groups with different
+member-info classes can sit side by side. It is `<reads>`, and the array is
+a snapshot: a team added afterwards is not in an array you already hold.
+
+<!-- engine text:
+Gets the related `agent_group_interface` teams.
+-->
+
+## team_collection_component
+
+A `team_collection` that lives on an entity, which gives the collection a
+place in the scene. Anything below that entity can find it by sending a
+`find_team_collection_event` up the hierarchy, to which this component
+replies with itself, so game objects discover "the teams of the round I am
+in" without a reference being threaded to them.
+
+It starts empty. Teams are added with `AddTeam`, removed with `RemoveTeam`,
+and both are announced through events. The class can be subclassed to
+restrict what `AddTeam` accepts.
+
+<!-- engine text:
+A team collection that lives on an entity.
+-->
+
+## team_collection_component.GetTeams
+
+The teams in this collection, in the order they were added. Empty until
+`AddTeam` succeeds.
+
+<!-- engine text:
+Gets the teams in this collection. Starts empty.
+-->
+
+## team_collection_component.AddTeamEvent
+
+Signalled with the team each time `AddTeam` succeeds. It is exposed as a
+`listenable`, so code outside the component can subscribe and await but not
+signal. The signal is sent when the transaction that added the team commits,
+so an add that is rolled back is never announced.
+
+<!-- engine text:
+Signalled whenever a team is successfully added to this collection. The event contains the team that was added.
+-->
+
+## team_collection_component.RemoveTeamEvent
+
+Signalled with the team each time `RemoveTeam` succeeds, on the same terms:
+subscribe-only from outside, and delivered when the removing transaction
+commits.
+
+<!-- engine text:
+Signalled whenever a team is successfully removed from this collection. The event contains the team that was removed.
+-->
+
+## team_collection_component.AddTeam
+
+Appends `Team` and signals `AddTeamEvent`. As written, the only failure is a
+team that is already in the collection, which returns an error and changes
+nothing; the collection never holds a team twice.
+
+The method is meant to be overridden. A subclass that should hold at most two
+teams, or only teams of a certain kind, checks its condition, returns a
+`team_collection_add_error` when it is not met, and otherwise calls the
+inherited method. Read the outcome with `GetSuccess[]` or `GetError[]` on
+the `result`; the error object carries no detail.
+
+<!-- engine text:
+Adds `Team` to this collection. Override to limit which teams the collection accepts, such as capping it at two teams. Returns `void` if the add is successful, or an error if it fails, such as when `Team` is already in this collection.
+-->
+
+## team_collection_component.RemoveTeam
+
+Removes `Team` and signals `RemoveTeamEvent`. Removing a team that is not in
+the collection is an error, not a silent success, so the result tells you
+whether anything changed. The remaining teams keep their order.
+
+<!-- engine text:
+Removes `Team` from this collection. Returns `void` if the remove is successful, or an error if it fails, such as when `Team` is not in this collection.
+-->
+
+## team_collection_component.OnReceive
+
+Answers a `find_team_collection_event` by adding this collection to it, and
+returns `false` so the event keeps travelling. Collections higher in the
+hierarchy therefore reply too, and the sender receives every collection
+above it, nearest first. Any other scene event is ignored. A subclass that
+overrides this should call the inherited method, or it will stop being
+discoverable.
+
+<!-- engine text:
+Replies to `find_team_collection_event` by adding this collection. Does not consume the event, so collections higher in the hierarchy can also reply.
+-->
+
+## find_owning_teams_event
+
+The question "which teams own this entity?", asked by sending this event up
+the scene graph. Every `team_ownership_component` on the way replies by
+adding its teams, so the answer includes teams that own an ancestor: a wall
+segment belongs to whoever owns the fort it is part of.
+
+After the send, read `OwningTeams`. An empty array means nothing in the
+hierarchy is team-owned. Requires 45.00.
+
+<!-- engine text:
+An event sent up the scene graph to find the teams that own this entity, directly or through its ancestors.
+-->
+
+## find_owning_teams_event.OwningTeams
+
+The teams collected so far, in the order replies arrived, which is nearest
+owner first. Only `Add` can write it. Each team appears once, however many
+entities in the chain it owns.
+
+<!-- engine text:
+Owning teams found by the event.
+-->
+
+## find_owning_teams_event.Add
+
+Records `Team` as an owner unless it is already recorded. Call it from a
+component's `OnReceive` to take part in ownership queries with a component of
+your own, and return `false` afterwards so that components higher up can
+reply as well.
+
+<!-- engine text:
+Adds `Team` to the event, unless it was already added, so a team that owns more than one entity in the hierarchy is listed once. Called by each entity that replies.
+-->
+
+## owning_team_changed_event
+
+Sent down the scene graph from an entity whose team ownership has changed,
+to tell everything beneath it that an earlier answer may be stale. The event
+is a notification and carries no teams: a receiver that cares sends a
+`find_owning_teams_event` to learn the current owners, which may turn out to
+be the same as before.
+
+It is not sent to something newly added to the scene. A component that
+caches its owners must therefore also query when it is added, and treat this
+event as the signal to query again. Requires 45.00.
+
+<!-- engine text:
+An event sent down the scene graph when an entity's owning team changes. Receivers should send `find_owning_teams_event` to get their current owning teams, which may be unchanged. Entities and components are not sent this event when they are added to the scene, so they should also send `find_owning_teams_event` then.
+-->
+
+## team_ownership_component
+
+Records the teams that own an entity, where a team is any
+`agent_group_interface`. Ownership extends downward: descendants of the
+entity are owned by the same teams, which they discover with
+`find_owning_teams_event`.
+
+The relationship is one-way. The team does not know what it owns, and there
+is no query from a team to its entities; if you need that direction, keep the
+entities on the team yourself. An entity can be owned by several teams at
+once.
+
+<!-- engine text:
+Tracks which teams an entity is owned by. Ownership is intended to be one-way, the `agent_group_interface` does not know the entities it owns. If a team needs to reference an entity, store the entity on the team itself.
+-->
+
+## team_ownership_component.OnAddedToSceneInternal
+
+Sends `owning_team_changed_event` down from the entity when a component that
+already has teams enters the scene, since everything below it has just
+gained owners.
+
+<!-- engine text:
+Send owning_team_changed_event down when a component with teams enters or leaves the scene.
+-->
+
+## team_ownership_component.OnRemovingFromSceneInternal
+
+The counterpart on leaving the scene: descendants are told that their owning
+teams may have changed.
+
+<!-- no documentation in the engine source -->
+
+## team_ownership_component.Teams
+
+The teams that own this component's entity directly, in the order they were
+added. It does not include teams inherited from ancestors; for the full
+answer send a `find_owning_teams_event`. Readable by anyone, writable only
+through `AddTeam` and `RemoveTeam` or by a subclass.
+
+<!-- engine text:
+The teams this component's entity is owned by.
+-->
+
+## team_ownership_component.AddTeam
+
+Makes `Team` an owner of the entity and sends `owning_team_changed_event`
+down from it. Adding a team that is already an owner returns an error and
+sends nothing.
+
+The event goes out when the calling transaction commits, so an add inside a
+failure context that fails is neither kept nor announced.
+
+<!-- engine text:
+Adds `Team` to this entity's owners. Returns `void` if the add is successful, or an error if it fails.
+-->
+
+## team_ownership_component.RemoveTeam
+
+Removes `Team` from the entity's owners and sends
+`owning_team_changed_event` down from it. A team that is not an owner is an
+error, and nothing is sent.
+
+<!-- engine text:
+Removes `Team` from this entity's owners. Returns `void` if the remove is successful, or an error if it fails.
+-->
+
+## team_ownership_component.OnReceive
+
+Answers a `find_owning_teams_event` by adding each of this component's teams
+to it, and returns `false` so that ownership components higher in the
+hierarchy are asked too. Other events are ignored.
+
+<!-- engine text:
+Replies to `find_owning_teams_event` by adding this component's teams. Does not consume the event, so components higher in the hierarchy can also reply.
+-->
+
+## capsule_light_component.GetBoundedGlobalBox
+
+The capsule light's override of the bounds query every component answers:
+the box enclosing the light, in world space. It is `<reads>` and reflects the
+component's current state.
+
+<!-- engine text:
+Returns the bounded box of this component, in world space.
+-->
+
+## capsule_light_component.GetBoundedLocalBox
+
+The same bounds expressed in the component's own space, unaffected by where
+the entity is or how it is turned.
+
+<!-- engine text:
+Returns the bounded box of this component, in local space.
+-->
+
+## occupancy_component
+
+A seat. The entity that carries this component can be occupied by one other
+entity at a time, and the agent possessing the occupant then possesses the
+occupied entity as well — which is what makes it the building block for
+vehicles, turrets and anything else a character gets into to control.
+
+It derives from `possessable_component` and adds the occupant on top:
+`Occupy` and `Vacate` change it, `Occupant` reads it, and `OccupiedEvent`
+and `VacatedEvent` report changes. It is also `enableable`; a disabled seat
+refuses new occupants but keeps the one it has. Requires 44.00.
+
+<!-- engine text:
+A component that lets its entity be occupied by one other entity, and possessed by that occupant's agent.
+-->
+
+## occupancy_component.Enable
+
+Allows the component to be occupied again. Enabled is the default state.
+
+<!-- engine text:
+Enable this, allowing it to be occupied.
+-->
+
+## occupancy_component.Disable
+
+Stops the component accepting an occupant: `Occupy` fails while it is
+disabled. An entity already occupying it is not ejected, so disabling is a
+way to lock a seat, not to clear it; call `Vacate` for that.
+
+<!-- engine text:
+Disable this. A disabled occupancy_component cannot be occupied; an existing occupant is left alone.
+-->
+
+## occupancy_component.IsEnabled
+
+Succeeds while the component is enabled. It says nothing about whether the
+seat is free; an enabled, occupied component still refuses `Occupy`.
+
+<!-- engine text:
+Succeeds if this is enabled, fails if it's disabled.
+-->
+
+## occupancy_component.Occupant
+
+The entity in the seat, or `false` when it is empty. Readable by anyone and
+written only by `Occupy` and `Vacate`, so it cannot be assigned directly.
+
+<!-- engine text:
+The entity currently occupying this component.
+-->
+
+## occupancy_component.Vacate
+
+Empties the seat and signals `VacatedEvent` with the entity that left. On an
+empty seat it does nothing and signals nothing, so it is safe to call
+unconditionally. It works on a disabled component.
+
+<!-- engine text:
+Clear the occupant. No-op when unoccupied.
+-->
+
+## occupancy_component.Occupy
+
+Puts `NewOccupant` in the seat, written `Seat.Occupy[NewOccupant]`. It fails,
+changing nothing, when the component is disabled, when it already has an
+occupant, or when `CanOccupy` refuses the entity.
+
+There is no implicit swap: a second entity cannot displace the first, and
+the seat must be vacated before it can be taken again. On success
+`OccupiedEvent` is signalled.
+
+<!-- engine text:
+Occupies this with NewOccupant. Fails if this this component is disabled, already occupied.
+-->
+
+## occupancy_component.CanOccupy
+
+The eligibility test `Occupy` applies to a particular entity. In the base
+class it looks at possession: if `NewOccupant` is possessed by an agent, the
+component must be willing to be possessed by that agent, because occupying
+hands control of the seat's entity to the occupant's agent. An unpossessed
+occupant always passes.
+
+It does not itself check that the component is enabled and empty, whatever
+the engine comment suggests; `Occupy` checks those separately. So this
+succeeding does not guarantee that `Occupy` will. It is not `<final>`,
+which makes it the place to add rules of your own in a subclass.
+
+<!-- engine text:
+Reports whether this component can be occupied, i.e. not disabled or already occupied.
+-->
+
+## occupancy_component.OccupiedEvent
+
+Signalled after an entity takes the seat, with the component and the
+occupant. Carrying the component in the payload lets one handler serve many
+seats.
+
+<!-- engine text:
+Fires when an occupant takes this. Payload is (this component, the occupant entity).
+-->
+
+## occupancy_component.VacatedEvent
+
+Signalled after the seat is emptied, with the component and the entity that
+was in it. By the time a handler runs, `Occupant` is already `false`, so the
+payload is the only record of who left.
+
+<!-- engine text:
+Fires when an occupant leaves. Payload is (this component, the former occupant entity).
+-->
+
+## entity.GetTransform
+
+Makes an `entity` usable as an `origin`: the place another entity's
+transform is measured from. It returns the entity's global transform. You
+would rarely call it yourself; it is what is invoked when an entity is given
+as the origin of a `transform_component`.
+Requires 44.00.
+
+<!-- engine text:
+Returns the global transform of this entity so that it can be used directly as the origin of another entity. See `transform_component`.
+-->
+
+## IsInScene
+
+Succeeds while the entity is attached, through any number of parents, to the
+simulation entity. It starts succeeding when the entity is added under
+something already in the scene, and stops when the entity or any ancestor is
+detached with `RemoveFromParent`.
+
+Its use is as a guard on a stored reference. An entity kept in a field or a
+map can leave the scene without the holder being told, and
+`if (E.IsInScene[])` is the check to make before acting on it. It is
+`<predicts>`, so the guard is available in predicted code. Requires 44.00.
+
+<!-- engine text:
+Succeeds if the entity is currently in the scene.
+  * Succeeds once the entity is added under the simulation entity or under another entity already in the scene.
+  * Fails once the entity, or an entity above it, is removed from the scene with `RemoveFromParent`.
+  * Callable from <predicts> code: code that keeps a reference to an entity can check it before it reads the entity.
+-->
+
+## read_tags
+
+The query half of `has_tags`: `ContainsTag`, `ContainsAllTags` and
+`ContainsAnyTag`, and nothing that can change the collection. Its purpose is
+to be a parameter or field type. A function that takes a `read_tags` says in
+its signature that it will only look, and a caller can pass an `entity`
+directly, since `has_tags` is a subtype.
+
+A `read_tags` typed value is not by itself a guarantee, because the object
+behind it may still be an `entity` and a cast would recover the rest of its
+surface. `AsReadOnly` closes that door by wrapping the object in a proxy that
+is nothing but a `read_tags`.
+
+The interface is `<internal>` to implement, so the only implementers are the
+engine's own. The type name requires 45.00, while the three methods carry no
+version requirement of their own, having been public through `has_tags` all
+along.
+
+<!-- engine text:
+An interface representing a queryable collection of tags.
+-->
+
+## AsReadOnly
+
+Wraps `TaggedObject` in a small proxy object that forwards the three queries
+to it and exposes nothing else, so the result cannot be cast back to an
+`entity` or to `write_tags`. The proxy holds a reference to the original and
+does not copy its tags: later changes to the original are visible through it.
+
+If `TaggedObject` is already such a proxy it is returned unchanged instead of
+being wrapped a second time, so calling this defensively costs nothing extra.
+Each call on a non-proxy allocates a new proxy, which means two views of one
+entity are distinct objects — do not compare them to decide whether they
+refer to the same collection.
+
+<!-- engine text:
+Returns a read only object for `TaggedObject`. Returns `TaggedObject` itself if it already is a read only object.
+-->
+
+## write_tags
+
+The mutation half of `has_tags`: `AddTag`, `RemoveTag`, `RemoveAllTags` and
+the two `RemoveAllTagsExcept` overloads, with no way to ask what the
+collection holds. It is the type to hand to code that should be able to tag
+something without being able to inspect it.
+
+As with `read_tags`, the static type alone does not hide the object behind
+it; `AsWriteOnly` produces a proxy that is only a `write_tags`. Note that the
+removal calls still report by success or failure whether anything was
+removed, so a write-only view is not perfectly blind: `RemoveAllTags[T]`
+failing tells the caller no `T` was present.
+
+Only engine types implement it, and the type name requires 45.00 while its
+methods do not.
+
+<!-- engine text:
+An interface representing a mutable collection of tags.
+-->
+
+## AsWriteOnly
+
+The mirror image of `AsReadOnly`: a proxy that forwards `AddTag` and the four
+removal calls to `TaggedObject` and offers no queries, and that cannot be cast
+back to the object it wraps. Keys behave as if the proxy were not there — a
+`tag_key` returned by `AddTag` on the proxy removes the entry through the
+original, and the other way round.
+
+An existing write-only proxy is returned as it is; anything else gets a newly
+allocated proxy on every call.
+
+<!-- engine text:
+Returns a write only object for `TaggedObject`. Returns `TaggedObject` itself if it already is a write only object.
+-->
+
+## clock
+
+A source of the current time as a number of seconds. The point of the
+interface is substitution: code that takes a `clock` instead of calling a
+time function directly can be given a different clock, for instance one that
+a test controls. Only engine code can implement it. The one instance
+provided is `SecondsSinceEpochClock`. Requires 43.00.
+
+<!-- engine text:
+A clock is an object that represents a current time.
+-->
+
+## clock.GetSeconds
+
+The clock's current reading in seconds. What zero means depends on the
+clock: for `SecondsSinceEpochClock` it is the start of 1970 in UTC. It is
+`<reads>`, and two calls in the same update may return different values, so
+read it once and reuse the value when a consistent timestamp matters.
+
+<!-- engine text:
+Get the current time from this clock
+-->
+
+## event.Subscribe
+
+Registers a callback to be invoked on every `Signal`, with the signalled
+value. From 43.00 an `event(t)` is a `listenable(t)` as well as an
+`awaitable(t)`, so the same event can be awaited by tasks and subscribed to
+by handlers.
+
+The two differ in what they cost the listener. `Await` suspends a task and
+delivers one signal; a loop is needed to hear the next, and a signal sent
+while the task is busy between awaits is missed. A subscription stays in
+place and its callback runs for every signal until the returned `cancelable`
+is cancelled. The callback is an ordinary function, not `<suspends>`, so it
+must return promptly; to do asynchronous work from it, `spawn` a task.
+
+Do not rely on the order in which subscribers run. As described under
+`event`, callbacks are invoked in a randomised order on each signal, each
+inside its own transaction, which is deliberate: it stops one subscriber
+from coming to depend on running before another.
+
+Keep the `cancelable`, since nothing else removes the subscription.
+
+<!-- engine text:
+Registers `Callback` to be invoked each time `Signal` is called.
+Call `Cancel` on the returned `cancelable` to unregister `Callback`.
+-->
+
+## playable
+
+The contract for something that can be played, paused, resumed and stopped,
+such as an animation or a sequence. It consists of four commands, two state
+flags and four events, and is written so that code can drive any playable
+without knowing what it is.
+
+State is two independent flags, not one enumeration. `IsPlaying` is true
+from `Play` until the playable stops; `IsPaused` is true between `Pause` and
+`Resume`. A paused playable is still playing in this sense. The flags are
+`var<protected>`: readable by anyone, written by the implementation.
+
+The method descriptions say what implementations should do, and the
+interface cannot enforce it. Experimental, and requires 43.00.
+
+<!-- engine text:
+This interface describes any abstract playable object in Verse that has Play/Pause/Resume/Stop semantics
+-->
+
+## playable.Play
+
+Starts from the initial state. Calling it on something already playing
+restarts it; use `Resume`, not `Play`, to continue after a pause.
+
+<!-- engine text:
+Begin updating from the starting state. Subsequent calls to Play() should restart.
+-->
+
+## playable.Pause
+
+Suspends progress and keeps the current position. Does nothing if the
+playable is already paused.
+
+<!-- engine text:
+Pause updating. Calling Pause() when IsPaused = true should do nothing.
+-->
+
+## playable.Resume
+
+Continues from where `Pause` left off. Does nothing if the playable is not
+paused, so it cannot be used to start something that was never played.
+
+<!-- engine text:
+Resume updating. Calling Resume() when IsPaused = false should do nothing.
+-->
+
+## playable.Stop
+
+Halts and resets to the initial state, which is the difference from `Pause`.
+`StopEvent` is signalled with the reason `Explicit`. On a playable that is
+not playing it does nothing and signals nothing.
+
+<!-- engine text:
+Pause, and reset to the initial state.
+Should pass the `Explicit` reason to the `StopEvent`.
+Should do nothing if `not IsPlaying`.
+-->
+
+## playable.IsPlaying
+
+True from `Play` until the playable stops, whether by `Stop` or by reaching
+its end. It stays true while paused.
+
+<!-- engine text:
+Indicates whether this playable is currently playing.
+-->
+
+## playable.IsPaused
+
+True between `Pause` and `Resume`.
+
+<!-- engine text:
+Indicates whether this playable is currently paused.
+-->
+
+## playable.PlayEvent
+
+Signalled after the playable goes from not playing to playing. It carries no
+payload. Because it is tied to that transition, a restart by calling `Play`
+while already playing need not signal it.
+
+<!-- engine text:
+Called after the playable transitions from `not IsPlaying` to `IsPlaying`.
+-->
+
+## playable.PauseEvent
+
+Signalled after the playable becomes paused. A redundant `Pause` does not
+signal it.
+
+<!-- engine text:
+Called after the playable transitions from `not IsPaused` to `IsPaused`.
+-->
+
+## playable.ResumeEvent
+
+Signalled after a paused playable resumes.
+
+<!-- engine text:
+Called after the playable transitions from `IsPaused` to `not IsPaused`.
+-->
+
+## playable.StopEvent
+
+Signalled when the playable stops, with a `playable_stop_reason` saying why:
+`Explicit` when `Stop` was called, `Finished` when it ran to its natural
+end. The reason enum is open, so handle unknown values. This is the event to
+await in order to do something when playback completes, checking the reason
+if an interrupted run should be treated differently.
+
+<!-- engine text:
+Called when updating when the playable has finished or `Stop` has been called.
+Supplies a reason for stopping, such as "finished" or "stopped explicitly".
+-->
+
+## proxy_listenable
+
+A `listenable` that forwards to another listenable and is nothing else.
+Its purpose is encapsulation. A class that keeps an `event` and exposes it
+typed as `listenable` has only hidden `Signal` statically, since the object
+is still an event; wrapping it in a proxy hands out an object that genuinely
+has no `Signal`.
+
+Creator code cannot subclass or construct it directly. `MakeProxyListenable`
+is the way to get one. Requires 43.00.
+
+<!-- engine text:
+A listenable class that proxies to an inner implementation to prevent casting.
+-->
+
+## proxy_listenable.Subscribe
+
+Subscribes `Callback` to the wrapped listenable. The behaviour, including
+the returned `cancelable`, is exactly that of subscribing to the wrapped
+object directly.
+
+<!-- engine text:
+Subscribe to the underlying listenable with the specified callback.Identical in behavior to subscribing to the underlying listenable directly if it were accessible.
+-->
+
+## proxy_listenable.Await
+
+Suspends until the wrapped listenable next signals and returns its payload,
+exactly as awaiting the wrapped object would.
+
+<!-- engine text:
+Await the signal of the underlying listenable.Identical in behavior to awaiting the underlying listenable directly if it were accessible.
+-->
+
+## MakeProxyListenable
+
+Wraps a listenable in a `proxy_listenable` of the same payload type. The
+proxy holds a reference to the original and has no state of its own, so
+signals sent on the original after the proxy was made are seen through it.
+Typical use is a public field initialised from a private event:
+the owner signals the event, and everyone else gets the proxy.
+
+<!-- engine text:
+Construct a new proxy listenable object by wrapping another listenable.
+-->
+
+## operator'float.ToBits'
+
+The IEEE 754 binary64 encoding of a float, as a non-negative `int`, written
+`X.ToBits()`. `1.0.ToBits()` is `0x3FF0000000000000` and `Inf.ToBits()` is
+`0x7FF0000000000000`.
+
+The encoding follows Verse's equality on floats and not the raw bit pattern,
+so two floats have equal bits exactly when they compare equal. Two things
+follow. Both zeroes encode as `0`: `(-0.0).ToBits()` is `0`, not the sign bit
+alone. And every `NaN`, whatever sign and payload the operation that made it
+left behind, encodes as the one canonical quiet `NaN`, `0x7FF8000000000000`.
+That makes the result usable as a hash or map key for a float, which is the
+main reason to want it.
+
+A negative float has its sign bit set, so its encoding is at least 2^63. That
+is an ordinary `int` in Verse, but it is too large to write as a literal, and
+on the older Blueprint-based VM, whose integers are 64-bit signed, `ToBits` of
+a negative float is a runtime error instead.
+
+<!-- no documentation in the engine source -->
+
+## operator'int.BitsToFloat'
+
+The inverse of `ToBits`, written `Bits.BitsToFloat[]`: reinterprets an integer
+as an IEEE 754 binary64 encoding. It is `<decides>` and fails for anything
+that is not a 64-bit unsigned value, which means every negative `int` and
+everything from 2^64 upwards.
+
+Decoding normalises in the same way encoding does. Any of the many bit
+patterns that denote a `NaN` decodes to the canonical `NaN`, and the pattern
+for negative zero decodes to `0.0`, so `Bits.BitsToFloat[].ToBits() = Bits`
+holds for the encoding of every float other than those two families.
+Subnormals are honoured: `1.BitsToFloat[]` is the smallest positive float.
+
+In the other direction the round trip is exact for every float:
+`X.ToBits().BitsToFloat[] = X`.
+
+<!-- no documentation in the engine source -->
+
+## Input
+
+The player-input API: which device a player is using, the events an
+`input_action` raises as it is detected, triggered or cancelled, and
+conversion between world positions and positions on the player's screen. The
+module requires 40.00, and it supersedes `/UnrealEngine.com/ControlInput`,
+whose `input_events` and `player_input` are deprecated in its favour.
+
+Everything starts from `GetPlayerInput[Player]`. An action does nothing for a
+player until a mapping that references it has been added to that player's
+`player_input`.
+
+<!-- no documentation in the engine source -->
+
+## Input.input_method
+
+How the player is currently driving the game, as reported by
+`player_input.PreferredInputMethod`. It describes preference, not hardware: a
+desktop player with a gamepad plugged in is `KeyboardAndMouse` until they
+actually pick the gamepad up. For what is physically present, see
+`available_input_devices`.
+
+The enum is `<open>`, so further methods may be added, and a `case` over it
+needs a default arm.
+
+<!-- engine text:
+Represents the player's current preferred input method.
+-->
+
+## Input.input_method.KeyboardAndMouse
+
+The player's most recent input came from a keyboard or mouse. It is also the
+value `PreferredInputMethod` holds before anything has been reported.
+
+<!-- no documentation in the engine source -->
+
+## Input.input_method.Gamepad
+
+The player's most recent input came from a controller.
+
+<!-- no documentation in the engine source -->
+
+## Input.input_method.Touch
+
+The player is using a touch screen.
+
+<!-- no documentation in the engine source -->
+
+## Input.available_input_devices
+
+Four independent flags saying which kinds of device the player could use
+right now. Unlike `input_method`, several can be true at once, and none of
+them says which one is in use.
+
+The flags are not equally informative. `Gamepad` tracks real connection and
+disconnection during a session. `Touch` is a capability of the platform and
+never changes while a player is connected. `Keyboard` and `Mouse` on desktop
+report what the platform supports and are always true there, so they cannot
+be used to detect an unplugged keyboard. A default-constructed value has all
+four false, which is what `player_input.AvailableInputDevices` holds until
+the first report arrives.
+
+<!-- engine text:
+Flags for input devices currently available to the player. Updates at runtime as devices connect or disconnect. `Touch` is a platform capability and does not change during a session. On desktop, `Keyboard` and `Mouse` report the platform's capability and are always true.
+-->
+
+## Input.available_input_devices.Gamepad
+
+True while at least one controller is connected for this player. This is the
+one flag that changes during a session as devices come and go.
+
+<!-- no documentation in the engine source -->
+
+## Input.available_input_devices.Keyboard
+
+True when the platform supports a keyboard. On desktop it is always true,
+whether or not one is attached.
+
+<!-- no documentation in the engine source -->
+
+## Input.available_input_devices.Mouse
+
+True when the platform supports a mouse. As with `Keyboard`, on desktop this
+reports the platform and is always true.
+
+<!-- no documentation in the engine source -->
+
+## Input.available_input_devices.Touch
+
+True on platforms with a touch screen. Fixed for the length of a session.
+
+<!-- no documentation in the engine source -->
+
+## Input.GetPlayerInput
+
+The entry point to everything else in the module, written
+`GetPlayerInput[Player]`. It is `<decides>` and fails when the player has no
+input manager to return, so it belongs in an `if`.
+
+<!-- engine text:
+Access input-related data and settings for a player.
+-->
+
+## Input.input_events
+
+The five listenables for one `input_action`, parameterised by the action's
+value type: `logic` for a button, `float` for an analog axis, `vector3` for a
+two- or three-axis one. You get one from `player_input.GetInputEvents`, not
+by constructing it.
+
+The events describe one lifecycle. `BeginDetectEvent` opens it, zero or more
+`DetectionOngoingEvent`s follow while conditions such as a hold time are still
+being met, then the action either triggers or is cancelled, and
+`EndDetectEvent` closes it. Begin and end always arrive as a pair; the middle
+is what varies. For a plain press, `TriggerActivationEvent` is the only one
+you need.
+
+Every event is `<predicts>`, so a handler that is itself `<predicts>` can run
+on the client ahead of the server. That is why there is no longer a separate
+predicting variant of this type.
+
+The names differ from the deprecated `/UnrealEngine.com/ControlInput` class
+of the same name: `ActivationTriggeredEvent` became `TriggerActivationEvent`,
+`ActivationCanceledEvent` became `CancelActivationEvent`, and
+`DetectionBeginEvent` and `DetectionEndEvent` became `BeginDetectEvent` and
+`EndDetectEvent`.
+
+<!-- engine text:
+Input_events is a container for user input events which can be subscribed to.
+  * Use the 'GetPlayerInput' and 'GetInputEvents' functions to retrieve an input_events object for a given player.
+  * Low-level notifications of current user input: BeginDetectEvent, DetectionOngoingEvent, and EndDetectEvent.
+  * High-level notifications of triggered events: TriggerActivationEvent and CancelActivationEvent.
+
+                        /—----------<-------\ 
+ BeginDetectEvent -> DetectionOngoingEvent -> TriggerActivationEvent -> EndDetectEvent 
+           /\                         /\                                            / 
+             \---------------------&gt; CancelActivationEvent ----------------------/
+-->
+
+## Input.input_events.TriggerActivationEvent
+
+The action fired: every condition its triggers impose has been met. The
+payload is the player and the value the physical input produced, typed as the
+action's value type. This is the event to subscribe to in the ordinary case,
+and the only one that means "do the thing".
+
+<!-- engine text:
+This input has met all required conditions and has successfully fired. Most of the time, you should bind to this event.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+-->
+
+## Input.input_events.CancelActivationEvent
+
+Detection started but the action will not fire, typically because a key was
+released before a press-and-hold threshold. The payload adds a third
+element, the seconds elapsed since detection began, which is what lets a
+handler tell a brief tap from a hold that fell just short.
+
+<!-- engine text:
+This input has been canceled before activation. For example, if the key is released before a “Press and Hold” time threshold.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+                2: elapsed seconds since detection began
+-->
+
+## Input.input_events.BeginDetectEvent
+
+A required input has just been engaged. It is always the first event of a
+lifecycle, including on a frame where the action also triggers, so state set
+up here is in place by the time a `TriggerActivationEvent` handler runs. It
+is always matched by an `EndDetectEvent`, whether the action triggers or is
+cancelled in between.
+
+<!-- engine text:
+Detection has started for this input e.g. a required key is now held down. Note: TriggerActivationEvent may also occur this frame,
+ but this event will always be fired first. BeginDetectEvent and EndDetectEvent will always fire, regardless of whether the input is
+ successful or canceled.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+-->
+
+## Input.input_events.DetectionOngoingEvent
+
+Raised repeatedly while the action is being evaluated and has neither
+triggered nor been cancelled, with the current value and the seconds elapsed
+since detection began. It is the event to drive a hold-to-confirm progress
+indicator from, and the one to avoid for anything expensive, since it can
+fire every tick for as long as a key is held.
+
+<!-- engine text:
+Detection for this input is still being processed. For example, a time threshold may not be met.
+ Tuple payload: 0: the player generating this event
+                1: the value generated by the physical input
+                2: elapsed seconds since detection began
+-->
+
+## Input.input_events.EndDetectEvent
+
+The lifecycle is over: nothing the action requires is engaged any more. The
+payload is the player and the total elapsed seconds, with no value, since by
+this point there is none. It always fires, which makes it the right place to
+undo whatever `BeginDetectEvent` set up.
+
+<!-- engine text:
+Detection has finished e.g. no required keys are now down. Will always fire as a pair with BeginDetectEvent.
+ Tuple payload: 0: the player generating this event
+                1: elapsed seconds since detection began
+-->
+
+## Input.input_evaluation_phase
+
+Where in its lifecycle an action was when an `input_event` was produced. The
+five enumerators correspond one for one with the five events on
+`input_events` and carry the same names without the `Event` suffix, so the
+Scene Graph route and the listenable route describe the same thing in two
+shapes: five listenables there, one event class with a `Phase` field here.
+
+Experimental, and requires 44.00.
+
+<!-- engine text:
+The phase of an input_action's evaluation lifecycle. Each input action progresses through these phases from BeginDetect to EndDetect. The names match the events on input_events:
+
+                        /-----------<-------\ 
+ BeginDetect -> DetectionOngoing -> TriggerActivation -> EndDetect 
+           /\                         /\                                            / 
+             \---------------------&gt; CancelActivation ----------------------/
+-->
+
+## Input.input_evaluation_phase.BeginDetect
+
+The opening phase, produced once at the start of every lifecycle whether the
+action goes on to trigger or to be cancelled.
+
+<!-- engine text:
+Detection has started - e.g. a required key was just pressed. Always fires once at the start of every lifecycle, regardless of whether the action ultimately triggers or is canceled.
+-->
+
+## Input.input_evaluation_phase.DetectionOngoing
+
+Produced on every tick between `BeginDetect` and the outcome. An event in
+this phase carries a meaningful `ElapsedSeconds`.
+
+<!-- engine text:
+Detection is in progress - fires every tick between BeginDetect and either TriggerActivation or CancelActivation. Useful for input that requires a hold duration or continuous sampling.
+-->
+
+## Input.input_evaluation_phase.TriggerActivation
+
+The action fired. This is the phase to test for in an `OnReceive` that only
+cares about activation.
+
+<!-- engine text:
+The input met all required conditions and successfully fired. This is the phase to bind to for most activation logic, such as Jump on press.
+-->
+
+## Input.input_evaluation_phase.CancelActivation
+
+The action was abandoned before it could fire.
+
+<!-- engine text:
+The input was canceled before it could complete evaluation - e.g. a key was released before a Press and Hold time threshold was met.
+-->
+
+## Input.input_evaluation_phase.EndDetect
+
+The closing phase, always produced and always paired with the `BeginDetect`
+that opened the lifecycle. An event in this phase has a zero `Value`.
+
+<!-- engine text:
+Detection has finished. Always fires as the terminal phase of a lifecycle, paired with the original BeginDetect.
+-->
+
+## Input.input_event
+
+Input delivered as a Scene Graph `scene_event`, as an alternative to
+subscribing to listenables. An entity subscribed with
+`player_input.Subscribe` receives these in its components' `OnReceive`, and a
+component that returns `true` consumes the event so that lower-priority
+subscribers never see it. That consumption is the point of this route: a
+dialog can swallow a button press that would otherwise also reach gameplay.
+
+The class is parametric in the action's value type, and a generic
+`input_event(t)` cannot be matched directly. Match on `logic_input_event`,
+`float_input_event` or `vector_input_event` instead, one of which every
+event actually is.
+
+Which fields mean something depends on `Phase`: `Value` is zero at
+`EndDetect`, and `ElapsedSeconds` is zero at `BeginDetect` and
+`TriggerActivation`. Experimental, and requires 44.00.
+
+<!-- engine text:
+A scene event sent through the Scene Graph when an input_action changes state.
+ * Value has the same type as the input_action that produced the event (logic, float or vector3). Handle the event by matching against logic_input_event, float_input_event or vector_input_event; a generic input_event(t) cannot be matched directly.
+ * Override a component's OnReceive function to handle these events. Returning true consumes the event, which stops it propagating to lower-priority subscribers.
+-->
+
+## Input.input_event.Player
+
+The player whose input produced the event. Subscriptions are made on one
+player's `player_input`, so this is that player; it is carried so that a
+single handler shared between players can tell them apart.
+
+<!-- engine text:
+The player who caused this input event.
+-->
+
+## Input.input_event.Action
+
+The action that changed state. Compare it against the actions you care about
+to decide whether the event is yours, since one subscription receives events
+for every action active on the player.
+
+<!-- engine text:
+The action whose state changed.
+-->
+
+## Input.input_event.Value
+
+What the physical input produced, in the action's value type. It is
+meaningful in every phase except `EndDetect`, where it is the zero of its
+type — `false`, `0.0` or the zero vector — and should not be read as "the
+button was released at zero".
+
+<!-- engine text:
+The value generated by the physical input during this evaluation phase. Meaningful for BeginDetect, DetectionOngoing, TriggerActivation and CancelActivation; zero for EndDetect.
+-->
+
+## Input.input_event.Phase
+
+Which of the five lifecycle steps produced this event. Most handlers begin by
+testing it, usually for `TriggerActivation`.
+
+<!-- engine text:
+The evaluation phase that fired to produce this event.
+-->
+
+## Input.input_event.ElapsedSeconds
+
+Seconds since detection began for this lifecycle. It is populated for
+`DetectionOngoing`, `CancelActivation` and `EndDetect`, and is zero for
+`BeginDetect` and `TriggerActivation`, so it cannot be used to ask how long a
+button was held at the moment an action triggers.
+
+<!-- engine text:
+Seconds since detection began. Meaningful for DetectionOngoing, CancelActivation and EndDetect; zero for BeginDetect and TriggerActivation.
+-->
+
+## Input.logic_input_event
+
+An `input_event(logic)`: what a button-like action produces. It adds no
+members; it exists so that `OnReceive` has a concrete class to cast to.
+
+<!-- engine text:
+An input_event produced by a logic-valued input_action, such as a button press.
+-->
+
+## Input.float_input_event
+
+An `input_event(float)`, produced by a one-axis analog action such as a
+trigger.
+
+<!-- engine text:
+An input_event produced by a float-valued input_action, such as an analog trigger.
+-->
+
+## Input.vector_input_event
+
+An `input_event(vector3)`, produced by an action with two or three axes, such
+as movement or look.
+
+<!-- engine text:
+An input_event produced by a vector3-valued input_action, such as a movement axis.
+-->
+
+## Input.player_input
+
+One player's input manager. It does three jobs: it holds the set of
+`input_mapping`s active for the player, it hands out the `input_events` for
+an action, and it reports the player's devices.
+
+The rule that explains most surprises is that an action produces nothing for
+a player until at least one mapping referencing it is active on that player.
+Subscribing to an action's events without adding a mapping is not an error;
+the handlers simply never run.
+
+There are two generations of API on the class. `AddInputMapping`,
+`RemoveInputMapping` and `GetInputEvents` are the stable set. `AddMapping`
+and `Subscribe`, which return `cancelable`s and route input through Scene
+Graph events, are experimental and require 44.00.
+
+<!-- engine text:
+The per-player input manager. Get one for a player with 'GetPlayerInput', then use it to:   * Turn input mappings on or off for that player with 'AddInputMapping' / 'RemoveInputMapping'.   * Get the 'input_events' object for an 'input_action' with 'GetInputEvents', and subscribe to its events to react to that input. An input_action only generates events for a player while at least one input_mapping that references it is active on that player.
+-->
+
+## Input.player_input.AddInputMapping
+
+Makes a mapping active for this player, so that the actions it references
+are evaluated and can raise events. It returns nothing; the mapping stays
+active until `RemoveInputMapping` is called with the same mapping.
+
+This is separate bookkeeping from the experimental `AddMapping`. A mapping
+enabled through `AddMapping` is held by its `cancelable`s, and
+`RemoveInputMapping` does not release those holds.
+
+<!-- engine text:
+Adds the given input_mapping to the player, enabling the input_actions within it to be processed and execute events.
+-->
+
+## Input.player_input.RemoveInputMapping
+
+Deactivates a mapping added with `AddInputMapping`. Its actions stop being
+evaluated for this player and stop raising events, unless another active
+mapping also references them.
+
+<!-- engine text:
+Removes the given input_mapping from the player, which will disable the input_actions within it from being processed and prevent them from executing events.
+-->
+
+## Input.player_input.GetInputEvents
+
+Returns the `input_events` for an action, typed by the action's value type.
+It does not fail and does not activate anything: the events only fire while a
+mapping referencing the action is active on this player.
+
+Subscribe on the server during setup. Because the events are `<predicts>`, a
+handler marked `<predicts>` is also run on the owning client, which is how
+input can be acted on before the server has heard about it.
+
+<!-- engine text:
+Returns the input_events for this action. Subscribe during server setup; a handler marked <predicts> can also run on clients.
+-->
+
+## Input.player_input.PreferredInputMethod
+
+The player's current `input_method`, kept up to date as they switch between
+keyboard and mouse, gamepad and touch. It is a `var` that only the engine can
+write, and its initial value is `KeyboardAndMouse`.
+
+<!-- engine text:
+The player's current preferred input method, updated when the player switches between keyboard/mouse, gamepad, or touch.
+-->
+
+## Input.player_input.AvailableInputDevices
+
+The devices the player could use, as an `available_input_devices`. Engine
+written, and updated during the session as controllers connect and
+disconnect. Before the first report every flag is false.
+
+<!-- engine text:
+The set of input devices currently available to the player, updated at runtime as devices connect or disconnect.
+-->
+
+## Input.player_input.Subscribe
+
+Registers an entity to receive this player's input as `input_event` scene
+events, delivered to the `OnReceive` of its components. Subscribers are
+visited in descending `Priority`, and in subscription order among equals; a
+component that returns `true` from `OnReceive` consumes the event and ends
+delivery there.
+
+`Priority` is a `rational`, and `InputPriorities` supplies four widely spaced
+bands — `Dialog`, `Menu`, `HUD` and `Game` — between which any number of
+custom levels fit.
+
+The subscription lasts until the returned `cancelable` is cancelled, not
+until the entity leaves the scene. While the entity is out of the scene it
+receives nothing, and delivery resumes when it returns without a new
+subscription. The engine holds the entity and the player weakly, so the
+subscription keeps neither alive, and cancelling after the player has left
+does nothing. Experimental, and requires 44.00.
+
+<!-- engine text:
+Subscribes E to receive input_event scene events for this player's input actions. Delivery is in descending Priority order; entries with equal Priority receive events in subscription order. A component that returns true from its OnReceive consumes the event and stops delivery to lower-priority subscribers. See InputPriorities for the predefined priority bands.
+The subscription lasts until it is cancelled. While E is not in the scene it receives no events; once it is back in the scene it receives them again, without subscribing again.
+-->
+
+## Input.player_input.AddMapping
+
+Enables a mapping and returns a `cancelable` that undoes this particular
+call. Each call is one hold on the mapping, and the mapping stays enabled
+until every hold has been released, so two systems can each enable the same
+mapping and each cancel their own without disturbing the other — which
+`AddInputMapping` and `RemoveInputMapping` cannot express.
+
+The two schemes do not mix: `RemoveInputMapping` does not release holds taken
+here. Experimental, and requires 44.00.
+
+<!-- engine text:
+Enables InputMapping and the input_actions within it for evaluation. Each call is one hold on the mapping; it stays enabled until every hold is released. Canceling the returned cancelable releases this call's hold only. RemoveInputMapping does not release these holds.
+-->
+
+## Input.deproject_results
+
+A ray into the world from a point on the player's screen, as returned by
+`DeprojectViewportToWorld`: where it starts and which way it points. It says
+nothing about what the ray hits; turning it into a world position means
+tracing it against the scene.
+
+<!-- engine text:
+Holds the world-space ray produced by deprojecting a viewport coordinate.
+-->
+
+## Input.ProjectWorldToViewport
+
+Converts a world position into a position on this player's screen, written
+`Player.ProjectWorldToViewport[WorldPosition]`. The result is a `vector3`
+used as a 2D coordinate in centimetres: `Left` is the horizontal distance
+from the top-left corner, growing rightward, and `Up` is the vertical one,
+which is negative for everything on screen because up is positive and the
+origin is at the top. `Forward` is always zero.
+
+It fails when the position is behind the camera. It also fails when the
+player has no controller, or when no view information has arrived from the
+client yet: the projection is done from a snapshot of the player's view that
+the client replicates, which is what lets it work on a dedicated server, and
+the answer is as fresh as that snapshot.
+
+<!-- engine text:
+Transforms a 3D world position to viewport space coordinates in centimeters. Returns a vector3 where `Left` is the horizontal viewport coordinate (positive is rightward from the screen's top-left corner) and `Up` is the vertical viewport coordinate (positive is upward, so a point below the top of the screen has a negative `Up`). `Forward` is always 0 because viewport coordinates are 2D. Fails if the world position is behind the camera.
+-->
+
+## Input.DeprojectViewportToWorld
+
+The inverse of `ProjectWorldToViewport`, with the same screen coordinates:
+`Left` rightward from the top-left corner, `Up` positive upward and so
+negative on screen, both in centimetres. `Forward` is ignored, because a
+point on the screen has no depth.
+
+The result is a ray, not a position. `Origin` is the camera's eye point and
+`Direction` is normalised, so the world position under a tap is found by
+tracing from `Origin` along `Direction`. Since the origin is the eye and not
+the near plane, such a trace can hit geometry that is too close to the camera
+to be drawn, including the player's own pawn; filter it out, or start the
+trace a little way along the ray.
+
+<!-- engine text:
+Transforms the given viewport space coordinates into 3D world origin and direction vectors. ViewportPosition is in centimeters: `Left` is the horizontal coordinate (positive rightward from the top-left corner) and `Up` is the vertical coordinate (positive upward, negative for points below the top of the screen). Only the `Left` and `Up` components are used; `Forward` is intentionally ignored because depth is unknown at the point of screen interaction — trace the returned ray against scene geometry to determine the world-space hit point at the correct depth.
+-->
+
+## color
+
+Three linear `float` components in the ACES 2065-1 colour space, which is not
+the space colour pickers and hex codes use. Writing `color{R := 1.0}` gives
+ACES red, a more saturated primary than sRGB red, and the same numbers typed
+into an image editor would show a different colour. To reproduce a colour you
+know by its sRGB values, go through `MakeColorFromSRGB`,
+`MakeColorFromSRGBValues` or `MakeColorFromHex`, or use a `NamedColors`
+preset.
+
+Components are linear and unclamped. Values above `1.0` are legitimate and
+mean brighter than display white, and arithmetic can produce negative
+components, which no conversion here rejects. The struct is `<concrete>`, so
+`color{}` is valid and is black; it is `<persistable>`, and it is comparable.
+
+<!-- engine text:
+Represents colors as RGB triples in the ACES 2065-1 color space.
+Component values are linear (i.e. `*gamma* = 1.0`).
+-->
+
+## color.R
+
+The red component: linear, in ACES 2065-1 primaries, default `0.0`. It is not
+an sRGB red channel, so `1.0` here is not the red of `#FF0000`.
+
+<!-- engine text:
+Red component of this `color`.
+-->
+
+## color.G
+
+The green component, linear ACES 2065-1, default `0.0`.
+
+<!-- engine text:
+Green component of this `color`.
+-->
+
+## color.B
+
+The blue component, linear ACES 2065-1, default `0.0`.
+
+<!-- engine text:
+Blue component of this `color`.
+-->
+
+## operator'+'(color,color)
+
+Adds component by component with no clamping, so the sum of two bright
+colours has components above `1.0`. Because components are linear, adding
+colours is physically meaningful — it is what two lights falling on one
+surface do — which would not be true of gamma-encoded sRGB values.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from the component-wise sum of `c0` and `c1`.
+-->
+
+## operator'-'(color,color)
+
+Subtracts component by component. Nothing clamps at zero, so the result can
+have negative components; they are stored as they are.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from the component-wise difference of `c0` and `c1`.
+-->
+
+## operator'*'(color,color)
+
+Multiplies component by component, which models filtering: a surface colour
+times a light colour. It is not a blend. For a blend between two colours,
+combine scaled copies, `A * (1.0 - T) + B * T`.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from the component-wise product of `c0` and `c1`.
+-->
+
+## operator'*'(color,float)
+
+Scales all three components, which changes brightness and leaves hue alone.
+A factor above `1.0` brightens past display white and a negative factor
+produces negative components; neither is rejected.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from each component of `c` scaled by `factor`.
+-->
+
+## operator'*'(color,int)
+
+The same scaling with an integer factor, saving a conversion when doubling or
+tripling.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from each component of `c` scaled by `factor`.
+-->
+
+## operator'*'(float,color)
+
+Scaling with the factor written first. The result is identical to
+`c * factor`.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from each component of `c` scaled by `factor`.
+-->
+
+## operator'*'(int,color)
+
+Integer scaling with the factor written first.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from each component of `c` scaled by `factor`.
+-->
+
+## operator'/'(color,float)
+
+Divides each component by `factor`. This is the one arithmetic operator on
+`color` that can fail: it is `<decides>` and fails when `factor` is exactly
+`0.0`, so it must be called in a failure context. Any other divisor is
+accepted, including values so small that the result overflows to infinity.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from each component of `c` divided by `factor`.
+-->
+
+## operator'/'(color,int)
+
+Division by an integer, failing when `factor` is `0`.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from each component of `c` divided by `factor`.
+-->
+
+## MakeColorFromSRGB
+
+Converts gamma-encoded sRGB components to a linear ACES 2065-1 `color`: the
+sRGB transfer curve is undone and the result is moved from Rec. 709 primaries
+to ACES ones. This is the function to use for a colour specified the usual
+way, as fractions between `0.0` and `1.0`. Inputs above `1.0` are accepted
+and extrapolate. The engine source leaves the treatment of negative inputs
+undocumented, so do not rely on it.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from sRGB components `Red`, `Green`, and `Blue`.
+Normal sRGB component values are between `0.0` and `1.0`, but this can handle larger values.
+-->
+
+## MakeSRGBFromColor
+
+The inverse of `MakeColorFromSRGB`: returns `(Red, Green, Blue)` as
+gamma-encoded sRGB fractions. The result is not clamped. A `color` outside
+the sRGB gamut, which ACES can represent, comes back with components below
+`0.0` or above `1.0`, so clamp before treating the values as displayable.
+
+<!-- engine text:
+Makes an sRGB `tuple` by converting `InColor` from an ACES 2065-1 `color` to sRGB.
+-->
+
+## MakeColorFromSRGBValues
+
+`MakeColorFromSRGB` for the 0-to-255 integers that design tools show: each
+component is divided by 255 and converted. Nothing checks the range, so `256`
+or a negative number is extrapolated, not rejected or wrapped.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from the integer sRGB components `Red`, `Green`, and `Blue`.
+Valid sRGB component values are between '0' and '255', inclusive.
+-->
+
+## MakeColorFromHex
+
+Parses a CSS-style sRGB hex string, with or without the leading `#`, in
+three-digit, six-digit and eight-digit forms, and converts it as
+`MakeColorFromSRGB` would.
+
+Two things are easy to miss. An alpha pair is accepted and then discarded,
+since `color` has no alpha; `"FF000080"` is simply red. And failure is
+silent: a string that does not parse yields black, the same value as
+`"000000"`, so a typo in a colour constant shows up as black and not as an
+error. This is what `NamedColors` is built from.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from a CSS-style sRGB `hexString`. Supported formats are:
+ * RGB
+ * RRGGBB
+ * RRGGBBAA
+ * #RGB
+ * #RRGGBB
+ * #RRGGBBAA
+An invalid hex string will return `Black`.
+-->
+
+## MakeColorFromHSV
+
+Builds a colour from hue in degrees and saturation and value as fractions,
+in the HSV model over sRGB, then converts to ACES. Out-of-range inputs are
+reduced into range instead of rejected.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from `Hue`, `Saturation`, and `Value` components.
+Components use the HSV color model in the sRGB color space. Expected ranges:
+ * `0.0 <= Hue <= 360.0`
+ * `0.0 <= Saturation <= 1.0`
+ * `0.0 <= Value <= 1.0`
+Values out of expected ranges will undergo range reduction and conversion.
+-->
+
+## MakeHSVFromColor
+
+Converts to sRGB and then to `(Hue, Saturation, Value)`, hue in degrees.
+For greys the hue is not meaningful, since a colour with no saturation has
+none. Unlike its neighbours this function is not marked `<converges>`.
+
+<!-- engine text:
+Makes an HSV `tuple` by converting `InColor` from an ACES 2065-1 `color` to sRGB and applying the HSV color model.
+-->
+
+## MakeColorFromTemperature
+
+The colour of a black body at `Temperature` kelvin: around 1900 is
+candlelight, 6500 is daylight white, and higher values are increasingly
+blue. Negative temperatures are clamped to zero instead of failing. The
+result carries chromaticity only, so scale it to set brightness.
+
+<!-- engine text:
+Makes an ACES 2065-1 `color` from the chromaticity of a blackbody radiator at `Temperature` Kelvin.
+`Temperature` is clamped such that `0 <= Temperature`.
+-->
+
+## color_alpha
+
+A `color` paired with an opacity, kept as two separate things instead of
+four interchangeable channels: `Color` holds the colour and `A` the alpha.
+Alpha is `1.0` by default, opaque, and `0.0` is transparent. The colour is
+not premultiplied by alpha, so fading something out means lowering `A` and
+leaving `Color` alone.
+
+Nothing clamps `A` to the 0-to-1 range; it is stored as given. The struct is
+`<concrete>` and `<persistable>`, and `MakeColorAlpha` builds one from four
+floats. Requires 38.00.
+
+<!-- engine text:
+Represents colors as RGB triples in the ACES 2065-1 color space with an additional alpha channel A.
+This reasons about the `Color` and alpha (`A`) as separate concepts instead of as a single concept.
+All values are stored strictly as unopinionated floats but, when interpreted as a color with alpha,
+ranges for `A` are `0.0` (transparent) to `1.0` (opaque). Color values are not premultiplied.
+Component values are linear (i.e. `*gamma* = 1.0`).
+-->
+
+## color_alpha.Color
+
+The colour, as a linear ACES 2065-1 `color`. Defaults to black.
+
+<!-- engine text:
+`Color` component of this `color_alpha`.
+-->
+
+## color_alpha.A
+
+Opacity, from `0.0` for fully transparent to `1.0` for fully opaque, default
+`1.0`. Values outside that range are stored unchanged.
+
+<!-- engine text:
+Alpha component of this `color_alpha`.
+-->
+
+## Print(string,float=2.0,color=NamedColors.White)
+
+Writes a line to the log and shows the same text on screen for `?Duration`
+seconds in `?Color`. The on-screen text is a development aid: it is the
+quickest way to see that code ran, and it is not a way to show text to
+players, which is what UI is for.
+
+It is `<transacts>` and `<predicts>`, so it can be called from a failure
+context and from predicted code.
+
+<!-- engine text:
+Writes `Message` to a dedicated `Print` log while displaying it in `Color` on the client screen for `Duration` seconds. By default, `Color` is `NamedColors.White` and `Duration` is `2.0` seconds.
+-->
+
+## Print(message,float=2.0,color=NamedColors.White)
+
+The overload for a localisable `message`, otherwise identical to the `string`
+form. It is what makes `Print` usable with text built by a `<localizes>`
+function without converting it first.
+
+<!-- engine text:
+Writes `Message` to a dedicated `Print` log while displaying it in `Color` on the client screen for `Duration` seconds. By default, `Color` is `NamedColors.White` and `Duration` is `2.0` seconds.
+-->

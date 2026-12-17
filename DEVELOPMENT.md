@@ -242,7 +242,9 @@ something. Use `--no-overrides` to see the engine's own text again, or
 
 It finds the engine through `--engine`, then `$FORTNITE_MAIN`, then
 `../fortniteMain`. By default it scans `Engine/Plugins`, which is everything
-Verse ships as a plugin, and covers every module it finds there: the core
+Verse ships as a plugin, together with `Engine/Source/Runtime/Solaris`, where
+the VerseNative module (`task`, `awaitable` and the native attributes) has
+lived since CL 61706228, and covers every module it finds there: the core
 `/Verse.org/Verse`, plus `SceneGraph`, `Simulation`, `SpatialMath`, `Random`,
 `Assets` and the rest. Test-suite modules are skipped: they are Verse modules
 like any other, but they document a test harness rather than the runtime. Only

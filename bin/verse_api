@@ -38,8 +38,8 @@ Options:
   --engine <dir>     fortniteMain checkout. Default: $FORTNITE_MAIN, else
                      ../fortniteMain relative to this repository.
   --root <dir>       Directory to scan for Verse modules, relative to the
-                     engine root. Repeatable. Default:
-                     Engine/Plugins/Verse/Verse
+                     engine root. Repeatable. Default: Engine/Plugins
+                     and Engine/Source/Runtime/Solaris
   --module <path>    Verse module path to include, e.g. /Verse.org/Verse.
                      Repeatable. Use "all" for every module found under the
                      scan roots. Default: /Verse.org/Verse
@@ -133,8 +133,10 @@ function parseArgs(argv) {
     console.error(`Error: --format must be md or html`);
     process.exit(1);
   }
-  // Everything Verse ships as plugins, which is the whole runtime surface.
-  if (opts.roots.length === 0) opts.roots = ['Engine/Plugins'];
+  // Everything Verse ships as plugins, plus the VerseNative module — tasks,
+  // awaitables, the native attributes — which moved out of Engine/Plugins/Solaris
+  // into the runtime proper. Between them that is the whole runtime surface.
+  if (opts.roots.length === 0) opts.roots = ['Engine/Plugins', 'Engine/Source/Runtime/Solaris'];
   if (opts.modules.length === 0) opts.modules = ['all'];
   return opts;
 }
@@ -260,7 +262,8 @@ function discoverModules(engineRoot, scanRoots, includeTests) {
 
   for (const scanRoot of scanRoots) {
     const absScanRoot = path.resolve(engineRoot, scanRoot);
-    const buildFiles = findFiles(absScanRoot, name => name.endsWith('.Build.cs'));
+    // Matched without regard to case: VerseInput ships a VerseInput.build.cs.
+    const buildFiles = findFiles(absScanRoot, name => name.toLowerCase().endsWith('.build.cs'));
 
     for (const buildFile of buildFiles) {
       // Test suites are Verse modules like any other, but they document a test
@@ -846,6 +849,8 @@ function collectSurface(decls, opts) {
 
 const SEMANTIC_PROGRAM_CPP =
   'Engine/Source/Runtime/VerseCompiler/Private/uLang/Semantics/SemanticProgram.cpp';
+const UPLOADED_AT_FN_VERSION_H =
+  'Engine/Source/Runtime/VerseCompiler/Public/uLang/SourceProject/UploadedAtFNVersion.h';
 const VVM_INTRINSICS_CPP =
   'Engine/Source/Runtime/CoreUObject/Private/VerseVM/VVMIntrinsics.cpp';
 
@@ -1132,6 +1137,12 @@ function parseIntrinsicBlock(block, symbols, symbolLocals, effectSets, baseLocal
 
 function resolveIntrinsicName(expr, symbols) {
   const e = expr.trim();
+  // An extension field's symbol is built from the bare field name:
+  //   _Symbols->AddChecked(_IntrinsicSymbols.MakeExtensionFieldOpName(_Symbols->AddChecked("ToBits")))
+  // which the compiler spells operator'.ToBits'. Tested before the
+  // _IntrinsicSymbols lookup below, which would otherwise claim the helper.
+  const extensionField = /MakeExtensionFieldOpName\(\s*_Symbols->AddChecked\("(.*?)"\)\s*\)/.exec(e);
+  if (extensionField) return `operator'.${extensionField[1]}'`;
   const viaSymbols = /_IntrinsicSymbols\.(_\w+)/.exec(e);
   if (viaSymbols) return symbols[viaSymbols[1]] ?? viaSymbols[1];
   const literal = /_Symbols->AddChecked\("(.*?)"\)/.exec(e);
@@ -1218,8 +1229,15 @@ function parseIntrinsics(engineRoot) {
       continue;
     }
 
-    const factory = /(_\w+)\s*=\s*CreateIntrinsicFunction\(([\s\S]*)\)\s*;/.exec(trimmed);
-    if (factory) {
+    // One block may create several intrinsics, as the float bit conversions
+    // do, so every call is read rather than only the first.
+    const factories = [];
+    for (const m of trimmed.matchAll(/(_\w+)\s*=\s*CreateIntrinsicFunction\(/g)) {
+      const open = m.index + m[0].length - 1;
+      const close = matchBalanced(trimmed, open);
+      if (close !== -1) factories.push([m[0], m[1], trimmed.slice(open + 1, close)]);
+    }
+    for (const factory of factories) {
       const locals = { types: { ...bodyLocals.types }, typeVars: {}, explicitParams: {} };
       const resolve = makeTypeResolver(symbols, locals);
       collectTypeLocals(trimmed, locals, resolve);
@@ -1259,6 +1277,20 @@ function parseIntrinsics(engineRoot) {
   }
   const constants = {};
   for (const m of body.matchAll(/constexpr\s+\w+\s+(\w+)\s*=\s*(\d+)\s*;/g)) constants[m[1]] = m[2];
+  // Some are aliases of a named version kept in UploadedAtFNVersion.h:
+  //   constexpr uint64_t CharConversionAvailableVersion =
+  //       VerseFN::UploadedAtFNVersion::CharConversionIntrinsicsVersion;
+  const versionsPath = path.join(engineRoot, UPLOADED_AT_FN_VERSION_H);
+  const namedVersions = {};
+  if (fs.existsSync(versionsPath)) {
+    for (const m of readText(versionsPath).matchAll(/constexpr\s+\w+\s+(\w+)\s*=\s*(\d+)\s*;/g)) {
+      namedVersions[m[1]] = m[2];
+    }
+  }
+  for (const m of body.matchAll(/constexpr\s+\w+\s+(\w+)\s*=\s*(?:\w+::)+(\w+)\s*;/g)) {
+    if (namedVersions[m[2]]) constants[m[1]] = namedVersions[m[2]];
+    else warn(`intrinsics: unresolved version constant '${m[2]}'`);
+  }
   for (const m of body.matchAll(/AddAvailableAttribute\(\s*\*this,\s*(_\w+),[^,]*,\s*([\w\d]+)\s*\)/g)) {
     const intrinsic = byMember.get(m[1]);
     if (intrinsic) intrinsic.availableSince = constants[m[2]] || m[2];
@@ -1273,6 +1305,20 @@ function parseIntrinsics(engineRoot) {
     }
     for (const intrinsic of intrinsics) {
       if (vvmNames.has(intrinsic.name)) intrinsic.inVerseVM = true;
+    }
+  }
+
+  // The compiler names an extension method by its field alone, operator'.ToChar',
+  // and tells overloads apart by the receiver's type. A reader, and a heading in
+  // the overrides file, needs the receiver to be visible, so the name used here
+  // carries it the way operator'array.Length' always has: operator'int.ToChar'.
+  // The compiler's own spelling is kept as `symbol`.
+  for (const intrinsic of intrinsics) {
+    const bare = /^operator'\.(.+)'$/.exec(intrinsic.name);
+    const receiver = intrinsic.params?.[0]?.type;
+    if (bare && receiver && intrinsic.extensionKind === 'ExtensionMethod') {
+      intrinsic.symbol = intrinsic.name;
+      intrinsic.name = `operator'${receiver}.${bare[1]}'`;
     }
   }
 
@@ -1436,7 +1482,7 @@ const NO_ENGINE_TEXT_MARKER = /<!--\s*no documentation in the engine source\s*--
 
 function recordedEngineText(raw) {
   const match = ENGINE_TEXT_MARKER.exec(raw);
-  if (match) return match[1].replace(/--&gt;/g, '-->').trim();
+  if (match) return match[1].replace(/(-{2,})&gt;/g, '$1>').trim();
   return NO_ENGINE_TEXT_MARKER.test(raw) ? null : undefined;
 }
 
@@ -1580,7 +1626,13 @@ function applyOverrides(model, overrides, verbose) {
     // Reported straight away rather than through warn(): these are problems in
     // a hand-maintained file, and a stale override is exactly what the reader
     // needs to hear about, so they are not hidden behind --verbose.
-    if (matches.length === 0) { unmatched.push(override.selector); continue; }
+    if (matches.length === 0) {
+      // Written for a declaration this run filters out by access. The site
+      // build runs with --access all and uses it, so it is not reported here.
+      if (model.belowAccess.some(decl => selectorMatches(selector, decl))) continue;
+      unmatched.push(override.selector);
+      continue;
+    }
     if (matches.length > 1) {
       const hint = matches
         .map(m => `${displayFileName(m.file)}:${m.qualifiedName}(${declParamTypes(m) ?? ''})`)
@@ -1610,7 +1662,7 @@ function applyOverrides(model, overrides, verbose) {
       ? `: ${unmatched.join(', ')}`
       : `; rerun with --verbose to list them`;
     console.error(`Warning: ${unmatched.length} override(s) matched no declaration in ` +
-                  `this output — stale, or filtered out by --access/--module${detail}`);
+                  `this output — stale, or filtered out by --module${detail}`);
   }
 
   if (drifted.length > 0) {
@@ -1677,7 +1729,9 @@ function writeStubs(model, file) {
     additions.push(
       `## ${selector}\n\n` +
       (source
-        ? `<!-- engine text:\n${source.replace(/--+>/g, '--&gt;')}\n-->\n`
+        // Only the `>` is escaped, so an arrow drawn with a run of dashes, as in
+        // the input lifecycle diagrams, reads back with every dash it had.
+        ? `<!-- engine text:\n${source.replace(/(-{2,})>/g, '$1&gt;')}\n-->\n`
         : `<!-- no documentation in the engine source -->\n`));
   }
 
@@ -1687,7 +1741,11 @@ function writeStubs(model, file) {
   const stale = [];
   for (const selector of known) {
     const parsed = parseSelector(selector);
-    if (declarations.filter(d => selectorMatches(parsed, d)).length !== 1) stale.push(selector);
+    const count = declarations.filter(d => selectorMatches(parsed, d)).length;
+    // Naming nothing here but something below this run's access level is not
+    // stale: the section belongs to a wider run.
+    if (count === 0 && model.belowAccess?.some(d => selectorMatches(parsed, d))) continue;
+    if (count !== 1) stale.push(selector);
   }
 
   if (existing === null) {
@@ -3093,6 +3151,7 @@ function main() {
     engineVersion: engineVersion(engineRoot),
     intrinsics: [],
     modules: [],
+    belowAccess: [],
   };
 
   if (opts.intrinsics) {
@@ -3115,7 +3174,22 @@ function main() {
       }
       const files = [];
       for (const file of module.files) {
-        const decls = collectSurface(parseVerseFile(file, modulePath, engineRoot), opts);
+        const parsed = parseVerseFile(file, modulePath, engineRoot);
+        const decls = collectSurface(parsed, opts);
+        // What this run leaves out for being below its access level. An
+        // override written for one of these is not stale, merely out of sight.
+        if (opts.access !== 'all') {
+          const kept = new Set();
+          const mark = list => { for (const d of list) { kept.add(`${d.qualifiedName}@${d.line}`); mark(d.members); } };
+          mark(decls);
+          const collect = list => {
+            for (const d of list) {
+              if (!kept.has(`${d.qualifiedName}@${d.line}`)) model.belowAccess.push(d);
+              collect(d.members);
+            }
+          };
+          collect(collectSurface(parsed, { ...opts, access: 'all' }));
+        }
         if (decls.length === 0) continue;
         files.push({ path: path.relative(engineRoot, file).split(path.sep).join('/'), decls });
       }
@@ -3184,9 +3258,10 @@ function main() {
   }
 }
 
-// `owner` back-references would make the model cyclic.
+// `owner` back-references would make the model cyclic, and `belowAccess` is
+// bookkeeping for the override check, not part of the model.
 function replacer(key, value) {
-  return key === 'owner' ? undefined : value;
+  return key === 'owner' || key === 'belowAccess' ? undefined : value;
 }
 
 main();
