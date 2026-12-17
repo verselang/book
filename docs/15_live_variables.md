@@ -186,11 +186,11 @@ and a type for variable `X`.
 A function can stand as a type only if it is marked `<closed>`. A
 closed function is one that promises never to be overloaded: giving a
 second definition of the same name, with whatever parameter types, is
-error 3532. That promise is what lets the name denote a single
+a compile error. That promise is what lets the name denote a single
 function, and so a single parameter type and a single result type,
 which is everything a declaration such as `var X:Multiply` needs to
-know. Leave the specifier off and the declaration is rejected with
-error 3547, however suitable the function otherwise is.
+know. Leave the specifier off and the declaration is rejected,
+however suitable the function otherwise is.
 
 When `Multiply` is used as a type, as in `var X : Multiply`, several
 things happen:
@@ -253,8 +253,8 @@ Constant = 18
 A function with the `<reads>` effect makes its variable live, so the
 variable has to be one that is allowed to change. Declaring an
 immutable local `Fixed:Multiply = 0`, with neither `var` nor `live`,
-is error 3552. A `<reads>` function also cannot yet type a field of a
-class: `var Value:Scale = 1` in a class body is error 3512. Only a
+is a compile error. A `<reads>` function also cannot yet type a field of a
+class: `var Value:Scale = 1` in a class body is a compile error too. Only a
 function that reads no mutable state can be the type of a field.
 
 A closed function that reads nothing mutable is simpler. It only
@@ -349,8 +349,8 @@ independent clamps in the same context, each with its own dynamic
 bounds.
 
 The pair declaration itself is not accepted by the compiler yet: the
-`BaseHealth->Health` on the left of the colon is reported as error
-3549, a left-hand side that cannot be defined. Everything else in the
+`BaseHealth->Health` on the left of the colon is reported as
+a left-hand side that cannot be defined. Everything else in the
 example already works. A method can be used as a type just as a
 function can, provided it is `<closed>`, so the clamped half of the
 pair can be declared on its own:
@@ -428,8 +428,8 @@ For the same reason a guard may not transfer control out of itself. A
 guard is evaluated again and again, long after the statement that
 declared it has finished, so a `return` or a `break` inside it would
 have no function call or loop iteration left to leave. The compiler
-rejects both, with error 3685 in the value of a `set live` and error
-3686 in the value of a `var live` or `live` declaration:
+rejects both, with one error for the value of a `set live` and another
+for the value of a `var live` or `live` declaration:
 
 <!--versetest
 assert_semantic_error(3685):
@@ -468,9 +468,9 @@ assert_semantic_error(3552):
 ```verse
 var X:int = 0
 var Y:int = 0
-set live X = if (Y = 0) then { return } else 1       # ERROR 3685
+set live X = if (Y = 0) then { return } else 1       # ERROR
 
-var live Z:int = if (Y = 0) then { return } else 1   # ERROR 3686
+var live Z:int = if (Y = 0) then { return } else 1   # ERROR
 ```
 <!-- #> -->
 
@@ -478,9 +478,9 @@ The word `live` itself belongs to those three forms and to nothing
 else. It is part of a declaration, `live Y:int = Exp` or `var live
 X:int = Exp`, or of an assignment, `set live X = Exp`; it is not an
 operator that turns an expression into a live one. Writing it anywhere
-else, as in `Z:int = live Y` or as a function argument, is error 3502.
+else, as in `Z:int = live Y` or as a function argument, is a compile error.
 The assignment form must also be a plain `=`: there is no live
-compound assignment, and `set live X += 1` is error 3552.
+compound assignment, and `set live X += 1` is a compile error.
 
 Live variables with interdependencies can form cycles. When target
 expressions use idempotent operations and values are comparable, these
@@ -727,7 +727,7 @@ fails (see [Failures and Liveness](#failures-and-liveness)).
 The function containing an `await` must therefore allow all of
 `<transacts>` as well as `<suspends>`. Declaring it with only part of
 that set, such as `<reads><suspends>` or `<computes><suspends>`, is
-error 3512, even though the guard itself does no more than read. A
+a compile error, even though the guard itself does no more than read. A
 function declared without effect specifiers qualifies, so this is only
 noticed in functions whose effects have been deliberately narrowed.
 The same rule applies to `upon` and `when`, described next.
@@ -814,9 +814,9 @@ Alerts = 1      # failure to success: the body runs within this write
 
 This one-shot behavior makes `upon` perfect for state transitions and event notifications. When a threshold is crossed, when a resource becomes available, when a timer expires—these scenarios naturally map to `upon`'s "fire once when condition becomes true" semantics.
 
-The body must have the `<transacts>` effect (see [Effects](13_effects.md)), allowing it to read and write variables (including other live variables), with execution guaranteed to be atomic with respect to notifications. The function in which the `upon` appears must allow `<transacts>` in full as well, for the reason given for `await` above; an `upon` in a function declared `<reads>` is error 3512.
+The body must have the `<transacts>` effect (see [Effects](13_effects.md)), allowing it to read and write variables (including other live variables), with execution guaranteed to be atomic with respect to notifications. The function in which the `upon` appears must allow `<transacts>` in full as well, for the reason given for `await` above; an `upon` in a function declared `<reads>` is a compile error.
 
-The body is not part of the function that registered it in any other sense. It may run long after that function has returned, so it cannot contain a `return` or a `break` that would leave the enclosing function or loop; either is error 3684.
+The body is not part of the function that registered it in any other sense. It may run long after that function has returned, so it cannot contain a `return` or a `break` that would leave the enclosing function or loop; either is a compile error.
 
 <!--versetest
 assert_semantic_error(3684):
@@ -835,7 +835,7 @@ assert_semantic_error(3684):
 ```verse
 Watch(Health:int):void =
     upon(Health <= 0):
-        return          # ERROR 3684: nothing left to return from
+        return          # ERROR: nothing left to return from
 ```
 <!-- #> -->
 
@@ -958,7 +958,7 @@ Order = array{1, 2}
 
 Do not build on more than that. When guards read several variables and are re-evaluated by intermediate writes, the order in which the current implementation delivers them can depart from registration order, and it is better to write observers whose results do not depend on which runs first.
 
-As with `upon`, the function in which a `when` appears must allow `<transacts>` in full (error 3512 otherwise), and its body cannot contain a `return` or `break` aimed at the enclosing function or loop, which is error 3683.
+As with `upon`, the function in which a `when` appears must allow `<transacts>` in full (it is a compile error otherwise), and its body cannot contain a `return` or `break` aimed at the enclosing function or loop, which is likewise rejected.
 
 <!--versetest
 assert_semantic_error(3683):
@@ -980,7 +980,7 @@ assert_semantic_error(3512):
 ```verse
 Watch(Health:int):void =
     when(Health <= 0):
-        return          # ERROR 3683
+        return          # ERROR
 ```
 <!-- #> -->
 
@@ -1179,7 +1179,7 @@ the class itself. This prevents external code from attaching arbitrary guards th
 invariants.
 
 The compiler does not accept `live` on a field of a class yet; the
-declaration above is rejected with error 3552. Until it does, a class
+declaration above is rejected. Until it does, a class
 can establish the same relationship for itself from a `block` clause,
 using `set live` on an ordinary `var` field. The guard is attached
 while the object is being constructed, and the access specifiers on
