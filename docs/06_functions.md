@@ -1503,12 +1503,19 @@ such a type from a parametric function is unsafe.
 
 Maps are covariant in both keys and values:
 
-<!--versetest-->
+<!--versetest
+ProcessMap(M:[t]u where t:subtype(comparable), u:type):[t]u = M
+
+assert:
+    ProcessMap(map{1 => "one"})[1] = "one"
+<#
+-->
 <!-- 71 -->
 ```verse
 # Valid: covariant key and value
 ProcessMap(M:[t]u where t:subtype(comparable), u:type):[t]u = M
 ```
+<!-- #>-->
 
 ## Overloading
 
