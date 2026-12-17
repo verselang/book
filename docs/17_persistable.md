@@ -154,7 +154,7 @@ limited to literals and constants.
 
 !!! note "Available from Fortnite 45.00"
     Before 45.00 a persistable class had to be `<final>` and could not
-    have a superclass at all. Leaving out `<final>` was error 3663, which
+    have a superclass at all. Leaving out `<final>` was an error, which
     the compiler no longer reports. The change belongs to the 45.00
     compiler and does not depend on when a project was uploaded: once the
     project is built with that compiler, the new rules apply to it
@@ -225,10 +225,10 @@ as the subclass. A persistable class published by one package cannot be
 extended by another.
 
 Each broken link has its own diagnostic. A persistable class whose
-superclass is not persistable, or that lists an interface, is error 3665.
-A subclass of a persistable class that leaves out `<persistable>` is error
-3709. A persistable subclass of a persistable class that lives in another
-package is error 3708. The same-package rule exists because the package
+superclass is not persistable, or that lists an interface, is one error.
+A subclass of a persistable class that leaves out `<persistable>` is
+another. A persistable subclass of a persistable class that lives in another
+package is a third. The same-package rule exists because the package
 that owns a saved field must be able to see every class that field can
 hold, both to write the data and to check that later versions can still
 read it.
