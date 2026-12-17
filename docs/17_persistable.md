@@ -65,9 +65,6 @@ specifier with classes, structs, and enums.
 Classes must meet specific requirements to be persistable:
 
 <!--versetest
-assert_semantic_error(3663):
-    not_final := class<persistable>:
-        XP:int = 0
 assert_semantic_error(3664):
     is_unique := class<final><unique><persistable>:
         XP:int = 0
@@ -103,9 +100,9 @@ player_profile := class<final><persistable>:
 Requirements for persistable classes:
 
 - Must have the `<persistable>` specifier
-- Must be `<final>` (no subclasses allowed)
 - Cannot be `<unique>`
-- Cannot have a superclass (including interfaces)
+- Can only inherit from another persistable class, defined in the same package
+- Cannot implement interfaces
 - Cannot be parametric (generic)
 - Can only contain persistable field types
 - Cannot have variable members (`var` fields)
@@ -120,6 +117,110 @@ effect-free ones included and in ordinary classes as much as persistable
 ones, because it cannot prove the call terminates. Initializers are
 limited to literals and constants.
 
+### Inheritance Between Persistable Classes
+
+!!! note "Available from Fortnite 45.00"
+    Before 45.00 a persistable class had to be `<final>` and could not
+    have a superclass at all. Leaving out `<final>` was error 3663, which
+    the compiler no longer reports.
+
+A persistable class does not have to be `<final>`, and it may extend
+another persistable class. That lets saved data share structure the same
+way ordinary classes do: a base class carries the fields every variant
+has, and each subclass adds its own.
+
+<!--versetest
+assert_semantic_error(3665):
+    plain := class:
+        Name:string = ""
+    saved := class<persistable>(plain) {}
+assert_semantic_error(3709):
+    saved_base := class<persistable> {}
+    forgetful := class(saved_base) {}
+assert_semantic_error(3665):
+    marker := interface {}
+    saved_base := class<persistable> {}
+    tagged := class<persistable>(saved_base, marker) {}
+assert_semantic_error(3662):
+    saved_base := class<persistable> {}
+    mutable := class<persistable>(saved_base):
+        var Uses:int = 0
+assert_semantic_error(3664):
+    saved_base := class<persistable> {}
+    distinct := class<unique><persistable>(saved_base) {}
+-->
+<!-- 03 -->
+```verse
+item := class<persistable>:
+    Name:string = ""
+    Weight:int = 1
+
+weapon := class<persistable>(item):
+    Damage:int = 10
+
+legendary_weapon := class<final><persistable>(weapon):
+    Perk:string = "none"
+    Weight<override>:int = 5    # an inherited field may be overridden
+```
+
+Persistence runs through the whole chain, in both directions. The
+superclass of a persistable class must itself be persistable, and every
+subclass of a persistable class must be persistable too, so there is no
+way to slip an unsaved field into a saved object by subclassing. The
+other requirements apply to each class in the chain as they would to a
+class standing alone: no `<unique>`, no interfaces, no `var` fields, no
+type parameters. The superclass must also be defined in the same package
+as the subclass. A persistable class published by one package cannot be
+extended by another.
+
+`<abstract>` and `<final>` keep their usual meanings. An abstract
+persistable class cannot be instantiated, and so can never be the class
+of a saved value, but it is a perfectly good field type. A `<final>`
+persistable class ends the chain.
+
+A field whose type is a persistable class can hold an instance of any of
+its subclasses, and the value that comes back from storage has the class
+that went in. The saved data records which class each object was, so a
+cast on the loaded value succeeds or fails exactly as it would have
+before saving:
+
+<!--versetest
+item := class<persistable>:
+    Name:string = ""
+    Weight:int = 1
+weapon := class<persistable>(item):
+    Damage:int = 10
+legendary_weapon := class<final><persistable>(weapon):
+    Perk:string = "none"
+    Weight<override>:int = 5
+-->
+<!-- 04 -->
+```verse
+backpack := class<final><persistable>:
+    Main:item = item{}
+    Slots:[]item = array{}
+
+Pack := backpack{
+    Main := legendary_weapon{Name := "Dawn", Perk := "fire"},
+    Slots := array{item{Name := "rope"}, weapon{Name := "club", Damage := 3}}}
+
+# Save and load again
+Json := Persistence.ToJson[Pack]
+Loaded := Persistence.FromJson[Json, backpack]
+
+# Each object comes back as the class it was saved as
+legendary_weapon[Loaded.Main].Perk = "fire"
+weapon[Loaded.Slots[1]].Damage = 3
+not weapon[Loaded.Slots[0]]            # the rope is still only an item
+not legendary_weapon[Loaded.Slots[1]]  # and the club only a weapon
+```
+
+Fields are saved by name, without the name of the class that declared
+them, so two different fields in one chain can never share a name. The
+ordinary rule against shadowing an inherited member already guarantees
+this. Overriding an inherited field with `<override>` is allowed, because
+an override is the same field with a new default or a narrower type.
+
 Structs are ideal for simple data structures that will not change after
 publication:
 
@@ -131,7 +232,7 @@ assert_semantic_error(3607, 3662):
     mutable_point := struct<persistable>:
         var X:float = 0.0
 -->
-<!-- 03 -->
+<!-- 05 -->
 ```verse
 coordinates := struct<persistable>:
     X:float = 0.0
@@ -148,7 +249,7 @@ Requirements for persistable structs:
 
 Enums represent a fixed set of named values:
 
-<!-- 04 -->
+<!-- 06 -->
 ```verse
 # A closed enum's set of values is fixed once published
 difficulty := enum<persistable><closed>:
@@ -233,7 +334,7 @@ assert_semantic_error(3662):
     f_struct := class<final><persistable>:
         Point:plain_struct
 -->
-<!-- 05 -->
+<!-- 07 -->
 ```verse
 save_slot := class<final><persistable>:
     Label:string = ""
@@ -258,7 +359,7 @@ module that reads and updates one player's saved progress. Because a
 persistable type has no `var` fields, an update replaces the whole
 stored value rather than assigning into it:
 
-<!-- 06 -->
+<!-- 08 -->
 ```verse
 player_stats := struct<persistable>:
     Level:int = 1
@@ -303,7 +404,7 @@ PersistenceModule := module{
         player_data{}
 }
 -->
-<!-- 07 -->
+<!-- 09 -->
 ```verse
 Data := player_data{Level := 5, Score := 250}
 Json := PersistenceModule.ToJson[Data]
@@ -363,7 +464,7 @@ PersistenceModule := module{
         versioned_data{}
 }
 -->
-<!-- 08 -->
+<!-- 10 -->
 ```verse
 # Old JSON, written before NewField existed, carries no x_NewField
 OldJson := "\{\"x_Version\":1\}"
@@ -387,7 +488,7 @@ PersistenceModule := module{
         audited{}
 }
 -->
-<!-- 09 -->
+<!-- 11 -->
 ```verse
 audited := class<final><persistable>:
     Value:int = 0
