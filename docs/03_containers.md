@@ -689,7 +689,7 @@ var Weights:[string]float = map{
 }
 ```
 
-Every element of a `map{}` literal must be a pair, written `key => value`. A bare value has no key to be stored under, so `map{1}` is error 3509, and so is a literal in which only some elements are pairs, such as `map{1 => 2, 3}`:
+Every element of a `map{}` literal must be a pair, written `key => value`. A bare value has no key to be stored under, so `map{1}` is a compile error, and so is a literal in which only some elements are pairs, such as `map{1 => 2, 3}`:
 
 <!--versetest
 assert_semantic_error(3509):
@@ -702,8 +702,8 @@ assert_semantic_error(3509):
 <!-- 78 -->
 ```verse
 Pairs := map{1 => 2, 3 => 4}     # every element is a pair
-# Bad := map{1}                  # Error 3509: not a key => value pair
-# Bad := map{1 => 2, 3}          # Error 3509: the second element is not a pair
+# Bad := map{1}                  # Error: not a key => value pair
+# Bad := map{1 => 2, 3}          # Error: the second element is not a pair
 Pairs.Length = 2
 ```
 
@@ -1214,7 +1214,7 @@ scoreboard := module:
 
 These restrictions exist because module-scoped weak_maps integrate with the persistence system, which only tracks individual entry updates, not complete map replacements.
 
-Removing an entry is not among the permitted operations either. The unreleased key-removal form `set M[K] : false`, described in the [Mutability](05_mutability.md#deleting-keys-from-maps) chapter, is rejected on a module-scoped `weak_map` with error 3552, and likewise on a map stored as a value inside one. A `weak_map` held in a local variable or in a `var` field of a class accepts it.
+Removing an entry is not among the permitted operations either. The unreleased key-removal form `set M[K] : false`, described in the [Mutability](05_mutability.md#deleting-keys-from-maps) chapter, is rejected on a module-scoped `weak_map`, and likewise on a map stored as a value inside one. A `weak_map` held in a local variable or in a `var` field of a class accepts it.
 
 <!--versetest
 assert_semantic_error(3552):
