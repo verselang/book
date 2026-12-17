@@ -35,29 +35,144 @@ Postfix operators bind to the expression on their left. While some (like `.`) ap
 
 Although `.` appears *between* `Player` and `Respawn` in `Player.Respawn()`, it is considered postfix because it binds to `Player` and selects a member from it. The right side (`Respawn`) is not a separate operand but a member selector.
 
+#### Spellings From Other Languages
+
+Verse spells several familiar operators differently from the C family of languages, and the parser rejects the borrowed spellings outright rather than guessing at a meaning. Equality is a single `=`, so `A == B` is a syntax error. The logical operators are the keywords `not`, `and` and `or`, so `!A`, `A && B` and `A || B` are syntax errors as well. A comment starts with `#`, which means that `A // B` is neither a comment nor an integer division. Each of these is reported as error 3100, and the fix is always to write the Verse spelling:
+
+<!--versetest
+assert_syntax_error(3100){"A == B"}
+assert_syntax_error(3100){"!A"}
+assert_syntax_error(3100){"A \&\& B"}
+assert_syntax_error(3100){"A || B"}
+assert_syntax_error(3100){"A // B"}
+assert_syntax_error(3101){"A over B"}
+assert_syntax_error(3101){"A when B"}
+assert_syntax_error(3101){"A while B"}
+-->
+<!-- 01 -->
+```verse
+A := 1
+B := 2
+
+A = 1               # equality, where C writes A == 1
+not A = B           # negation, where C writes !(A == B)
+A = 1 and B = 2     # conjunction, where C writes A == 1 && B == 2
+A = 2 or B = 2      # disjunction, where C writes A == 2 || B == 2
+```
+
+The parser also recognizes the words `over`, `when` and `while` between two expressions, as in `A over B`. No construct in the language uses them in that position yet, so each is rejected as unimplemented with error 3101.
+
 ## Precedence
 
-When multiple operators appear in the same expression, Verse evaluates them according to their precedence level. Higher precedence operators evaluate first. Operators with the same precedence evaluate left to right (except for assignment and unary operators which are right-associative).
+When multiple operators appear in the same expression, Verse evaluates them according to their precedence level. Higher precedence operators evaluate first. Operators with the same precedence group according to their associativity: the arithmetic operators, `<>` and `=` group left to right, while the ordering comparisons, `and`, `or` and assignment group right to left.
 
 The precedence levels from highest to lowest are:
 
 | Precedence | Operators | Category | Format | Associativity | Example |
 |------------|-----------|----------|--------|---------------|--|
-| 11 | `.`, `[]`, `()`, `{}`, `?` (postfix) | Member access, Indexing, Call, Construction, Query | Postfix | Left | `BossDefeated?`, `Player.Respawn()`|
-| 10 | `+`, `-` (unary) | Unary operations | Prefix | Right | `+Score`, `-Distance` |
-| 9 | `*`, `/` | Multiplication, Division | Infix | Left | `Score * Multiplier` |
-| 8 | `+`, `-` (binary) | Addition, Subtraction | Infix | Left | `X + Y`, `Health - Damage` |
-| 7 | `=` (relational), `<>`, `<`, `<=`, `>`, `>=` | Relational comparison | Infix | Right | `Player <> Target`, `Score > 100` |
-| 6 | `not` | Logical negation | Prefix | Right | `not HasCooldown?`, `not X = 5` |
-| 5 | `and` | Logical AND | Infix | Left | `HasPotion? and TryUsePotion[]` |
-| 4 | `or` | Logical OR | Infix | Left | `IsAlive? or Respawn()` |
-| 3 | `..` | Range | Infix | Left | `0..100`, `-15..50` |
-| 2 | ~~Lambda expressions~~ | ~~Function literals~~ (not yet supported) | Special | N/A | N/A |
-| 1 | `:=`, `set =` | Assignment | Infix | Right | `X := 15`, `set Y = 25` |
+| 14 | `.`, `[]`, `()`, `{}`, `?` (postfix) | Member access, Indexing, Call, Construction, Query | Postfix | Left | `BossDefeated?`, `Player.Respawn()`|
+| 13 | `+`, `-` (unary) | Unary operations | Prefix | Right | `+Score`, `-Distance` |
+| 12 | `*`, `/` | Multiplication, Division | Infix | Left | `Score * Multiplier` |
+| 11 | `+`, `-` (binary) | Addition, Subtraction | Infix | Left | `X + Y`, `Health - Damage` |
+| 10 | `..` | Range | Infix | None | `0..100`, `-15..50` |
+| 9 | `>`, `>=` | Greater-than comparison | Infix | Right | `Score > 100`, `Level >= 5` |
+| 8 | `<`, `<=` | Less-than comparison | Infix | Right | `Health <= 0.0`, `0 <= X < 10` |
+| 7 | `<>` | Inequality | Infix | Left | `Player <> Target` |
+| 6 | `=` (relational) | Equality | Infix | Left | `Name = "Player1"` |
+| 5 | `not` | Logical negation | Prefix | Right | `not HasCooldown?`, `not X = 5` |
+| 4 | `and` | Logical AND | Infix | Right | `HasPotion? and TryUsePotion[]` |
+| 3 | `or` | Logical OR | Infix | Right | `IsAlive? or Respawn()` |
+| 2 | `:=`, `set =`, `set +=`, `set -=`, `set *=`, `set /=` | Definition, Assignment | Infix | Right | `X := 15`, `set Y = 25` |
+| 1 | `=>` | Pair arrow in `map{}` and `case`; ~~function literals~~ (not yet supported) | Infix | Right | `"Alice" => 100` |
+
+The arithmetic rows hold no surprises. Postfix operators bind most tightly, then the unary sign, then multiplication and division, then addition and subtraction, and the binary arithmetic operators group left to right. The range operator sits just below them, which is why both bounds of a range can be arithmetic expressions without parentheses:
+
+<!--versetest
+assert_semantic_error(3552, 3552):
+    ChainedRange():[]int = for (I := 1..2..3) { I }
+-->
+<!-- 02 -->
+```verse
+Values := array{1, 2, 3}
+-Values[1] = -2                 # postfix before prefix: -(Values[1])
+2 + 3 * 4 = 14                  # * before +
+10 - 4 - 3 = 3                  # left to right: (10 - 4) - 3
+24.0 / 4.0 / 2.0 = 3.0          # left to right: (24.0 / 4.0) / 2.0
+
+Steps := for (I := 1..2 * 2) { I }
+Steps = array{1, 2, 3, 4}       # the upper bound is 2 * 2
+```
+
+A range has no associativity to speak of. It is not a value, so one range cannot be the bound of another, and `1..2..3` is rejected with error 3552.
+
+The comparison operators are where Verse differs from most languages. They do not share one level: the six of them occupy four. `>` and `>=` bind most tightly, then `<` and `<=`, then `<>`, and finally `=`. The four ordering comparisons group right to left, while `<>` and `=` group left to right. Recall that a comparison which succeeds evaluates to its left operand; together with the right-to-left grouping, that is what makes a chain such as `0 <= X < 10` read the way a mathematician would expect. `X < 10` runs first and yields `X`, and then `0 <= X` is checked.
+
+<!--versetest
+assert_syntax_error(3100){"1 < 3 > 2"}
+assert_syntax_error(3100){"1 <> 2 < 3"}
+assert_syntax_error(3100){"1 <> 3 > 2"}
+assert_syntax_error(3101){"A | B"}
+-->
+<!-- 03 -->
+```verse
+# The ordering comparisons group right to left
+5 > 3 > 1            # 5 > (3 > 1): the inner comparison yields 3
+not 3 > 1 > 2        # 3 > (1 > 2): the inner comparison fails
+1 < 3 < 5            # 1 < (3 < 5)
+not 1 < 3 < 2        # 1 < (3 < 2): fails, where (1 < 3) < 2 would succeed
+
+# > and >= bind more tightly than < and <=
+not 3 > 1 < 2        # (3 > 1) < 2, which is 3 < 2
+
+# <> binds more tightly than =, and groups left to right
+1 <> 2 = 1           # (1 <> 2) = 1
+not 1 = 2 <> 2       # 1 = (2 <> 2): the inner comparison fails
+not 1 <> 2 <> 1      # (1 <> 2) <> 1, which is 1 <> 1
+
+# The ordering comparisons bind more tightly than <> and =
+1 < 2 <> 3           # (1 < 2) <> 3
+1 < 2 = 1            # (1 < 2) = 1
+
+# 1 < 3 > 2          # Error 3100: > cannot follow < without parentheses
+# 1 <> 2 < 3         # Error 3100: nor can an ordering comparison follow <>
+```
+
+The practical advice is to chain comparisons only in one direction, as in `Low <= X <= High` or `High >= X >= Low`. A chain that changes direction does not mean what it appears to mean. `3 > 1 < 2` asks whether 3 is less than 2, because `3 > 1` is evaluated first and yields 3. Written the other way round, `1 < 3 > 2` does not parse at all: the right operand of `<` may not be a `>` comparison, and the right operand of `<>` may not be an ordering comparison of either kind. When two different comparison operators meet, parentheses or `and` say what is meant.
+
+The grammar also reserves a level between the range and the comparisons for an infix `|` operator. It is not implemented, and `A | B` is error 3101.
+
+Below the comparisons come the logical operators. `not` binds more loosely than any comparison and more tightly than `and`, which in turn binds more tightly than `or`. Definition and assignment bind more loosely still, so the whole of an expression to the right of `:=` or `set =` becomes the value. Loosest of all is the arrow `=>` that pairs a key with a value in a `map{}` literal and a pattern with a result in `case`:
+
+<!--versetest
+assert_semantic_error(3502):
+    Arrow()<transacts>:void =
+        K := 1 => 2
+-->
+<!-- 04 -->
+```verse
+X := 3
+not X = 5 and X = 3                     # (not (X = 5)) and (X = 3)
+logic{X = 3 or X = 5 and X = 4} = true  # X = 3 or (X = 5 and X = 4)
+
+Empty:[]int = array{}
+First := Empty[0] or 7                  # First := (Empty[0] or 7)
+First = 7
+
+var Total:int = 1
+set Total += 2 * 3                      # set Total += (2 * 3)
+Total = 7
+
+Fallbacks := map{Empty[0] or 5 => Empty[0] or 6}
+Fallbacks = map{5 => 6}                 # (Empty[0] or 5) => (Empty[0] or 6)
+```
+
+Outside `map{}` and `case` the arrow is reserved for function literals, which are not yet supported: `K := 1 => 2` is error 3502.
+
+The associativity recorded for `=`, `and` and `or` is the parser's, and it has no observable consequence. `A = B = C` succeeds exactly when all three are equal however it is grouped, and `and` and `or` evaluate their operands from left to right and stop at the same point either way.
 
 The `=` symbol serves two distinct purposes in Verse:
-- **Relational comparison** (precedence 7): When used as an operator in expressions, `A = B` tests equality and returns a logic value
-- **Assignment** (precedence 1): When used with the `set` keyword, `set X = Value` assigns a new value to an existing variable
+- **Relational comparison** (precedence 6): When used as an operator in expressions, `A = B` tests equality and returns a logic value
+- **Assignment** (precedence 2): When used with the `set` keyword, `set X = Value` assigns a new value to an existing variable
 
 This is different from `:=`, which always means "define and initialize" for new variables. The context determines which meaning of `=` applies.
 
@@ -75,7 +190,7 @@ Arithmetic operators perform mathematical operations on numeric values. They wor
 | `/` | Division | `int` (failable), `float` | Integer division returns `rational` |
 
 <!--versetest-->
-<!-- 01 -->
+<!-- 05 -->
 ```verse
 # Basic arithmetic
 10 + 20 = 30
@@ -106,7 +221,7 @@ Compound assignment operators combine an arithmetic operation with assignment:
 | `set /=` | `set X = X / Y` | `float` only |
 
 <!--versetest-->
-<!-- 02 -->
+<!-- 06 -->
 ```verse
 var Score:int = 100
 set Score += 50
@@ -131,14 +246,62 @@ Items = array{1, 2, 3, 4, 5, 6, 7}
 # set Count /= 2  # Compile error!
 ```
 
+A compound assignment is always written with `set`. A bare `Score += 50`, as it would be spelled in most other languages, is a syntax error (3100), and so are bare `-=`, `*=` and `/=`. An assignment or definition whose right-hand side is missing altogether, such as `set Score +=` at the end of a line, is error 3104.
+
+Spacing matters in one case. `set Score =-1` is valid and assigns `-1`, but the compiler issues warning 2301 for it, because an `=` immediately followed by a sign looks like a mistyped `set Score -= 1`. Put a space between the `=` and the sign, as in `set Score = -1`, and the warning goes away:
+
+<!--versetest
+assert_syntax_error(3100){"Score += 50"}
+assert_syntax_error(3100){"Score -= 50"}
+assert_syntax_error(3100){"Score *= 50"}
+assert_syntax_error(3100){"Score /= 50"}
+assert_syntax_error(3104){"set Score +=\n"}
+assert_syntax_error(3104){"Score :=\n"}
+assert_syntax_error(2301){"set Score =-1"}
+assert_syntax_error(2301){"set Score =+1"}
+assert_valid_syntax{"set Score = -1"}
+-->
+<!-- 07 -->
+```verse
+var Score:int = 100
+# Score += 50       # Error 3100: write set Score += 50
+set Score += 50
+Score = 150
+
+# set Score =-1     # Warning 2301: reads like a misspelled set Score -= 1
+set Score = -1
+Score = -1
+```
+
 ### Bitwise Operations
 
 Verse provides bitwise operations for integers through four intrinsic
 functions: `BitAnd`, `BitOr`, `BitXor`, and `BitNot`. These operate on
 the two's complement binary representation of integers.
 
-<!--versetest-->
-<!-- 03 -->
+!!! note "Available from Fortnite 42.00"
+    Before 42.00 the names `BitAnd`, `BitOr`, `BitXor` and `BitNot` are
+    not defined, and using one of them is error 3506.
+
+<!--versetest
+assert_valid:
+    vpackage(BitwiseNew, /BitwiseNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4200):
+        vmodule(BitwiseNewModule):
+            snippet:
+                A():int = BitAnd(12, 10)
+                B():int = BitOr(12, 10)
+                C():int = BitXor(12, 10)
+                D():int = BitNot(12)
+assert_semantic_error(3506, 3506, 3506, 3506):
+    vpackage(BitwiseOld, /BitwiseOld, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4199):
+        vmodule(BitwiseOldModule):
+            snippet:
+                A():int = BitAnd(12, 10)
+                B():int = BitOr(12, 10)
+                C():int = BitXor(12, 10)
+                D():int = BitNot(12)
+-->
+<!-- 08 -->
 ```verse
 # Bitwise AND - sets a bit only if both inputs have it set
 BitAnd(12, 10) = 8      # 1100 & 1010 = 1000
@@ -165,7 +328,7 @@ inverted plus one.
 Common patterns using bitwise operations:
 
 <!--versetest-->
-<!-- 04 -->
+<!-- 09 -->
 ```verse
 # Check if a bit is set (test bit at position N)
 Flags := 10                         # 10 = binary 1010: bits 1 and 3 set
@@ -188,7 +351,7 @@ BitAnd(Flags, 1) = 0                # even (lowest bit clear)
 De Morgan's laws apply to bitwise operations:
 
 <!--versetest-->
-<!-- 05 -->
+<!-- 10 -->
 ```verse
 # NOT(A AND B) = (NOT A) OR (NOT B)
 BitNot(BitAnd(15, 9)) = BitOr(BitNot(15), BitNot(9))
@@ -210,8 +373,25 @@ the value. Unlike the bitwise operations, the shifts are failable: they
 fail when the shift count is negative, so they are called with square
 brackets.
 
-<!--versetest-->
-<!-- 06 -->
+!!! note "Available from Fortnite 44.00"
+    Before 44.00 the names `BitShiftLeft` and `BitShiftRight` are not
+    defined, and using one of them is error 3506.
+
+<!--versetest
+assert_valid:
+    vpackage(ShiftNew, /ShiftNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4400):
+        vmodule(ShiftNewModule):
+            snippet:
+                A()<decides>:int = BitShiftLeft[1, 10]
+                B()<decides>:int = BitShiftRight[1024, 10]
+assert_semantic_error(3506, 3506):
+    vpackage(ShiftOld, /ShiftOld, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4399):
+        vmodule(ShiftOldModule):
+            snippet:
+                A()<decides>:int = BitShiftLeft[1, 10]
+                B()<decides>:int = BitShiftRight[1024, 10]
+-->
+<!-- 11 -->
 ```verse
 # Shift left - moves bits toward the high end, filling with zeros
 BitShiftLeft[1, 10] = 1024      # 1 << 10 = 10000000000
@@ -228,7 +408,7 @@ Shifting left by `N` multiplies by 2^N, and shifting right by `N`
 divides by 2^N, rounding down:
 
 <!--versetest-->
-<!-- 07 -->
+<!-- 12 -->
 ```verse
 BitShiftLeft[12345, 8] = 12345 * 256
 BitShiftRight[12345, 3] = 1543  # 12345 / 8 = 1543.125, rounded down
@@ -239,7 +419,7 @@ negative value shifted left is still `X * 2^N`. A negative value
 shifted right rounds toward negative infinity, not toward zero:
 
 <!--versetest-->
-<!-- 08 -->
+<!-- 13 -->
 ```verse
 BitShiftLeft[-5, 2] = -20       # -5 * 4
 BitShiftRight[-96, 5] = -3      # -96 / 32 = -3 exactly
@@ -255,7 +435,7 @@ every bit, leaving only the sign: `0` for non-negative values and `-1`
 for negative ones. The count can be arbitrarily large:
 
 <!--versetest-->
-<!-- 09 -->
+<!-- 14 -->
 ```verse
 BitShiftRight[12345, 1000] = 0
 BitShiftRight[-12345, 1000] = -1
@@ -267,7 +447,7 @@ negative; only the count must be non-negative. Like any failable
 expression, a shift can supply a fallback with `or`:
 
 <!--versetest-->
-<!-- 10 -->
+<!-- 15 -->
 ```verse
 not BitShiftLeft[5, -2]         # fails: negative count
 not BitShiftRight[5, -2]        # fails: negative count
@@ -282,7 +462,7 @@ Shifts combine naturally with the bitwise operations for building masks
 and packing several small fields into one integer:
 
 <!--versetest-->
-<!-- 11 -->
+<!-- 16 -->
 ```verse
 # Build a mask for bit N
 Bit3 := BitShiftLeft[1, 3]      # 8 = binary 1000
@@ -302,7 +482,7 @@ Integers in Verse are arbitrary precision, so shifting left grows the
 result beyond 64 bits rather than wrapping around:
 
 <!--versetest-->
-<!-- 12 -->
+<!-- 17 -->
 ```verse
 BitShiftLeft[1, 64] = (9223372036854775807 + 1) * 2  # 2^64
 BitShiftRight[BitShiftLeft[1, 200], 200] = 1
@@ -339,7 +519,7 @@ Health:float = 0.0
 CurrentState:game_state = game_state.Paused
 Level:int = 15
 -->
-<!-- 13 -->
+<!-- 18 -->
 ```verse
 # Numeric comparisons
 if (Score > HighScore):
@@ -370,7 +550,7 @@ The following types support equality comparison operations (`=` and `<>`):
 Comparisons between different types still compile, but they always fail:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 19 -->
 ```verse
 not (0 = 0.0)   # int is never equal to float
 not ("5" = 5)   # string is never equal to int
@@ -387,7 +567,7 @@ The query operator checks if a `logic` value is `true` (see [Failure](08_failure
 <!--versetest
 StartGame():void={}
 -->
-<!-- 15 -->
+<!-- 20 -->
 ```verse
 IsReady:logic = true
 
@@ -405,7 +585,7 @@ The `not` operator negates the success or failure of an expression:
 <!--versetest
 ContinuePlaying()<computes>:void={}
 -->
-<!-- 16 -->
+<!-- 21 -->
 ```verse
 IsGameOver:logic = false
 
@@ -421,7 +601,7 @@ if (not (set X = 5, IsGameOver?)):
 Unlike unary `+` and `-`, `not` binds more loosely than comparison, so `not X = 5` means `not (X = 5)`. The other reading would be useless: `not` produces no value, so `(not X) = 5` could never be compared, and the compiler rejects it because `X` cannot fail. `not` still binds more tightly than `and` and `or`:
 
 <!--versetest-->
-<!-- 17 -->
+<!-- 22 -->
 ```verse
 X:int = 3
 not X = 5                  # not (X = 5): succeeds
@@ -441,7 +621,7 @@ DoorUnlocked:?int = option{1}
 QuickCheck()<computes><decides>:void = {}
 ExpensiveCheck()<computes><decides>:void = {}
 -->
-<!-- 18 -->
+<!-- 23 -->
 ```verse
 if (HasKey? and DoorUnlocked?):
     EnterRoom()
@@ -463,7 +643,7 @@ HasMasterKey:?int = option{1}
 QuickCheck()<computes><decides>:void = {}
 ExpensiveCheck()<computes><decides>:void = {}
 -->
-<!-- 19 -->
+<!-- 24 -->
 ```verse
 if (HasKeyCard? or HasMasterKey?):
     OpenDoor()
@@ -488,8 +668,10 @@ Consider two expressions `P` and `Q` which may either succeed or fail, the follo
 
 When initializing constants and variables, both `=` and `:=` can be used if an explicit type is provided. For type inference (no type annotation), you must use `:=`.
 
-<!--versetest-->
-<!-- 20 -->
+<!--versetest
+assert_semantic_error(3601, 3549){ Speed:int:float = 0 }
+-->
+<!-- 25 -->
 ```verse
 # Constant initialization with explicit types - both = and := work
 MaxHealth:int = 100
@@ -505,12 +687,14 @@ AutoTyped := 42  # Inferred as int
 # Note: var requires explicit type - var X := value is not allowed
 ```
 
+A definition takes a single type annotation. Writing two, as in `Speed:int:float = 0`, is rejected with errors 3601 and 3549.
+
 The `set =` operator updates variable values:
 
 <!--versetest
 vector3:=struct{X:float, Y:float, Z:float}
 -->
-<!-- 21 -->
+<!-- 26 -->
 ```verse
 var Points:int = 0
 set Points = 100
@@ -531,7 +715,7 @@ The square bracket operator is used for multiple purposes in Verse:
 <!--versetest
 Damage(Base:int, ?Bonus:int = 0)<computes><decides>:int = Base + Bonus
 -->
-<!-- 22 -->
+<!-- 27 -->
 ```verse
 # Array indexing (failable)
 Scores := array{10, 20, 30}
@@ -556,7 +740,7 @@ Damage[10, ?Bonus := 5] = 15   # named argument
 The dot operator accesses fields and methods of objects:
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 28 -->
 ```verse
 weapon := class<computes>{Damage:float = 25.0}
 player := class<computes>{Weapon:weapon = weapon{}, GetName()<computes>:string = "Hero"}
@@ -571,7 +755,7 @@ Player.Weapon.Damage = 25.0  # member access chains left to right
 The range operator creates ranges for iteration:
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 29 -->
 ```verse
 # Ranges are inclusive at both ends
 Indices := for (I := 0..4) { I }
@@ -583,7 +767,7 @@ Indices = array{0, 1, 2, 3, 4}
 Verse provides multiple syntaxes for constructing objects. All of the following are equivalent:
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 30 -->
 ```verse
 point := struct{X:int = 0, Y:int = 0}
 
@@ -618,7 +802,7 @@ Point5 = point{X := 10, Y := 0}
 Round braces when used with a single argument after a tuple expression, accesses tuple elements:
 
 <!--versetest-->
-<!-- 26 -->
+<!-- 31 -->
 ```verse
 MyTuple := (10, 20, 30)
 MyTuple(0) = 10
@@ -630,7 +814,7 @@ MyTuple(2) = 30
 Verse has limited implicit type conversion. Most conversions must be explicit:
 
 <!--versetest-->
-<!-- 27 -->
+<!-- 32 -->
 ```verse
 # No implicit int to float conversion
 Count:int = 42
@@ -648,7 +832,7 @@ Message = "Score: 100"
 When operators work with mixed types, specific rules apply:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 33 -->
 ```verse
 # int and float mix under *, and the result is a float
 5 * 2.0 = 10.0
@@ -666,7 +850,7 @@ function with one of these names for your own type gives the operator a
 meaning for that type:
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 34 -->
 ```verse
 vec2 := struct{X:int, Y:int}
 
@@ -731,7 +915,7 @@ assert_semantic_error(3518, 3532):
     operator'+'(A:int, B:int):int = 42
     F():int = 1 + 1
 -->
-<!-- 30 -->
+<!-- 35 -->
 ```verse
 t := class{}
 
@@ -770,7 +954,7 @@ assert_semantic_error(3509):
         var Total:money = money{Cents := 0}
         set Total += money{Cents := 5}
 -->
-<!-- 31 -->
+<!-- 36 -->
 ```verse
 money := struct{Cents:int}
 operator'+'(A:money, B:money):money = money{Cents := A.Cents + B.Cents}
@@ -795,7 +979,7 @@ assert_semantic_error(3512):
         ratio{N := A.N, D := A.D * K}
     F(R:ratio):ratio = R / 2
 -->
-<!-- 32 -->
+<!-- 37 -->
 ```verse
 ratio := struct{N:int, D:int}
 
@@ -839,7 +1023,7 @@ assert_semantic_error(3509):
     (A:point).operator'+'(B:point):int = A.X + B.X
     F():int = point{X := 1} + point{X := 2}
 -->
-<!-- 33 -->
+<!-- 38 -->
 ```verse
 point := class:
     X:int
