@@ -3783,8 +3783,9 @@ other class can inherit from it. For methods, `<final>` prevents
 overriding in subclasses, locking the implementation at that level of
 the hierarchy.
 
-To seal a class the specifier has to be written inside the `class<...>`
-macro, alongside the other specifiers that describe the class itself.
+To seal a class the specifier has to be written on the `class` keyword,
+as `class<final>`, alongside the other specifiers that describe the class
+itself.
 The class's name is the wrong place for it. Specifiers on the name say
 who may refer to the class, not what kind of class it is, so
 `vault<final> := class{}` would seal nothing, and the compiler rejects
@@ -3814,7 +3815,7 @@ assert_valid:
 -->
 <!-- 105 -->
 ```verse
-# Valid: <final> in the class macro seals the class
+# Valid: <final> on the class keyword seals the class
 vault := class<final>:
     Code:int = 0
 
