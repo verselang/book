@@ -442,7 +442,7 @@ The `<converges>` specifier can be used on:
 - Abstract method signatures in classes and interfaces
 - Function signatures in type expressions
 
-Regular function implementations cannot use `<converges>`; it is allowed only on declarations in abstract contexts and on native functions. Writing it on an ordinary function with a body is error 3565.
+Regular function implementations cannot use `<converges>`; it is allowed only on declarations in abstract contexts and on native functions. Writing it on an ordinary function with a body is a compile error.
 
 There is one place where the distinction already has teeth: type
 expressions. The type written after a colon is evaluated by the
@@ -451,7 +451,7 @@ type expression may call only functions that are known to converge.
 An ordinary function is not, whatever its body looks like. A function
 that takes a type and returns a type, declared in the usual way as
 `slot_key(t:type)<computes>:type = t`, cannot be called where a type is
-expected: the call is error 3512, reported as a function with the
+expected: the call is an error, reported as a function with the
 `diverges` effect used in a context that does not allow it. Since
 `<converges>` cannot be written on such a function either, the form to
 use is the one without a return type, `slot_key(t:type) := t`. A
@@ -505,13 +505,13 @@ inventory{}.Slots.Length = 0
 
 For the same reason a type expression cannot contain a `return`. A
 `return` there would leave the enclosing function in the middle of
-working out a type, and it is rejected with error 3534.
+working out a type, and it is rejected by the compiler.
 
 !!! note "Changed in Fortnite 44.10"
     Before 44.10 type expressions were not held to this rule. A
     `<computes>` function returning `type` could be called in a type
     position, and a `return` inside a type expression drew only the
-    unreachable-code warning 2000. Projects uploaded before 44.10 keep
+    unreachable-code warning. Projects uploaded before 44.10 keep
     that behaviour. From 44.10 type expressions allow only converging
     calls and reject `return`.
 
