@@ -192,7 +192,7 @@ SeenLength = 0
 Order = map{"second" => 2, "first" => 1}
 ```
 
-The right-hand side may have effects, as it does here, but it may not fail. The compiler does not yet accept a failable expression as the right operand of `set` and reports error 3502, which is why the insertion inside the block, itself a failable expression, is wrapped in an `if`. For the same reason `set Target = Source[0]` has to be written with the lookup bound first: `Value := Source[0]`, then `set Target = Value`.
+The right-hand side may have effects, as it does here, but it may not fail. The compiler does not yet accept a failable expression as the right operand of `set` and reports an error, which is why the insertion inside the block, itself a failable expression, is wrapped in an `if`. For the same reason `set Target = Source[0]` has to be written with the lookup bound first: `Value := Source[0]`, then `set Target = Value`.
 
 The parts of the left-hand side are evaluated in the order they are written. An index expression runs before the element it names is located, so an index expression that makes the array grow has its assignment land in the grown array:
 
@@ -511,7 +511,7 @@ Scores = map{"Charlie" => 92, "Alice" => 1}
 
 Removing a key that is not in the map is neither an error nor a failure; the map is simply left alone. The keys that remain keep their relative order, and a key that is removed and later inserted again is a new key as far as ordering goes, so it takes its place at the end. A removal is an effect like any other mutation, and is undone when the failure context around it fails.
 
-The key is an ordinary expression and is evaluated once. If it fails, the removal fails with it and nothing is removed. Removal through a nested map, `set Teams["red"]["ana"] : false`, has to look up the outer key before it can reach the inner map, so it fails when the outer key is missing and must be written in a failure context; outside one it is error 3512. Only the key at the last level is removed, and only that level tolerates a missing key:
+The key is an ordinary expression and is evaluated once. If it fails, the removal fails with it and nothing is removed. Removal through a nested map, `set Teams["red"]["ana"] : false`, has to look up the outer key before it can reach the inner map, so it fails when the outer key is missing and must be written in a failure context; outside one it is a compile error. Only the key at the last level is removed, and only that level tolerates a missing key:
 
 <!--versetest
 roster := class:
@@ -536,7 +536,7 @@ set Roster.Members["ana"] : false
 Roster.Members = map{"bo" => 2}
 ```
 
-The target has to be a map. Arrays have no removal form, and `set Items[0] : false` on an array is error 3509.
+The target has to be a map. Arrays have no removal form, and `set Items[0] : false` on an array is a compile error.
 
 #### Nested Collection Mutation
 
