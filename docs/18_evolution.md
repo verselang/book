@@ -19,7 +19,7 @@ game_api.Thing = 777
 
 This seemingly straightforward declaration carries profound implications. By marking `Thing` as public, you are making a commitment that extends indefinitely into the future. An access specifier is only meaningful on a definition that something outside can reach, which is why the value sits at module scope rather than inside a function. Users can depend on `Thing` always existing and always being an integer. While you retain the freedom to change its actual value, the existence and type of `Thing` become permanent fixtures in the metaverse's landscape.
 
-This permanence extends beyond simple values to encompass the entire structure of published code. Persistable structs, once published to an island, become immutable schemas that cannot be altered. Closed enums remain closed forever, unable to accept new values after publication. When a class or interface is marked with the `<castable>` attribute, that decision becomes irreversible, as changing it could introduce unsafe casting behaviors that break existing code.
+This permanence extends beyond simple values to encompass the entire structure of published code. Persistable structs, once published to an island, become immutable schemas that cannot be altered. Closed enums remain closed forever, unable to accept new values after publication. A class published without `<final>` stays open forever, because another package may already have subclassed it, and a published persistable class keeps its superclass for as long as saved data names it.
 
 The publication model distinguishes between two contexts: the live metaverse and islands. In the envisioned live metaverse, publishing an update that attempts to change an immutable variable's value has no effect—the variable already exists with its original value. However, in the current island-based implementation, new instances of an island will adopt the updated value, providing a practical migration path while maintaining conceptual consistency.
 
@@ -81,16 +81,68 @@ Unions follow the rules for enums, applied to variants. The full table, includin
 
 #### Class Specifiers
 
-A class's finality, uniqueness, abstractness, and concreteness can each change in one direction only, and the permitted direction differs from one to the next:
+A class's finality, uniqueness, and abstractness can each change in one direction only, and the permitted direction differs from one to the next. Concreteness is the exception, and can change either way:
 
-- **Can make non-final class final.** Adding the `<final>` specifier prevents future inheritance, which is a safe addition that strengthens guarantees.
-- **Cannot make final class non-final.** Once a class is marked `<final>`, removing this restriction would allow unexpected subclasses that could break assumptions in existing code.
+- **Can make final class non-final.** Removing the `<final>` specifier only permits something that was forbidden before. No published code can have subclassed a final class, so opening it breaks nobody.
+- **Cannot make non-final class final.** Once a class has been published without `<final>`, another package may already inherit from it, and sealing the class would leave that subclass without a legal parent.
 - **Can make non-unique class unique.** Adding the `<unique>` specifier enables identity-based equality, which does not break existing code.
 - **Cannot make unique class non-unique.** Removing `<unique>` would change the equality semantics from identity to undefined, breaking code that relies on identity comparison.
 - **Can make abstract class non-abstract.** Allowing instantiation of a previously abstract class is a safe expansion of capabilities.
 - **Cannot make non-abstract class abstract.** Preventing instantiation of a previously concrete class breaks code that creates instances.
-- **Can make non-concrete final class concrete.** Allowing default instantiation of a final class is safe since no subclasses exist to be affected.
-- **Cannot change concreteness in other cases.** Making concrete classes non-concrete or changing concreteness of non-final classes could break instantiation code or subclass behavior.
+- **Can add or remove `<concrete>`.** The specifier is a check on the one class that carries it, namely that every field has a default so the class can be constructed as `c{}`. It makes no promise about subclasses, which may add fields without defaults and simply are not concrete themselves, so adding or removing it is allowed on final and non-final classes alike.
+
+Dropping `<concrete>` does not put existing `c{}` expressions at risk, because that guarantee is carried by the fields rather than by the specifier: a published field cannot lose its default, and a new field must come with one (see [Fields and Data Members](#fields-and-data-members)).
+
+The direction of the `<final>` rule is easy to get backwards, because sealing a class feels like the cautious change. Here `potion` was published final and `scroll` was published open, and the update tries to swap them:
+
+<!--versetest
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser):
+        snippet:
+            potion<public> := class<final>{}
+            scroll<public> := class{}
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source,?Scope:=InternalUser):
+        snippet:
+            potion<public> := class{}
+            scroll<public> := class{}
+assert_semantic_error(3648):
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser):
+        snippet:
+            potion<public> := class<final>{}
+            scroll<public> := class{}
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source,?Scope:=InternalUser):
+        snippet:
+            potion<public> := class{}
+            scroll<public> := class<final>{}
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser):
+        snippet:
+            shield<public> := class<concrete>{}
+            helmet<public> := class{}
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source,?Scope:=InternalUser):
+        snippet:
+            shield<public> := class{}
+            helmet<public> := class<concrete>{}
+assert_semantic_error(3648):
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser):
+        snippet:
+            shield<public> := class<concrete>{Armor<public>:int = 0}
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source,?Scope:=InternalUser):
+        snippet:
+            shield<public> := class{Armor<public>:int}
+<#
+-->
+<!-- 02 -->
+```verse
+# Published
+potion<public> := class<final>{}
+scroll<public> := class{}
+
+# Update
+potion<public> := class{}          # allowed: nothing could have subclassed potion
+scroll<public> := class<final>{}   # ERROR 3648: scroll may already have subclasses
+```
+<!-- #> -->
 
 #### Inheritance Changes
 
@@ -101,7 +153,7 @@ A class's finality, uniqueness, abstractness, and concreteness can each change i
 
 #### Special Attributes
 
-- **Cannot add or remove the `<castable>` attribute.** Runtime type checks depend on this property. Adding it after publication would enable casts that were not previously safe, while removing it would break existing casts.
+- **Can add or remove the `<castable>` attribute.** The attribute no longer decides which classes can be the target of a dynamic cast or satisfy `castable_subtype`, as [Castable](10_classes_interfaces.md#castable) explains, so its presence is not part of a class's or an interface's published contract and it can be added or removed freely.
 - **Cannot remove `<final_super>` once added.** Derived types marked with `<final_super>` must continue inheriting from the same parent to maintain the type hierarchy that `GetCastableFinalSuperClass` depends on.
 - **Derived types with `<final_super>` must remain derived from the same parent.** Changing the parent type would break runtime type queries.
 
@@ -221,14 +273,232 @@ Persistable types require stricter compatibility rules because they define the f
 
 #### Persistable Attribute Changes
 
-- **Cannot add the `<persistable>` attribute after publication.** Making a type persistable changes its serialization behavior and imposes new restrictions.
-- **Cannot remove the `<persistable>` attribute.** Saved data depends on the persistence format of these types.
+- **Can add the `<persistable>` attribute after publication.** A class or struct that already meets the requirements for persistable types can be marked later. Nothing has been saved under the type yet, so there is no stored data to disagree with.
+- **Can remove the `<persistable>` attribute from a struct or from a class with no persistable superclass.** The compatibility check itself does not object, because the only places such a type can be saved are fields and persistent variables declared with that type, and those are checked on their own account: a persistable class cannot keep a field whose type has stopped being persistable, and a persistent `weak_map` cannot keep it as its value type. Removing the attribute therefore only succeeds once nothing saves the type any more.
+- **Cannot remove the `<persistable>` attribute from a subclass of a persistable class.** Every subclass of a persistable class must itself be persistable, and saved data held in a field typed as the superclass may name the subclass.
+
+<!--versetest
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            badge<public> := class<final>:
+                Rank<public>:int = 0
+            stamp<public> := struct<persistable> {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            badge<public> := class<final><persistable>:
+                Rank<public>:int = 0
+            stamp<public> := struct {}
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            badge<public> := class<final><persistable>:
+                Rank<public>:int = 0
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            badge<public> := class<final>:
+                Rank<public>:int = 0
+assert_semantic_error(3662):
+    badge := class<final>:
+        Rank:int = 0
+    trophy_case := class<final><persistable>:
+        Best:badge = badge{}
+assert_semantic_error(3502):
+    Progress := module:
+        account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+        badge := class<final>{}
+        var Best:weak_map(account, badge) = map{}
+assert_semantic_error(3709, 3648):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            badge<public> := class<persistable>:
+                Rank<public>:int = 0
+            gold_badge<public> := class<persistable>(badge) {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            badge<public> := class<persistable>:
+                Rank<public>:int = 0
+            gold_badge<public> := class(badge) {}
+<#
+-->
+<!-- 03 -->
+```verse
+# Published
+badge<public> := class<persistable>:
+    Rank<public>:int = 0
+gold_badge<public> := class<persistable>(badge) {}
+
+# Update
+gold_badge<public> := class(badge) {}   # ERROR 3709, 3648: a subclass must stay persistable
+```
+<!-- #> -->
 
 #### Persistable Class Fields
 
 - **Can add fields with default values to persistable classes.** Saved data without the new field will load successfully using the default.
 - **Cannot add fields without defaults to persistable classes.** Old saved data wouldn't have values for these fields.
 - **Cannot remove any fields from persistable classes.** Saved data may contain these field values and must be able to load them.
+
+#### Persistable Class Hierarchies
+
+A persistable class may inherit from another persistable class, as described in [Inheritance Between Persistable Classes](17_persistable.md#inheritance-between-persistable-classes). Saved data names the class of each object it holds, and a value stored through a field typed as the superclass is loaded back as the subclass it was saved as. The hierarchy is therefore part of the saved format, and it is frozen more tightly than the hierarchy of an ordinary class.
+
+- **Cannot add, remove, or change the superclass of a published persistable class.** An ordinary non-abstract class may gain a parent after publication. A persistable one may not, because its place in the hierarchy decides which fields its saved objects carry and which fields may hold them.
+- **Cannot make a published persistable class abstract.** Saved data may already contain instances of the class, and an abstract class cannot be built when that data is loaded. The opposite change, abstract to non-abstract, is allowed.
+- **Can make a final persistable class non-final.** This is the ordinary `<final>` rule, and it is what lets a class published before subclassing was available grow subclasses later.
+- **Can add new persistable subclasses.** Old saved data never names them, and a field typed as the superclass accepts them from then on.
+- **Cannot remove a published persistable subclass.** Saved data held by a field of the superclass's type may name it.
+- **Cannot move a field between a subclass and its superclass.** The compatibility check compares each class with its own published definition, so the field counts as removed from the class that lost it.
+- **Can add an override that changes a default, but not one that narrows the type.** Once a subclass is published, its saved instances hold values of the inherited field's published type, so a new override in that subclass may supply a different default and nothing more. A subclass that has not been published yet has no saved instances and may narrow freely.
+
+<!--versetest
+assert_semantic_error(3648):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable> {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item) {}
+assert_semantic_error(3648):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item) {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable> {}
+assert_semantic_error(3648):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<abstract><persistable>:
+                Weight<public>:int = 1
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<final><persistable>:
+                Weight<public>:int = 1
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item):
+                Weight<override>:type{_X:int where 0 <= _X, _X <= 10} = 5
+assert_semantic_error(3643):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item) {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+assert_semantic_error(3643):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item):
+                Damage<public>:int = 0
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+                Damage<public>:int = 0
+            weapon<public> := class<persistable>(item) {}
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item) {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item):
+                Weight<override>:int = 5
+assert_semantic_error(3645):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item) {}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            item<public> := class<persistable>:
+                Weight<public>:int = 1
+            weapon<public> := class<persistable>(item):
+                Weight<override>:type{_X:int where 0 <= _X, _X <= 10} = 5
+<#
+-->
+<!-- 04 -->
+```verse
+# Published
+item<public> := class<persistable>:
+    Weight<public>:int = 1
+weapon<public> := class<persistable>(item) {}
+
+# Update: a new override in the published subclass
+weapon<public> := class<persistable>(item):
+    Weight<override>:int = 5    # allowed: only the default changes
+
+weapon<public> := class<persistable>(item):
+    # ERROR 3645: saved weapons may hold a Weight outside this range
+    Weight<override>:type{_X:int where 0 <= _X, _X <= 10} = 5
+```
+<!-- #> -->
+
+#### Persistable Field Types
+
+The type of a saved field is fixed along with the field, with one family of exceptions. `void`, which is persistable only as the element of a container, and the empty tuple `tuple()` are the same type as far as saved data is concerned, so a field may move between `[int]void` and `[int]tuple()`. Moving to any other element type, `logic` included, is a change of type like any other.
+
+<!--versetest
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            visited := class<persistable><final>:
+                Rooms:[int]void = map{}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            visited := class<persistable><final>:
+                Rooms:[int]tuple() = map{}
+assert_semantic_error(3645):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            visited := class<persistable><final>:
+                Rooms:[int]void = map{}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            visited := class<persistable><final>:
+                Rooms:[int]logic = map{}
+<#
+-->
+<!-- 05 -->
+```verse
+# Published
+visited := class<persistable><final>:
+    Rooms:[int]void = map{}
+
+# Update
+visited := class<persistable><final>:
+    Rooms:[int]tuple() = map{}   # allowed: void and tuple() are interchangeable
+
+visited := class<persistable><final>:
+    Rooms:[int]logic = map{}     # ERROR 3645: a different element type
+```
+<!-- #> -->
 
 #### Persistable Struct Fields
 
@@ -269,7 +539,7 @@ assert_semantic_error(3502):
     m18 := module:
         var Score:int = 0
 -->
-<!-- 02 -->
+<!-- 06 -->
 ```verse
 progress := module:
     var Levels:weak_map(persistent_key, int) = map{}
@@ -277,10 +547,61 @@ progress := module:
 
 Within that shape, the same add-but-never-remove discipline applies:
 
-- **Can add new persistent variables.** New variables are initialized with their default values.
+- **Can add new persistent variables.** New variables are initialized with their default values. The number of persistent variables whose value type is not a class is capped for each package, as described under [Limits on Persistent Variables](17_persistable.md#limits-on-persistent-variables), so an addition can still be refused on that account.
 - **Cannot remove persistent variables.** The metaverse expects these variables to exist persistently.
 - **Cannot change persistent variable types.** Saved values must match the expected type.
 - **Non-persistent variables can be freely changed.** Local or instance variables do not persist and can be modified.
+
+The rule against changing a persistent variable's type is stricter than it may sound, because it covers the shape of the value as well as its content. A value type may not be wrapped in a container or an option, unwrapped from one, or nested one level deeper or shallower, even when every element would still have the type that was saved. Nor may a tuple be exchanged for an array. This last case is worth noticing because the saved JSON writes a tuple and an array the same way, so the data would look loadable. The compiler compares the declared types, not the bytes.
+
+<!--versetest
+assert_semantic_error(3645):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            Progress := module:
+                account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+                var Best:weak_map(account, tuple(int, int)) = map{}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            Progress := module:
+                account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+                var Best:weak_map(account, []int) = map{}
+assert_semantic_error(3645):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            Progress := module:
+                account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+                var Level:weak_map(account, int) = map{}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            Progress := module:
+                account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+                var Level:weak_map(account, ?int) = map{}
+assert_semantic_error(3645):
+    vpackage(P0,/Verse.org/VerseTests/Module, ?Role:=PersistenceCompatConstraint, ?Scope:=InternalUser):
+        snippet:
+            Progress := module:
+                account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+                var Level:weak_map(account, int) = map{}
+    vpackage(P1,/Verse.org/VerseTests/Module, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            Progress := module:
+                account := class<persistent><module_scoped_var_weak_map_key><unique> {}
+                var Level:weak_map(account, []int) = map{}
+<#
+-->
+<!-- 07 -->
+```verse
+# Published
+var Best:weak_map(account, tuple(int, int)) = map{}
+var Level:weak_map(account, int) = map{}
+
+# Update: each of these is ERROR 3645
+var Best:weak_map(account, []int) = map{}    # a tuple is not an array
+var Level:weak_map(account, ?int) = map{}    # wrapped in an option
+var Level:weak_map(account, []int) = map{}   # wrapped in a container
+```
+<!-- #> -->
 
 ### Parametric Types
 
