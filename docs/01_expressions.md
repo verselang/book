@@ -56,7 +56,10 @@ restriction on what values you can write directly in your code.
 At runtime, integer values use arbitrary precision arithmetic and can grow
 beyond 64-bit limits through computation. However, integers exceeding 64-bit
 range have limited support (e.g., cannot be used in string interpolation
-or persisted).
+or persisted). Converting such a value to a string, with `ToString` or by
+interpolating it, is a runtime error rather than something the compiler
+catches; the [Primitive Data Types](02_primitives.md#integers) chapter shows
+how `ToDiagnostic` prints one instead.
 
 #### Float Literals
 
@@ -64,7 +67,10 @@ Floating-point literals represent decimal numbers, they must include a
 decimal point and in some cases the `f64` suffix. Scientific notation
 expresses very large or small numbers using exponents:
 
-<!--versetest-->
+<!--versetest
+assert_syntax_error(3101){"1r"}
+assert_syntax_error(3101){"1c"}
+-->
 <!-- 03 -->
 ```verse
 Pi := 3.14159
@@ -76,6 +82,8 @@ WithSign = 2500.0
 ```
 
 Float literals must include a decimal point (`1.0` is valid, but `1` is an integer). A final decimal point without digits is invalid (`1.` is a syntax error). All floats are 64-bit (IEEE 754 double precision); the `f64` suffix is optional. Unary operators work as with integers: `-1.0`, `+1.0`.
+
+No other numeric suffix exists. The grammar sets aside `r` for rational literals and `c` for character literals, but neither is implemented, so `1r` and `1c` are both error 3101. A rational is produced by dividing two integers, and a character is written in single quotes.
 
 Float literals outside the IEEE 754 double-precision range produce
 compile-time errors:
@@ -238,10 +246,20 @@ Text2 = "abcd"
 
 Curly braces must be escaped (`"\{ \}"`) to appear as literal characters in strings. The `string` type is an alias for `[]char` (array of UTF-8 code units). Since UTF-8 code units are single bytes, strings are byte sequences rather than Unicode character sequences. For example, `"José".Length` returns `5` (5 code units/bytes, not 4 characters, since é takes 2 code units).
 
-String-array equivalence:
+Source files are themselves UTF-8, and a string literal holds exactly the bytes that were typed. Characters that need three or four code units, such as `€` and most emoji, are accepted in string literals, in character literals and in comments, and each contributes all of its code units to the string. A source file may also begin with a UTF-8 byte order mark, which some editors add; the compiler skips it.
 
 <!--versetest-->
 <!-- 13 -->
+```verse
+"é".Length = 2      # two code units
+"€".Length = 3      # three code units
+"😀".Length = 4     # four code units, and fine in a comment too: 😀
+```
+
+String-array equivalence:
+
+<!--versetest-->
+<!-- 14 -->
 ```verse
 "abc" = array{'a', 'b', 'c'}
 "" = array{}
@@ -250,7 +268,7 @@ String-array equivalence:
 The compiler removes comments from strings:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 15 -->
 ```verse
 Text := "abc<#comment#>def"
 Text = "abcdef"
@@ -265,7 +283,7 @@ query operator `?` or in comparisons:
 StartGame():void = {}
 ShowResults():void = {}
 -->
-<!-- 15 -->
+<!-- 16 -->
 ```verse
 IsReady := true
 IsComplete := false
@@ -285,7 +303,7 @@ Optional:?int = option{1}
 X:int = 1
 Y:int = 1
 -->
-<!-- 16 -->
+<!-- 17 -->
 ```verse
 Success := logic{Operation[]}        # True if succeeds, false if fails
 HasValue := logic{Optional?}         # True if optional has value
@@ -302,7 +320,7 @@ assert_semantic_error(3513, 3547):
 assert_semantic_error(3660):
     Bad18b := logic{}
 -->
-<!-- 17 -->
+<!-- 18 -->
 ```verse
 # ERROR: logic{0} has no decides effect
 # ERROR: logic{} is empty
@@ -316,7 +334,7 @@ Multiple expressions inside `logic{}` can be separated by semicolons or commas (
 Path literals identify modules and packages using a hierarchical naming scheme:
 
 <!--NoCompile-->
-<!-- 18 -->
+<!-- 19 -->
 ```verse
 /Verse.org/Verse                    # Standard library path
 /YourGame/Player/Inventory          # Custom module path
@@ -355,7 +373,7 @@ assert_semantic_error(3514):
     UnderscoreName()<computes>:void =
         _ := 3
 -->
-<!-- 19 -->
+<!-- 20 -->
 ```verse
 int               # Reference to the int type
 GetValue          # Reference to a function
@@ -387,7 +405,7 @@ classes and fields:
 <!--versetest
 assert_syntax_error(3100){"a'b'c'(X:int):int = X"}
 -->
-<!-- 20 -->
+<!-- 21 -->
 ```verse
 _'~'(Value:int):int = -Value - 1        # a function
 (Value:int)._'~'():int = -Value - 1     # an extension method
@@ -426,10 +444,43 @@ Y:int = 10
 Positive:string = "positive"
 Negative:string = "negative"
 -->
-<!-- 21 -->
+<!-- 22 -->
 ```verse
 (A + B) * C = 9   # Group addition before multiplication: (1+2)*3, not 1+(2*3)
 if (X > 0 and Y > 0) then Positive else Negative
+```
+
+Nesting has a limit. The parser accepts an expression nested up to 100
+levels deep and reports error 3100, "Exceeded maximum expression depth",
+for anything deeper. A pair of parentheses is one level, and so is each
+operator in a chain of binary operators: `1 + 1 + 1` groups as
+`(1 + 1) + 1`, so every further `+` nests the expression one level deeper
+however flat the line looks on the page. On its own, a chain of 99
+operators is accepted and a chain of 100 is rejected, and because the
+definition and the blocks around an expression take up levels of their
+own, the budget inside a function body is a little smaller still. The
+limit is there to keep a very deep expression tree from overflowing the
+stack in later stages of the compiler.
+
+Code written by hand never comes close to the limit. Generated code can:
+a long sum, or a string built by concatenating a hundred pieces with
+`+`, has to be split into named parts, or built with a loop instead.
+
+<!--versetest
+assert_valid_syntax{"1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1"}
+assert_syntax_error(3100){"1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1"}
+assert_valid_syntax{"(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"}
+assert_syntax_error(3100){"((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"}
+-->
+<!-- 23 -->
+```verse
+# Total := 1 + 1 + 1 + ... + 1    # Error 3100 once the chain has 100 operators
+
+# Split the chain into parts that are each well within the limit
+FirstPart := 1 + 1 + 1
+SecondPart := 1 + 1 + 1
+Total := FirstPart + SecondPart
+Total = 6
 ```
 
 ### Tuples
@@ -441,7 +492,7 @@ commas. Tuples themselves are accessed using function-call syntax with
 a single integer argument:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 24 -->
 ```verse
 Point := (10, 20)           # Two-element tuple
 Mixed := (1, "hello", true) # Mixed-type tuple
@@ -452,7 +503,7 @@ Point(1) = 20               # Access second element
 Write tuple types as follows:
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 25 -->
 ```verse
 Pair:tuple(int,int) = (10, 20)
 Record:tuple(int,string,logic) = (42, "hello", true)
@@ -479,7 +530,7 @@ shapes := module:
 point := struct{X:float, Y:float}
 hero := class{Name:string, Position:point}
 -->
-<!-- 24 -->
+<!-- 26 -->
 ```verse
 Player := hero{Name := "Ada", Position := point{X := 1.0, Y := 2.0}}
 Player.Name = "Ada"             # Field of a class
@@ -495,7 +546,7 @@ inventory := class{Items:[]item = array{item{}}}
 player := class{Inventory:inventory = inventory{}}
 game := class{Players:[]player = array{player{}}}
 -->
-<!-- 25 -->
+<!-- 27 -->
 ```verse
 Game := game{}
 Game.Players[0].Inventory.Items[0].Name = "Sword"
@@ -513,7 +564,7 @@ Values:[]int = array{1, 2, 3}
 Lookup:[string]int = map{"key" => 42}
 Grid:[][]int = array{array{1, 2}, array{3, 4}}
 -->
-<!-- 26 -->
+<!-- 28 -->
 ```verse
 Values[0] = 1               # Array indexing
 Lookup["key"] = 42          # Map lookup
@@ -526,7 +577,7 @@ functions that may fail (those with the `<decides>` effect). Use regular
 parentheses `Func()` for functions that always succeed. Array
 indexing also uses `[]` because it can fail when the index is out of bounds.
 
-<!-- 27 -->
+<!-- 29 -->
 ```verse
 GetValue()<transacts><decides>:int = 42
 GetData():int = 7
@@ -553,7 +604,7 @@ GetData()<computes>:int = 42
 Transform()<computes>:int = 10
 Combine(X:int, Y:int)<computes><decides>:int = X + Y
 -->
-<!-- 28 -->
+<!-- 30 -->
 ```verse
 Root(16) = 16                       # Single argument
 Larger(5, 10) = 10                  # Multiple arguments
@@ -572,7 +623,7 @@ point := struct{ X:int, Y:int }
 player := struct{Name:string, Level:int, Health:int}
 config := struct { MaxPlayers:int, Difficulty:string, EnablePvP:logic }
 -->
-<!-- 29 -->
+<!-- 31 -->
 ```verse
 point{X:=10, Y:=20}
 player{Name:="Hero", Level:=1, Health:=100}
@@ -595,7 +646,7 @@ player:=struct{ Position:point, Inventory:inventory}
 config:=struct{Difficulty:string}
 game_state:=struct{Player:player, Settings:config}
 -->
-<!-- 30 -->
+<!-- 32 -->
 ```verse
 Game := game_state{
     Player := player{
@@ -625,7 +676,7 @@ ComputeB()<computes>:int=1
 X:int = 5
 Condition:logic = true
 -->
-<!-- 31 -->
+<!-- 33 -->
 ```verse
 Result := if (X > 0) then "positive" else "negative"
 Result = "positive"
@@ -642,7 +693,7 @@ Condition:logic = true
 Value1:int = 42
 Value2:int = 100
 -->
-<!-- 32 -->
+<!-- 34 -->
 ```verse
 # Standard form
 if (Condition?) then Value1 else Value2
@@ -656,6 +707,57 @@ else:
     Value2
 ```
 
+The result of an `if` is a value, never a variable. When a branch reads
+a `var`, the `if` yields what the variable held at that moment, so a
+branch that reads a `var` and a branch that produces a plain value join
+to an ordinary value of their common type. That value can be used on the
+spot: a member can be read from it, and it can be called if it is a
+function. A `case` expression behaves the same way.
+
+<!--versetest
+box := class { var Size:int = 1 }
+assert_semantic_error(3509):
+    AssignToIf(Flag:logic)<transacts>:void =
+        var X:int = 1
+        var Y:int = 2
+        set (if (Flag?) then X else Y) = 3
+-->
+<!-- 35 -->
+```verse
+var Recent:[]int = array{1, 2, 3}
+Fallback:[]int = array{4}
+Flag:logic = true
+
+(if (Flag?) then Recent else Fallback).Length = 3
+(case(Flag) { true => Recent, _ => Fallback }).Length = 3
+
+# A function chosen by an if can be called straight away
+Double(N:int):int = N * 2
+Triple(N:int):int = N * 3
+var Scale:int->int = Double
+(if (Flag?) then Scale else Triple)(5) = 10
+
+# The result is a copy of what Recent held, not Recent itself
+Chosen := if (Flag?) then Recent else Fallback
+set Recent[0] = 100
+Chosen[0] = 1
+
+# The object an if selects can still be mutated through a var field
+Box1:box = box{}
+Box2:box = box{}
+set (if (Flag?) then Box1 else Box2).Size = 3
+Box1.Size = 3
+
+# var X:int = 1
+# var Y:int = 2
+# set (if (Flag?) then X else Y) = 3   # Error 3509: the if is a value
+```
+
+Because the result is a value, an `if` cannot choose which of two
+variables to assign to: `set` applied directly to an `if` is error 3509.
+It can choose which *object* to update, as the example shows, since the
+field being assigned belongs to the object and not to the `if`.
+
 ### For
 
 For expressions iterate over collections and produce values. The basic
@@ -665,7 +767,7 @@ form iterates over elements:
 Process(Item:int)<computes>:void={}
 Collection:[]int = array{1, 2, 3}
 -->
-<!-- 33 -->
+<!-- 36 -->
 ```verse
 for (Item : Collection) { Process(Item) }
 
@@ -679,7 +781,7 @@ of a `Map`, indices are not limited to integers:
 <!--versetest
 Collection:[]int = array{1, 2, 3}
 -->
-<!-- 34 -->
+<!-- 37 -->
 ```verse
 for (Index -> Item : Collection) {
     Print("Item at {Index} is {Item}")
@@ -701,7 +803,7 @@ GetNext()<computes>:int=1
 Done(Value:int)<computes><decides>:void={}
 Process(Value:int)<computes>:void={}
 -->
-<!-- 35 -->
+<!-- 38 -->
 ```verse
 loop {
     Value := GetNext()
@@ -715,7 +817,7 @@ The loop construct can use indented syntax for clarity.
 A loop expression produces a value of type `true`, regardless of what
 expressions appear in its body. This value has no practical use—loops are typically used for their side effects rather than their return value.
 
-<!-- 36 -->
+<!-- 39 -->
 ```verse
 var Count:int = 0
 
@@ -738,7 +840,7 @@ color := enum:
     Other
 Color:color = color.Red
 -->
-<!-- 37 -->
+<!-- 40 -->
 ```verse
 Description := case(Color) {
     color.Red => "Danger",
@@ -754,6 +856,46 @@ exhaustive. Case expressions evaluate to the value of the matched
 branch, making them useful for value computation as well as control
 flow.
 
+Every pattern other than `_` must be a literal or an enumerator, that
+is, something whose value is fixed by the way it is written. A variable,
+a named constant, a function call or a computed expression such as
+`1 + 1` cannot be a pattern, even when its value could be worked out at
+compile time. Each is rejected with error 3617. This holds whatever the
+type of the value being matched. To branch on a value that is only known
+by name, compare against it with `if` instead:
+
+<!--versetest
+assert_semantic_error(3617):
+    NamedPattern(Level:int)<transacts>:string =
+        Two:int = 2
+        case(Level) { Two => "two", _ => "many" }
+assert_semantic_error(3617):
+    ComputedPattern(Level:int)<transacts>:string =
+        case(Level) { 1 + 1 => "two", _ => "many" }
+assert_semantic_error(3617):
+    ComputedString(Name:string)<transacts>:int =
+        case(Name) { "a" + "b" => 1, _ => 2 }
+-->
+<!-- 41 -->
+```verse
+Level:int = 2
+Two:int = 2
+
+Label := case(Level) {
+    1 => "one",
+    2 => "two",                # a literal pattern
+    _ => "many"
+}
+Label = "two"
+
+# case(Level) { Two => "two", _ => "many" }     # Error 3617: Two is a name
+# case(Level) { 1 + 1 => "two", _ => "many" }   # Error 3617: 1 + 1 is computed
+
+# Compare against a named value with if
+Named := if (Level = Two) then "two" else "many"
+Named = "two"
+```
+
 ## Binary Operations
 
 Binary expressions follow a carefully designed precedence hierarchy
@@ -766,7 +908,7 @@ identifiers. The `:=` operator creates immutable bindings, while `set
 =` performs mutable assignment:
 
 <!--versetest-->
-<!-- 38 -->
+<!-- 42 -->
 ```verse
 X := 42           # Immutable binding
 Y := X * 2        # Binding to computed value
@@ -779,10 +921,52 @@ Assignment operators are right-associative, meaning that `a := b := c`
 groups as `a := (b := c)`. This allows for natural chaining of
 assignments while maintaining clarity about evaluation order.
 
+Chaining is for values only. A type definition cannot be chained into a
+type alias: `options := config := class{}` would define `config` and
+name it `options` in one line, and the compiler rejects it with error
+3552, whether the definition is a `class`, `struct`, `enum`,
+`interface` or `module`. Define the type on a line of its own, then
+alias it by name:
+
+!!! note "Changed in Fortnite 45.00"
+    A project uploaded before 45.00 still compiles a type that is defined
+    as the value of a type alias. From 45.00 on, the form is error 3552.
+
+<!--versetest
+assert_semantic_error(3552){ alias1 := config1 := class{} }
+assert_semantic_error(3552){ alias2 := config2 := struct{} }
+assert_semantic_error(3552){ alias3 := config3 := enum{A} }
+assert_semantic_error(3552){ alias4 := config4 := interface{} }
+assert_semantic_error(3552){ alias5 := config5 := module{} }
+assert_valid:
+    vpackage(AliasOld, /AliasOld, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4499):
+        vmodule(AliasOldModule):
+            snippet:
+                options := config := class{}
+assert_semantic_error(3552):
+    vpackage(AliasNew, /AliasNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4500):
+        vmodule(AliasNewModule):
+            snippet:
+                options := config := class{}
+config := class{}
+options := config
+assert:
+    Settings:options = config{}
+<#
+-->
+<!-- 43 -->
+```verse
+# options := config := class{}   # Error 3552: a definition cannot be an alias's value
+
+config := class{}
+options := config
+```
+<!-- #> -->
+
 Compound assignments provide shorthand for common update patterns:
 
 <!--versetest-->
-<!-- 39 -->
+<!-- 44 -->
 ```verse
 var Total:int = 3
 set Total += 1        # Equivalent to: set Total = Total + 1
@@ -792,7 +976,7 @@ Total = 8
 
 Compound assignment operators evaluate the left-hand side expression only once, which is observable when the expression has side effects:
 
-<!-- 40 -->
+<!-- 45 -->
 ```verse
 var Values:[]int = array{10, 20, 30}
 var Index:int = 0
@@ -825,7 +1009,7 @@ directly in for loop iteration clauses, where they must be bound with
 expressions:
 
 <!--versetest-->
-<!-- 41 -->
+<!-- 46 -->
 ```verse
 Count := 4
 Squares := for (I := 1..Count - 1) { I * I }
@@ -853,7 +1037,7 @@ Wait()<computes>:void = {}
 X:int = 5
 Y:int = 10
 -->
-<!-- 42 -->
+<!-- 47 -->
 ```verse
 if (X > 0 and Y > 0) then Quadrant()
 Chosen := logic{Validated? or UseDefault[]}
@@ -868,7 +1052,7 @@ mathematical logic conventions, the `logic{}` expression turns success
 or failure into a value:
 
 <!--versetest-->
-<!-- 43 -->
+<!-- 48 -->
 ```verse
 # Evaluates as: (true and true) or (false and false)
 Grouped := logic{true? and true? or false? and false?}
@@ -888,7 +1072,7 @@ assert_semantic_error(3506, 3506):
         if ((X := Pair[0]) and (Y := Pair[1])):
             Z := X + Y
 -->
-<!-- 44 -->
+<!-- 49 -->
 ```verse
 Pair:[]int = array{10, 20}
 
@@ -915,7 +1099,7 @@ Maximum:int = 100
 A:int = 5
 B:int = 10
 -->
-<!-- 45 -->
+<!-- 50 -->
 ```verse
 if (0 <= Value <= 100) then InRange()
 IsValid := logic{X > Minimum and X < Maximum}
@@ -924,13 +1108,15 @@ Different := logic{A <> B}
 Different = true
 ```
 
-All comparison operators have the same precedence and evaluate
-left-to-right. Crucially, comparison operators return their left
-operand when the comparison succeeds, and comparison chains have special
-syntax that checks all adjacent pairs.
+The comparison operators do not all share one precedence level, and
+the ordering comparisons `<`, `<=`, `>` and `>=` group right to left;
+the [Operators](04_operators.md#precedence) chapter has the full table.
+Crucially, comparison operators return their left operand when the
+comparison succeeds, and together with the right-to-left grouping this
+makes a comparison chain check all adjacent pairs.
 
 <!--versetest-->
-<!-- 46 -->
+<!-- 51 -->
 ```verse
 Left := 0 < 10
 Left = 0                  # A comparison returns its left operand
@@ -941,9 +1127,25 @@ not (10 <= Value <= 40)   # And fails when either half fails
 ```
 
 Verse does **not** evaluate the comparison chain `A <= B <= C` as `(A <= B) <= C`.
-Instead, it is special syntax that checks both `A <= B` **and** `B <= C`, while
+Instead, the chain groups from the right, as `A <= (B <= C)`: `B <= C` is
+checked first and, when it succeeds, yields `B`, which is then compared
+with `A`. The chain therefore checks both `A <= B` **and** `B <= C`, while
 returning the leftmost operand (`A`) on success. This enables natural
 mathematical notation for ranges without requiring `and` operators.
+
+The notation works as long as a chain keeps to one direction. `>` and
+`>=` bind more tightly than `<` and `<=`, so a chain that mixes the two
+directions either means something else or does not parse at all:
+
+<!--versetest
+assert_syntax_error(3100){"1 < 3 > 2"}
+-->
+<!-- 52 -->
+```verse
+5 >= 3 >= 1          # one direction: checks 5 >= 3 and 3 >= 1
+not 3 > 1 < 2        # mixed: (3 > 1) < 2, which asks whether 3 < 2
+# 1 < 3 > 2          # Error 3100: > cannot follow < without parentheses
+```
 
 ### Arithmetic Operations
 
@@ -956,7 +1158,7 @@ A:int = 1
 B:int = 2
 C:int = 3
 -->
-<!-- 47 -->
+<!-- 53 -->
 ```verse
 Result := A + B * C          # Multiplication first
 Result = 7
@@ -975,7 +1177,7 @@ Y:int = 0
 assert:
     not(Result := X / Y)
 -->
-<!-- 48 -->
+<!-- 54 -->
 ```verse
 if (Result := X / Y):
     Print("Division succeeded")
@@ -994,7 +1196,7 @@ Value:int = 1
 X:int = 1
 Y:int = 2
 -->
-<!-- 49 -->
+<!-- 55 -->
 ```verse
 Negative := -Value
 Inverted := logic{not Flag?}
@@ -1011,7 +1213,7 @@ fields:
 <!--versetest
 counter := class { var Count:int = 0 }
 -->
-<!-- 50 -->
+<!-- 56 -->
 ```verse
 var Health:int = 0
 var Slots:[]int = array{0, 0}
@@ -1032,7 +1234,7 @@ Set expressions are themselves expressions that **return the value being
 assigned** (the right-hand side). For example, `set Obj.Field = Value`
 returns `Value`, not `Obj`. This allows chaining assignments:
 
-<!-- 51 -->
+<!-- 57 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -1048,6 +1250,60 @@ Though set expressions have a value, they are typically used for their side
 effects. The left-hand side must be a valid LValue—something that can be
 assigned to.
 
+A compound assignment is an expression as well. Its value is the new
+value of the target, not the right-hand side that was combined into it:
+
+<!--versetest-->
+<!-- 58 -->
+```verse
+var N:int = 1
+(set N += 2) = 3                    # the updated N, not the 2 that was added
+(set N *= 2) = 6
+
+var Values:[]int = array{1}
+Appended := set Values += array{2}
+Appended = array{1, 2}              # the whole array after the append
+```
+
+The keyword `set` has a meaning only as the start of an assignment.
+Written on its own, as in `Y := set X`, it is error 3682; to read a
+variable, name it without `set`.
+
+!!! note "Changed in Fortnite 35.00"
+    A project uploaded before 35.00 still compiles `set X` outside an
+    assignment. From 35.00 on, it is error 3682.
+
+<!--versetest
+assert_semantic_error(3682):
+    BareSet()<transacts>:int =
+        var X:int = 3
+        Y := set X
+        Y
+assert_valid:
+    vpackage(BareSetOld, /BareSetOld, ?Scope:=InternalUser, ?UploadedAtFNVersion:=3499):
+        vmodule(BareSetOldModule):
+            snippet:
+                F():int =
+                    var X:int = 3
+                    Y := set X
+                    Y
+assert_semantic_error(3682):
+    vpackage(BareSetNew, /BareSetNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=3500):
+        vmodule(BareSetNewModule):
+            snippet:
+                F():int =
+                    var X:int = 3
+                    Y := set X
+                    Y
+-->
+<!-- 59 -->
+```verse
+var X:int = 3
+# Y := set X      # Error 3682: set cannot appear on its own
+Y := X
+Y = 3
+```
+
 Verse supports complex LValues, allowing updates deep within data structures:
 
 <!--versetest
@@ -1056,7 +1312,7 @@ inventory := class{var Items:[]item = array{item{}}}
 player := class{Inventory:inventory = inventory{}}
 game := class{Players:[]player = array{player{}}}
 -->
-<!-- 52 -->
+<!-- 60 -->
 ```verse
 Game := game{}
 set Game.Players[0].Inventory.Items[0] = item{Name := "Axe"}
@@ -1076,7 +1332,7 @@ Semicolons within parentheses create *sequences*: they evaluate expressions in o
 assert_semantic_error(3560, 3547):
     Result49 := 1; 2
 -->
-<!-- 53 -->
+<!-- 61 -->
 ```verse
 Sequence := (1; 2; 3)     # Evaluates 1, then 2, then 3
 Sequence = 3              # And returns the last one
@@ -1089,7 +1345,7 @@ Commas within parentheses create *tuples*: they group multiple values into a sin
 assert_semantic_error(3560, 3547):
     Result50 := 1, 2
 -->
-<!-- 54 -->
+<!-- 62 -->
 ```verse
 Tuple := (1, 2, 3)        # Creates a tuple of three elements
 Tuple = (1, 2, 3)         # Type is tuple(int, int, int)
@@ -1104,7 +1360,7 @@ comparing parenthesized expressions, and it applies to function return
 values as well:
 
 <!--versetest-->
-<!-- 55 -->
+<!-- 63 -->
 ```verse
 GetInt():int = (1.0; 2)                    # Sequence: returns 2 (int)
 GetTuple():tuple(float, int) = (1.0, 2)    # Tuple: returns (1.0, 2)
@@ -1121,7 +1377,7 @@ Process(X:int)<computes>:void={}
 LogEvent(S:string)<computes>:int=1
 MultiplyByTen(X:int)<computes>:int = X * 10
 -->
-<!-- 56 -->
+<!-- 64 -->
 ```verse
 Process(LogEvent("called"); 42)   # Logs "called", then calls Process(42)
 
@@ -1134,7 +1390,7 @@ Commas separate distinct arguments in the standard way:
 <!--versetest
 Add(A:int, B:int)<computes>:int = A + B
 -->
-<!-- 57 -->
+<!-- 65 -->
 ```verse
 Sum := Add(10, 20)                # Two separate arguments
 Sum = 30
@@ -1146,7 +1402,7 @@ Semicolons are *not allowed* in parameter lists - you must use commas:
 assert_semantic_error(3540):
     InvalidFunc(A:int; B:int):void = {}
 -->
-<!-- 58 -->
+<!-- 66 -->
 ```verse
 ValidFunc(A:int, B:int):void = {}     # VALID: comma-separated parameters
 # InvalidFunc(A:int; B:int):void = {} # ERROR: semicolon in parameters
@@ -1157,7 +1413,7 @@ ValidFunc(A:int, B:int):void = {}     # VALID: comma-separated parameters
 Within block expressions (braces), semicolons and commas are interchangeable as separators between definitions:
 
 <!--versetest-->
-<!-- 59 -->
+<!-- 67 -->
 ```verse
 # In block scope, all three separators work:
 block:
@@ -1175,7 +1431,7 @@ In `logic{}` constructor - both semicolons and commas work, but with
 different semantics based on the construct's behavior:
 
 <!--versetest-->
-<!-- 60 -->
+<!-- 68 -->
 ```verse
 # Both evaluate all expressions and return logic value
 Result1 := logic{true?; true?}    # Sequence of queries
@@ -1186,7 +1442,7 @@ Result1 = Result2
 In `option{}` constructor - follows the standard sequence vs tuple rule:
 
 <!--versetest-->
-<!-- 61 -->
+<!-- 69 -->
 ```verse
 Option1 := option{1; 2}?          # Semicolon: sequence, wraps last value
 Option1 = 2
@@ -1205,7 +1461,7 @@ assert_semantic_error(3552, 3509, 3509):
     MixedClauses()<computes>:void =
         Vals := for (X := 1..3, X <> 2; X <> 3) { X }
 -->
-<!-- 62 -->
+<!-- 70 -->
 ```verse
 Odd := for (X := 1..3; X <> 2) { X }    # Semicolon separates iteration from filter
 Odd = array{1, 3}
@@ -1221,7 +1477,7 @@ semicolons (but not mixed):
 assert_semantic_error(3547):
     MixedArray61 := array{1, 2; 3}
 -->
-<!-- 63 -->
+<!-- 71 -->
 ```verse
 CommaArray := array{1, 2, 3}       # Commas work
 SemiArray := array{1; 2; 3}        # Semicolons also work
@@ -1235,7 +1491,7 @@ separators in compound expressions and blocks. Newlines behave like
 semicolons - they create sequences:
 
 <!--versetest-->
-<!-- 64 -->
+<!-- 72 -->
 ```verse
 Lines := (
     1
@@ -1255,7 +1511,7 @@ value of its last sub-expression:
 ComputeIntermediate()<computes>:int=3
 CalculateAdjustment(Base:int)<computes>:int=3
 -->
-<!-- 65 -->
+<!-- 73 -->
 ```verse
 Result := {
     Temp := ComputeIntermediate()
@@ -1268,7 +1524,7 @@ Result = 6
 Compound expressions create new scopes for variables, allowing local bindings that do not affect the enclosing scope:
 
 <!--versetest-->
-<!-- 66 -->
+<!-- 74 -->
 ```verse
 block:
     X := 10    # Local to this block
@@ -1288,7 +1544,7 @@ A:int = 1
 B:int = 2
 C:int = 3
 -->
-<!-- 67 -->
+<!-- 75 -->
 ```verse
 Semi := { A; B; C }   # Semicolon separation (returns C)
 Comma := { A, B, C }  # Comma separation (returns tuple (A, B, C))
@@ -1307,7 +1563,7 @@ Array expressions create array values using the `array` keyword
 followed by elements in braces:
 
 <!--versetest-->
-<!-- 68 -->
+<!-- 76 -->
 ```verse
 NumArray := array{1, 2, 3, 4, 5}
 Empty := array{}
@@ -1318,11 +1574,35 @@ You can also construct arrays using indented syntax for clarity with
 longer lists:
 
 <!--versetest-->
-<!-- 69 -->
+<!-- 77 -->
 ```verse
 Colors := array:
     "red"
     "green"
     "blue"
     "yellow"
+```
+
+Either way, `array` takes exactly one clause, the braces or the indented
+block that lists its elements. Attaching a second clause to it with
+`do`, as in `array{1}do{2}`, is error 3559, and the same is true of the
+other forms that take a single clause: `map{}`, `logic{}`, `option{}`,
+`block{}` and `loop{}`. Going the other way, a form that needs a clause
+cannot do without it: a `for{}` with no iteration clause in parentheses
+is error 3102.
+
+<!--versetest
+assert_semantic_error(3559){ F():void = { X := array{1}do{2} } }
+assert_semantic_error(3559){ F():void = { X := map{1 => 2}do{3} } }
+assert_semantic_error(3559){ F():void = { X := logic{1 < 2}do{1} } }
+assert_semantic_error(3559){ F():void = { X := option{1}do{1} } }
+assert_semantic_error(3559){ F():void = { X := block{1}do{2} } }
+assert_semantic_error(3559){ F():void = { loop{break}do{2} } }
+assert_semantic_error(3102){ F():void = { for{} } }
+-->
+<!-- 78 -->
+```verse
+Single := array{1}          # one clause
+# Double := array{1}do{2}   # Error 3559: array takes a single clause
+Single = array{1}
 ```
