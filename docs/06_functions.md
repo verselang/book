@@ -25,14 +25,14 @@ ProcessData(Name:string, Age:int, Score:float):string =
 The result type written after the parameter list is part of the
 definition and cannot be left for the compiler to infer. A constant
 may be defined with `:=` and take its type from its value, but a
-function that returns a value may not: `Answer() := 42` is error 3542,
-a missing return type, and wrapping the body in braces, parentheses or
+function that returns a value may not: `Answer() := 42` is rejected for
+its missing return type, and wrapping the body in braces, parentheses or
 a `block` makes no difference. The only definitions written as
 `Name(t:type) := ...` are those that compute a *type* from type
 parameters (see [Parametric Classes](10_classes_interfaces.md#parametric-classes) and
 [Parametric Aliases and Type Positions](11_types.md#parametric-aliases-and-type-positions)). The result type is
 also only a type: control flow has no place in a signature, and a
-`return` written there is error 3548, since `return` belongs to the
+`return` written there is a compile error, since `return` belongs to the
 body of a function.
 
 <!--versetest
@@ -43,7 +43,7 @@ assert_semantic_error(3548){ F(X:int):int+(return) = 0 }
 -->
 <!-- 96 -->
 ```verse
-Answer() := 42       # ERROR 3542: a function must state its return type
+Answer() := 42       # ERROR: a function must state its return type
 Answer():int = 42    # Valid
 ```
 <!-- #>-->
@@ -111,7 +111,7 @@ The rule is about the parameter's position in the list, not about how
 it is written. A parameter with a type but no name, as in
 `F(?A:int, :int)`, is still positional, and so is a tuple parameter
 even when every element inside it has a name: `F(?X:int = 0, (A:int,
-B:int))` is rejected with the same error 3629, because the tuple as a
+B:int))` is rejected with the same error, because the tuple as a
 whole is passed by position. A tuple parameter belongs before the
 named ones, where it may itself contain named elements:
 
@@ -971,7 +971,7 @@ The effects in a function type bind the caller of the value just as
 they bind the caller of a named function. A parameter whose type
 includes `<decides>` holds a function that can fail, so it is called
 with square brackets and only where failure can be handled. Calling it
-bare in a function that is not itself `<decides>` is error 3512, the
+bare in a function that is not itself `<decides>` is a compile error, the
 same error a direct call to a named `<decides>` function would get;
 put the call in a failure context such as the condition of an `if`.
 
@@ -1700,7 +1700,7 @@ This restriction exists because the compiler cannot determine which overload you
 A function can give up overloading altogether. Marking it `<closed>`
 declares that this definition is the only one its name will ever have
 in that scope, and the compiler holds you to it: a second definition
-of the name is error 3532, whether it comes before or after the
+of the name is a compile error, whether it comes before or after the
 closed one and whatever its parameter types are.
 
 <!--versetest
@@ -1719,7 +1719,7 @@ assert_semantic_error(3547):
 ```verse
 Twice(X:int)<closed><computes>:int = X * 2
 
-Twice(X:float)<computes>:float = X * 2.0   # ERROR 3532: Twice is closed
+Twice(X:float)<computes>:float = X * 2.0   # ERROR: Twice is closed
 ```
 <!-- #>-->
 
@@ -1728,7 +1728,7 @@ one function, with one parameter type and one result type. That is
 the property needed to use a function where a type is expected: a
 definition annotated with a closed function passes its value through
 the function and stores the result. An ordinary function cannot be
-used this way, and trying is error 3547.
+used this way, and trying is a compile error.
 
 <!--versetest-->
 <!-- 102 -->
