@@ -1469,23 +1469,23 @@ assert_semantic_error(3593):
 # In an API package
 shape<public> := interface:
     @available{MinUploadedAtFNVersion := 4500}
-    Area<public>():int                 # ERROR 3700: gated later than shape
+    Area<public>():int                 # ERROR: gated later than shape
 
 figure<public> := class:
     @available{MinUploadedAtFNVersion := 4500}
     Label<public>:?int = false
 
 circle<public> := class(figure):
-    Label<override>:?int = false       # ERROR 3703: needs its own @available
+    Label<override>:?int = false       # ERROR: needs its own @available
 
 @available{MinUploadedAtFNVersion := 4500}
 token<public> := class {}
-Latest<public>:?token = false          # ERROR 3593: more available than token
+Latest<public>:?token = false          # ERROR: more available than token
 ```
 <!-- #> -->
 
 A bodiless function that is gated later than the route by which a public
-subtype inherits it is reported separately, as error 3702.
+subtype inherits it is reported separately, with an error of its own.
 
 ### Custom Attributes
 
