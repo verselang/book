@@ -169,6 +169,56 @@ Index = 2          # Index is now 2, but too late to affect the assignment
 
 To avoid confusion, it is best to avoid modifying the target variable or any variables used in the target expression inside the block.
 
+The order itself is fixed, and it is the same for every form of `set`: first the parts of the left-hand side that say where the assignment goes, then the right-hand side, and only then the write. For an assignment into a map, `set M[K] = E`, this means that `M` and `K` are evaluated, then `E`, and only after that is the key inserted or updated. `E` therefore sees the map as it was before the assignment, without a new key `K` in it and with the old value of an existing one. A key that `E` itself inserts ends up ahead of `K` in the map's order, because it was inserted first:
+
+<!--versetest
+assert_semantic_error(3502):
+    FailableRight()<transacts><decides>:void =
+        Source:[]int = array{5}
+        var Target:int = 0
+        set Target = Source[0]
+-->
+<!-- 08 -->
+```verse
+var Order:[string]int = map{}
+var SeenLength:int = -1
+
+set Order["first"] = block:
+    set SeenLength = Order.Length        # "first" is not in the map yet
+    if (set Order["second"] = 2) {}      # inserted before "first" is
+    1
+
+SeenLength = 0
+Order = map{"second" => 2, "first" => 1}
+```
+
+The right-hand side may have effects, as it does here, but it may not fail. The compiler does not yet accept a failable expression as the right operand of `set` and reports error 3502, which is why the insertion inside the block, itself a failable expression, is wrapped in an `if`. For the same reason `set Target = Source[0]` has to be written with the lookup bound first: `Value := Source[0]`, then `set Target = Value`.
+
+The parts of the left-hand side are evaluated in the order they are written. An index expression runs before the element it names is located, so an index expression that makes the array grow has its assignment land in the grown array:
+
+<!--versetest-->
+<!-- 09 -->
+```verse
+var Values:[]int = array{1, 2, 3}
+
+set Values[block{set Values += array{4, 5}; 0}] = 777
+
+Values = array{777, 2, 3, 4, 5}    # the append happened first, then the write
+```
+
+Operators other than `set` follow the same left-to-right discipline. A comparison reads its left operand before its right operand runs, so a right operand that assigns to a variable cannot change the value the left operand has already produced:
+
+<!--versetest-->
+<!-- 10 -->
+```verse
+var Current:int = 1
+
+Result := Current <> (set Current = 2; 2)   # compares the old 1 with 2
+
+Result = 1       # a comparison yields its left operand
+Current = 2
+```
+
 ### Scope and Redeclaration Restrictions
 
 Verse does not allow variable shadowing. Once an identifier is declared, you cannot redeclare it with `:=` anywhere in the same scope or any nested scope. This is more restrictive than many languages that allow inner scopes to shadow outer scope variables.
@@ -188,7 +238,7 @@ assert_semantic_error(3653, 3653, 3532):
         if (false?):
             var Count:int = 2
 -->
-<!-- 08 -->
+<!-- 11 -->
 ```verse
 var Count:int = 0
 Step:int = 1
@@ -221,7 +271,7 @@ assert_semantic_error(3509):
         Stats:stats15 = stats15{}
         set Stats.Level = 2
 -->
-<!-- 09 -->
+<!-- 12 -->
 ```verse
 player_stats := struct<computes>:
     Level:int = 1
@@ -253,7 +303,7 @@ player_stats := struct<computes>:
     Inventory:[]string = array{}
 
 -->
-<!-- 10 -->
+<!-- 13 -->
 ```verse
 var Original:player_stats = player_stats{Level := 5}
 var Copy:player_stats = Original
@@ -265,7 +315,7 @@ Original.Level = 5   # unchanged, they are independent copies
 This deep-copy semantics extends to all value types: structs, arrays, maps, and tuples. When you pass a struct to a function, the function receives its own copy. When you store a struct in a container, the container holds a copy. This prevents aliasing and makes reasoning about struct mutations local and predictable.
 
 <!--versetest-->
-<!-- 11 -->
+<!-- 14 -->
 ```verse
 # Arrays also have value semantics - assignments create copies
 var Original:[]int = array{1, 2, 3}
@@ -292,7 +342,7 @@ assert_semantic_error(3509, 3509):
         var Player:gc18 = gc18{}
         set Player.MaxHealth = 200.0
 -->
-<!-- 12 -->
+<!-- 15 -->
 ```verse
 game_character := class:
     Name:string = "Hero"
@@ -326,7 +376,7 @@ Arrays and maps follow struct semantics—they are values, not references. When 
 Mutable arrays allow element replacement:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 16 -->
 ```verse
 var Nums:[]int = array{0, 1}
 
@@ -338,11 +388,22 @@ Nums[1] = 1  # Unchanged
 You cannot add elements beyond the array's current length:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 17 -->
 ```verse
 var A:[]int = array{0}
 not (set A[1] = 1)  # Fails - index out of bounds
 # Must use concatenation: set A = A + array{1}
+```
+
+A negative index is out of bounds too. In both cases the assignment fails rather than raising an error, and the array is left exactly as it was:
+
+<!--versetest-->
+<!-- 18 -->
+```verse
+var Slots:[]int = array{1, 2, 3}
+not (set Slots[3] = 9)    # one past the end
+not (set Slots[-1] = 9)   # negative: there is no counting from the end
+Slots = array{1, 2, 3}
 ```
 
 #### Basic Map Mutation
@@ -350,7 +411,7 @@ not (set A[1] = 1)  # Fails - index out of bounds
 Mutable maps allow both updating existing keys and adding new keys:
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 19 -->
 ```verse
 var Scores:[string]int = map{"Alice" => 1}
 
@@ -359,10 +420,28 @@ set Scores["Bob"] = 100    # Adds a new key
 Scores = map{"Alice" => 42, "Bob" => 100}
 ```
 
+Only a plain assignment adds a key. A compound assignment has to read the old value before it can compute the new one, so it requires the key to exist already. If the key is missing, the compound assignment fails and inserts nothing:
+
+<!--versetest-->
+<!-- 20 -->
+```verse
+var Counts:[string]int = map{"apple" => 1}
+
+set Counts["apple"] += 1            # the key exists: updated
+not (set Counts["pear"] += 1)       # the key is missing: fails
+Counts = map{"apple" => 2}          # and "pear" was not added
+
+# Insert first when the key may be new
+if (not Counts["pear"]):
+    set Counts["pear"] = 0
+set Counts["pear"] += 1
+Counts = map{"apple" => 2, "pear" => 1}
+```
+
 Looking up a non-existent key does not add it:
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 21 -->
 ```verse
 M:[int]int = map{}
 not (M[0] = 0)  # Key does not exist, comparison fails
@@ -371,10 +450,10 @@ M = map{}       # M is still empty, the lookup did not add the key
 
 #### Deleting Keys from Maps
 
-Verse does not have a direct "delete" or "remove" operation for maps. To remove keys, create a new map that excludes the unwanted keys by iterating over the original map:
+The released version of Verse does not have a direct "delete" or "remove" operation for maps. To remove keys, create a new map that excludes the unwanted keys by iterating over the original map:
 
 <!--versetest-->
-<!-- 17 -->
+<!-- 22 -->
 ```verse
 var Scores:[string]int = map{"Alice" => 100, "Bob" => 85, "Charlie" => 92}
 
@@ -393,12 +472,78 @@ Scores["Charlie"] = 92
 
 This pattern can be wrapped in a helper function for reusability. See the [Control Flow](07_control.md) chapter for more details on `for` loops.
 
+A direct operation is on its way. The expression `set M[K] : false` removes the key `K` from the map held in the variable `M`, in place, without rebuilding the map.
+
+!!! note "Unreleased Feature"
+    Removing a key with `set M[K] : false` has not yet been released. The
+    compiler currently rejects the form as not available yet, so rebuild
+    the map as shown above until it is.
+
+<!--versetest
+assert_semantic_error(3509):
+    RemoveFromArray()<transacts><decides>:void =
+        var Items:[]int = array{1, 2, 3}
+        set Items[0] : false
+assert_semantic_error(3512):
+    NestedOutsideFailure():void =
+        var Teams:[string][string]int = map{}
+        set Teams["red"]["ana"] : false
+-->
+<!-- 23 -->
+```verse
+var Scores:[string]int = map{"Alice" => 100, "Bob" => 85, "Charlie" => 92}
+
+set Scores["Bob"] : false
+Scores = map{"Alice" => 100, "Charlie" => 92}   # the others keep their order
+
+set Scores["Nobody"] : false                    # an absent key: nothing happens
+Scores.Length = 2
+
+# A key that is removed and inserted again goes to the end
+set Scores["Alice"] : false
+set Scores["Alice"] = 1
+Scores = map{"Charlie" => 92, "Alice" => 1}
+
+# A removal in a failure context that fails is rolled back
+if (set Scores["Charlie"] : false, false?) {}
+Scores = map{"Charlie" => 92, "Alice" => 1}
+```
+
+Removing a key that is not in the map is neither an error nor a failure; the map is simply left alone. The keys that remain keep their relative order, and a key that is removed and later inserted again is a new key as far as ordering goes, so it takes its place at the end. A removal is an effect like any other mutation, and is undone when the failure context around it fails.
+
+The key is an ordinary expression and is evaluated once. If it fails, the removal fails with it and nothing is removed. Removal through a nested map, `set Teams["red"]["ana"] : false`, has to look up the outer key before it can reach the inner map, so it fails when the outer key is missing and must be written in a failure context; outside one it is error 3512. Only the key at the last level is removed, and only that level tolerates a missing key:
+
+<!--versetest
+roster := class:
+    var Members:[string]int = map{"ana" => 1, "bo" => 2}
+-->
+<!-- 24 -->
+```verse
+var Teams:[string][string]int = map{"red" => map{"ana" => 1, "bo" => 2}}
+
+set Teams["red"]["ana"] : false              # the outer key exists
+Teams = map{"red" => map{"bo" => 2}}
+not (set Teams["blue"]["ana"] : false)       # the outer key is missing: fails
+
+# The key expression fails, so nothing is removed
+NoNames:[]string = array{}
+not (set Teams[NoNames[0]] : false)
+Teams.Length = 1
+
+# A map in a var field of an object can have keys removed as well
+Roster := roster{}
+set Roster.Members["ana"] : false
+Roster.Members = map{"bo" => 2}
+```
+
+The target has to be a map. Arrays have no removal form, and `set Items[0] : false` on an array is error 3509.
+
 #### Nested Collection Mutation
 
 Collections can be nested, and `set` works through multiple levels:
 
 <!--versetest-->
-<!-- 18 -->
+<!-- 25 -->
 ```verse
 # A map of arrays
 var Data:[int][]int = map{}
@@ -420,7 +565,7 @@ Matrix = array{array{42}}
 All nested levels should exist to use `set`, if any of the higher levels do not exist, the entire set will fail.
 
 <!--versetest-->
-<!-- 19 -->
+<!-- 26 -->
 ```verse
 var Grid:[string][]int = map{"apples" => array{1, 2, 3, 4}}
 
@@ -436,7 +581,7 @@ Grid["apples"] = array{1, 2, 7, 4}
 Extracting a value from a mutable collection creates an independent copy:
 
 <!--versetest-->
-<!-- 20 -->
+<!-- 27 -->
 ```verse
 var X:[][int]int = array{map{42 => 1122}}
 
@@ -461,7 +606,7 @@ When collections contain classes or structs with mutable fields, you can mutate 
 my_class := class:
     var X:[]int = array{0}
 -->
-<!-- 21 -->
+<!-- 28 -->
 ```verse
 C := my_class{}
 set C.X[0] = 42        # Through a var field that is itself a collection
@@ -475,7 +620,7 @@ C.X[0] = 99            # The map holds the same object, not a copy of it
 A map of a value type behaves differently: constructed from a `var`, it does not track changes to the source variable:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 29 -->
 ```verse
 var I:int = 42
 M:[int]int = map{0 => I}
@@ -493,7 +638,7 @@ When you store structs in an array, each element is an independent copy:
 my_struct := struct<computes>:
     I:int = 10
 -->
-<!-- 23 -->
+<!-- 30 -->
 ```verse
 S := my_struct{I := 88}
 var A:[]my_struct = array{S, S}   # All three start out at 88
@@ -513,7 +658,7 @@ Arrays of classes behave very differently—all references to the same object sh
 my_class := class:
     var I:int = 20
 -->
-<!-- 24 -->
+<!-- 31 -->
 ```verse
 C := my_class{}
 var A:[]my_class = array{C, C}   # Both elements reference the same object
@@ -539,7 +684,7 @@ Verse supports compound assignment operators that combine arithmetic with mutati
 my_struct:= struct<computes>:
     A:int = 10
 -->
-<!-- 25 -->
+<!-- 32 -->
 ```verse
 var S:my_struct = my_struct{}
 
@@ -565,7 +710,7 @@ Do note that `set /=` does not work with integers because integer division is fa
 Compound assignments work anywhere regular assignment does:
 
 <!--versetest-->
-<!-- 26 -->
+<!-- 33 -->
 ```verse
 var Score:int = 100
 set Score += 50
@@ -581,11 +726,27 @@ set Nums[0][0] *= 42
 Nums[0][0] = 42
 ```
 
+A compound assignment is an expression, and its value is the new value of the target. That is different from what was added or appended, and it holds for the element and map forms as well, which are failable like the plain assignments they are built on:
+
+<!--versetest-->
+<!-- 34 -->
+```verse
+var Count:int = 1
+(set Count += 2) = 3                 # the updated Count, not the 2
+
+var History:[]int = array{1}
+Appended := set History += array{2}
+Appended = array{1, 2}               # the whole array after the append
+
+var Tally:[string]int = map{"a" => 1}
+(set Tally["a"] += 5) = 6
+```
+
 Array concatenation with `+=` works on struct fields, nested fields,
 and collection values, just like regular `set` does:
 
 <!--versetest-->
-<!-- 27 -->
+<!-- 35 -->
 ```verse
 my_struct := struct<computes>:
     X:[]int = array{}
@@ -617,7 +778,7 @@ Compound assignment works when the element type is a class type parameter, so
 generic containers can be written without special-casing:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 36 -->
 ```verse
 queue(t:type) := class:
     var Contents<private>:[]t = ()
@@ -651,7 +812,7 @@ assert_semantic_error(3509):
         var T:tuple(int, int) = (10, 20)
         set T(0) = 70
 -->
-<!-- 29 -->
+<!-- 37 -->
 ```verse
 var T:tuple(int, int) = (10, 20)
 
@@ -672,7 +833,7 @@ Maps preserve **insertion order**, and this order is maintained through mutation
 #### New Keys Append to End
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 38 -->
 ```verse
 var M:[int]int = map{2 => 2}
 
@@ -690,7 +851,7 @@ Map equality considers both keys/values **and order**, which is what makes the
 position of an updated key observable:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 39 -->
 ```verse
 var M:[string]int = map{"a" => 3, "b" => 1, "c" => 2}
 
@@ -717,7 +878,7 @@ assert_semantic_error(3509):
         var C:classX = classX{}
         set C.X = 30
 -->
-<!-- 32 -->
+<!-- 40 -->
 ```verse
 classX := class:
     X:int = 20         # No var, so immutable for the life of the object
@@ -741,7 +902,7 @@ assert_semantic_error(3509):
         var S:effectful_struct = effectful_struct{}
         set S.M = 1
 -->
-<!-- 33 -->
+<!-- 41 -->
 ```verse
 my_mutable_struct := struct<computes>{M:int = 0, J:float = 3.0}
 # my_mutable_struct := struct{M:int = 0}  # ERROR on the set below: not <computes>
@@ -773,7 +934,7 @@ assert_semantic_error(3509):
         var B:box46 = box46{L := locked46{}}
         set B.L.Data.Value = 10
 -->
-<!-- 34 -->
+<!-- 42 -->
 ```verse
 inner := struct<computes>{Value:int = 0}
 locked := class{Data:inner = inner{}}        # Immutable field
@@ -797,7 +958,7 @@ assert_semantic_error(3509):
         A:[]int = array{5, 6, 7}
         set A[I] = 2
 -->
-<!-- 35 -->
+<!-- 43 -->
 ```verse
 var I:int = 2                 # A mutable index changes nothing
 var A:[]int = array{5, 6, 7}
@@ -813,7 +974,7 @@ A[2] = 42
 The `<unique>` specifier gives classes identity-based equality. Without it, classes can't be compared for equality at all (you'd need to write custom comparison methods). With it, equality means identity — two references are equal only if they refer to the exact same object.
 
 <!--versetest-->
-<!-- 36 -->
+<!-- 44 -->
 ```verse
 unique_item := class<unique>:
     var Count:int = 0
