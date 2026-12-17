@@ -916,13 +916,13 @@ using { /TeamX.com/ProjX/C }
 Double<public>()<computes>:int = GetValue() * 2
 
 # In /TeamY.com/A, which is not:
-using { /TeamX.com/ProjX/C }                       # ERROR 3593
-Double<public>()<computes>:int = GetValue() * 2    # ERROR 3593
+using { /TeamX.com/ProjX/C }                       # ERROR
+Double<public>()<computes>:int = GetValue() * 2    # ERROR
 ```
 <!-- #> -->
 
-A scope path that names no module is error 3704, and packages that share
-a root module but disagree about its scopes are error 3705.
+A scope path that names no module is an error, and packages that share
+a root module but disagree about its scopes are another.
 
 ## Local Qualifiers
 
