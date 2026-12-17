@@ -164,6 +164,29 @@ Instance := multi_step_init{}
 Instance.Step1 = 10 and Instance.Step2 = 15 and Instance.Step3 = 30
 ```
 
+The comment in that example says a block can access earlier fields,
+and it can, but it is not limited to them. A block may read any field
+of the object, including one declared further down the class body, and
+what it sees is the value the field has for this instance: its default,
+or whatever the archetype supplied. Where a block sits in the class
+body decides only when it runs relative to the other blocks. It does
+not decide which fields are ready.
+
+<!--versetest-->
+<!-- 008 -->
+```verse
+sized := class:
+    block:
+        # Width is declared below, and already has its value here
+        set Area = Width * Width
+
+    Width:int = 4
+    var Area:int = 0
+
+sized{}.Area = 16               # the default Width
+sized{Width := 10}.Area = 100   # the Width supplied by the archetype
+```
+
 When a class hierarchy is involved, the order in which blocks run is
 not portable: the Verse VM runs the subclass block first, while
 Blueprint runs the superclass block first. Code that has to work on
@@ -178,7 +201,10 @@ A block is also the place to put initialization that has to call
 another function. A field default value may not call anything at all,
 not even a harmless-looking helper that merely allocates: the compiler
 reports "divergent calls cannot define data-members", and it reports it
-whatever effects the helper carries. Give the field a cheap default and
+whatever effects the helper carries. Nor may a default read the other
+fields of the object, with one exception that [Final](#final) describes:
+a `<final>` field with a default, declared earlier in the same class.
+Give the field a cheap default and
 move the real work into a block:
 
 <!--versetest
@@ -191,7 +217,7 @@ assert_semantic_error(3582):
     priv_bar := class:
         var Foo:priv_foo = PrivMakeFoo()
 -->
-<!-- 008 -->
+<!-- 009 -->
 ```verse
 # ERROR: a field default value may not call MakeFoo
 # bar := class:
@@ -237,8 +263,13 @@ assert_semantic_error(3506, 3552):
         var X:int = 0
     PrivMake()<transacts>:priv_box = priv_box:
         set X += 3
+
+assert_semantic_error(3549):
+    path_box := class:
+        X:int = 0
+    PathMake(Other:path_box):path_box = path_box{ Other.X := 1 }
 -->
-<!-- 009 -->
+<!-- 010 -->
 ```verse
 rect := class:
     Width:int
@@ -268,6 +299,11 @@ reports both "unknown identifier `X`", and "unsupported
 argument to archetype instantiation". Initialize each field once, with
 `:=`, and mutate afterwards through a method or a `block` clause.
 
+The name on the left of each `:=` is a plain field name of the class
+being instantiated. It cannot be a path into some other object, so
+`box{ Other.X := 1 }` is rejected, because the left-hand side "is an
+expression that cannot be defined".
+
 Calling a `<constructor>` function of the class being instantiated is
 *not* a restriction, despite what the shape of an archetype body might
 suggest: that call is exactly how delegating constructors work, and it
@@ -281,7 +317,7 @@ Within class methods, `Self` refers to the current instance:
 <!--versetest
 LogCharacterAction(:character, :string)<computes>:void={}
 -->
-<!-- 010 -->
+<!-- 011 -->
 ```verse
 character := class:
     var Name : string
@@ -305,7 +341,7 @@ Hero.WithTitle("Knight").Title = "Knight"
 You can capture `Self` when creating nested objects:
 
 <!--versetest-->
-<!-- 011 -->
+<!-- 012 -->
 ```verse
 container := class:
     ID:int
@@ -327,7 +363,7 @@ Classes support single inheritance:
 <!--versetest
 vector3:=struct{}
 -->
-<!-- 012 -->
+<!-- 013 -->
 ```verse
 entity := class:
     var Position : vector3 = vector3{}
@@ -366,12 +402,78 @@ Three constraints govern what a subclass may do:
    one class, but can implement multiple interfaces.
 
 2. **No shadowing of data members:** Subclasses cannot declare fields
-   with the same name as parent fields
+   with the same name as parent fields that they can see
 
 3. **No method signature changes:** Overriding requires the exact same
    signature
 
 To override a method, use the `<override>` specifier with the matching signature.
+
+The shadowing rule is about names the subclass can see. A `<private>`
+member of a superclass is invisible to its subclasses, and a subclass
+may declare a member of the same name without knowing, or caring, that
+the superclass has one. No `<override>` is written, because nothing is
+being overridden: the two are different members that happen to share a
+name. The superclass's own methods go on using the superclass's member,
+and code that goes through the subclass gets the subclass's. This is
+what keeps a private member private. If the name were taken for the
+whole hierarchy, adding a private field to a published class could
+break every subclass that had already used that name. Writing
+`<override>` on such a member is an error instead, reported as a
+definition that "cannot override an inaccessible parent definition".
+The rule holds for methods as well as for fields.
+
+<!--versetest
+assert_semantic_error(3532):
+    visible_base := class:
+        Count:int = 1
+    visible_derived := class(visible_base):
+        Count:int = 2
+
+assert_semantic_error(3532):
+    protected_base := class:
+        Count<protected>:int = 1
+    protected_derived := class(protected_base):
+        Count:int = 2
+
+assert_semantic_error(3593):
+    hidden_base := class:
+        Count<private>:int = 1
+    hidden_derived := class(hidden_base):
+        Count<override>:int = 2
+
+assert_semantic_error(3593):
+    hidden_base := class:
+        Step<private>():int = 1
+    hidden_derived := class(hidden_base):
+        Step<override>():int = 2
+-->
+<!-- 014 -->
+```verse
+base := class:
+    Count<private>:int = 1
+    Step<private>():int = 10
+    BaseCount():int = Count
+    BaseStep():int = Step()
+
+derived := class(base):
+    Count:int = 2            # a new field; base's Count is untouched
+    Step():int = 20          # a new method, not an override
+
+D := derived{}
+D.Count = 2 and D.Step() = 20           # the subclass's members
+D.BaseCount() = 1 and D.BaseStep() = 10 # base still uses its own
+
+# ERROR: an accessible field cannot be shadowed
+# visible_base := class:
+#     Count:int = 1
+# visible_derived := class(visible_base):
+#     Count:int = 2
+
+# ERROR: an inaccessible member cannot be overridden
+# hidden_derived := class(base):
+#     Count<override>:int = 2
+```
 
 ### Super
 
@@ -387,7 +489,7 @@ reaches the parent's version of the very method being overridden,
 letting the subclass add to that behavior rather than replace it:
 
 <!--versetest-->
-<!-- 013 -->
+<!-- 015 -->
 ```verse
 base := class:
     Describe()<computes>:string = "base"
@@ -400,6 +502,43 @@ derived := class(base):
 derived{}.Describe() = "base + derived"
 ```
 
+`super` only means something where there is a superclass for it to
+name. In a method of a class that inherits from nothing, it is an error
+that the class "does not have a superclass". Outside a class
+altogether, in a function at module scope, there is nothing for it to
+refer to, and the same goes for the default value of a field, which is
+not a method even though it sits inside the class body: both are
+reported as "`super` may only be used for classes".
+
+<!--versetest
+assert_semantic_error(3574):
+    rootless := class:
+        Parent():type = super
+
+assert_semantic_error(3548):
+    Parent():type = super
+
+assert_semantic_error(3548):
+    base := class{}
+    derived := class(base):
+        Parent:type = super
+-->
+<!-- 016 -->
+```verse
+base := class{}
+
+derived := class(base):
+    # Valid: a method of a class that has a superclass
+    Parent():type = super
+
+# ERROR: rootless has no superclass
+# rootless := class:
+#     Parent():type = super
+
+# ERROR: no class here at all
+# Parent():type = super
+```
+
 `super{...}` is not a way to call up, even though it can be arranged
 to look like one. Because it constructs a separate object, the parent
 method runs against that new instance and cannot see the state of the
@@ -407,7 +546,7 @@ one you are in. When the superclass holds mutable state the two forms
 give different answers:
 
 <!--versetest-->
-<!-- 014 -->
+<!-- 017 -->
 ```verse
 tagged := class:
     var Tag:string = "original"
@@ -449,7 +588,7 @@ based on the actual object type. This means `Self` binds to the
 derived instance even when calling through `(super:)`:
 
 <!--versetest-->
-<!-- 015 -->
+<!-- 018 -->
 ```verse
 base := class:
     # Virtual method that can be overridden
@@ -486,7 +625,7 @@ MoveToward(:?character)<transacts>:void={}
 Patrol()<transacts>:void={}
 ScanForTargets()<transacts>:void={}
 -->
-<!-- 016 -->
+<!-- 019 -->
 ```verse
 entity := class:
     OnUpdate<public>()<transacts>:void = {}  # Default no-op implementation
@@ -536,7 +675,7 @@ assert_semantic_error(3532, 3523, 3532):
     s2 := class(p2):
         Create<override>()<transacts>:b2 = b2{}
 -->
-<!-- 017 -->
+<!-- 020 -->
 ```verse
 base_type := class:
     Name:string
@@ -597,7 +736,7 @@ For simple cases where you just need to set field values, use
 archetype expressions directly:
 
 <!--versetest-->
-<!-- 018 -->
+<!-- 021 -->
 ```verse
 player := class:
     Name:string
@@ -619,7 +758,7 @@ player := class:
 
 MaxLevel:int = 99
 -->
-<!-- 019 -->
+<!-- 022 -->
 ```verse
 MakePlayer<constructor>(InName:string, InLevel:int)<transacts> := player:
     Name := InName
@@ -649,7 +788,7 @@ player := class:
 
 MaxLevel:int = 99
 -->
-<!-- 020 -->
+<!-- 023 -->
 ```verse
 MakeValidPlayer<constructor>(InName:string, InLevel:int)<transacts><decides> := player:
     Name := InName
@@ -666,6 +805,43 @@ not MakeValidPlayer["Aldric", 0]   # the level check fails, so the call fails
 Constructor functions cannot use the `<suspends>` effect. Construction
 must complete synchronously to maintain object consistency.
 
+A constructor function is declared without a return type. The class it
+builds is the one named on the right of `:=`, and writing a return type
+as well, as in `MakePlayer<constructor>(Name:string):player = ...`, is
+rejected: "constructor functions must not declare a return type".
+
+Calling a constructor function is an ordinary call, and it runs whether
+or not anything uses the object it returns. Everything the archetype
+does on the way happens regardless, including a `block` clause that
+touches other objects:
+
+<!--versetest
+assert_semantic_error(3542):
+    typed_player := class{}
+    MakeTyped<constructor>():typed_player = typed_player{}
+-->
+<!-- 024 -->
+```verse
+registry := class:
+    var Count:int = 0
+
+ticket := class:
+    Number:int
+
+MakeTicket<constructor>(Registry:registry, Number:int)<transacts> := ticket:
+    Number := Number
+    block:
+        set Registry.Count += 1
+
+Office := registry{}
+MakeTicket(Office, 1)       # the result is discarded...
+MakeTicket(Office, 2)
+Office.Count = 2            # ...but both constructions ran
+
+# ERROR: a constructor function does not declare a return type
+# MakeTyped<constructor>():ticket = ticket{Number := 0}
+```
+
 ### Overloading Constructors
 
 You can provide multiple constructor functions with different
@@ -674,7 +850,7 @@ parameter signatures, allowing flexible object creation:
 <!--versetest
 vector3:=class<final>{ X:float=0.0; Y:float=0.0; Z:float=0.0 }
 -->
-<!-- 021 -->
+<!-- 025 -->
 ```verse
 entity := class:
     Name:string
@@ -744,7 +920,7 @@ assert:
     Hero.Health = 500 and Hero.Name = "Aldric"
 <#
 -->
-<!-- 022 -->
+<!-- 026 -->
 ```verse
 entity := class:
     Name:string
@@ -792,7 +968,7 @@ assert:
     MakeNewPlayer("Aldric").Score = 0
 <#
 -->
-<!-- 023 -->
+<!-- 027 -->
 ```verse
 player := class:
     Name:string
@@ -818,6 +994,113 @@ delegation are ignored. When delegating to a parent class constructor,
 your subclass field initializations are preserved, and the parent
 constructor initializes the parent fields.
 
+Delegation is hemmed in by three rules. The `Name<constructor>(...)`
+form belongs directly inside an archetype and nowhere else; ordinary
+code calls a constructor function by its plain name, and writing
+`MakeEntity<constructor>("Rock", 5)` as a statement or as the right-hand
+side of a definition is an error. An archetype may delegate only once,
+because two delegations would each try to initialize the same object.
+And the constructor delegated to has to build either the class being
+instantiated or its immediate superclass; a constructor of an unrelated
+class has nothing to contribute to the object and is rejected:
+
+<!--versetest
+assert_semantic_error(3627):
+    entity := class:
+        Name:string
+    MakeEntity<constructor>(Name:string) := entity:
+        Name := Name
+    Use():void =
+        Rock := MakeEntity<constructor>("Rock")
+
+assert_semantic_error(3631):
+    entity := class:
+        Name:string
+    MakeEntity<constructor>(Name:string) := entity:
+        Name := Name
+    character := class(entity):
+        Level:int
+    MakeCharacter<constructor>(Name:string, Level:int) := character:
+        Level := Level
+        MakeEntity<constructor>(Name)
+        MakeEntity<constructor>("Spare")
+
+assert_semantic_error(3635):
+    entity := class{}
+    vehicle := class{}
+    MakeEntity<constructor>() := entity{}
+    Use()<decides>:void =
+        vehicle:
+            MakeEntity<constructor>()
+-->
+<!-- 028 -->
+```verse
+# ERROR: <constructor> outside an archetype
+# Rock := MakeEntity<constructor>("Rock", 5)
+
+# ERROR: two delegations in one archetype
+# MakeCharacter<constructor>(Name:string, Class:string, Level:int) := character:
+#     Class := Class
+#     Level := Level
+#     MakeEntity<constructor>(Name, Level * 100)
+#     MakeEntity<constructor>("Spare", 1)
+
+# ERROR: MakeEntity does not build a vehicle or its superclass
+# vehicle:
+#     MakeEntity<constructor>("Rock", 5)
+```
+
+A delegating call can also be written in an archetype inside a method,
+where `Self` is in scope. Its arguments are ordinary expressions
+evaluated in that method, so `Self`, and any field named without a
+qualifier, refer to the object the method was called on and not to the
+one under construction. In `Copy` below the archetype sets the new
+object's `Y` to 8, yet the `Y` handed to `CopyFoo` on the next line is
+still the existing object's, which is 5:
+
+<!--versetest
+foo := class:
+    var X:int = 3
+
+CopyFoo<constructor>(Foo:foo, Y:int) := foo:
+    X := Foo.X + Y
+
+bar := class(foo):
+    Y:int = 5
+
+    Copy():bar = bar:
+        Y := 8
+        CopyFoo<constructor>(Self, Y)
+
+assert:
+    One := bar{}
+    Two := One.Copy()
+    Two.Y = 8
+    Two.X = 8
+<#
+-->
+<!-- 029 -->
+```verse
+foo := class:
+    var X:int = 3
+
+CopyFoo<constructor>(Foo:foo, Y:int) := foo:
+    X := Foo.X + Y
+
+bar := class(foo):
+    Y:int = 5
+
+    Copy():bar = bar:
+        Y := 8                          # the new object's Y
+        CopyFoo<constructor>(Self, Y)   # Self and Y are the existing object's
+
+One := bar{}
+Two := One.Copy()
+Two.Y = 8
+Two.X = 8        # 3 + 5: One.X plus One.Y, not plus the new 8
+```
+<!-- #>-->
+
 ### Order of Execution
 
 Understanding execution order is crucial for correct initialization:
@@ -827,7 +1110,9 @@ Understanding execution order is crucial for correct initialization:
 2. **Delegating constructor:** Subclass fields are initialized first,
    then the parent constructor runs
 3. **Class body blocks:** When using direct archetype construction,
-   blocks in the class definition execute before field initialization
+   blocks in the class definition run after the archetype's field
+   initializers have been evaluated, and see every field with the
+   value it has for this instance
 
 For delegating constructors to parent classes:
 
@@ -852,9 +1137,25 @@ MakeDerived<constructor>(Base:int, Derived:int) := derived:
 assert:
     Instance := MakeDerived(10, 20)
     Instance.BaseValue = 10 and Instance.DerivedValue = 20
+
+# Class body blocks run after the archetype's initializers
+order_journal := class:
+    var Text:string = ""
+Note(Journal:order_journal, Entry:string, Value:int)<transacts>:int =
+    set Journal.Text += Entry
+    Value
+ordered := class:
+    Journal:order_journal
+    block:
+        set Journal.Text += "block({Size})"
+    Size:int
+assert:
+    Journal := order_journal{}
+    ordered{Journal := Journal, Size := Note(Journal, "init,", 3)}
+    Journal.Text = "init,block(3)"
 <#
 -->
-<!-- 024 -->
+<!-- 030 -->
 ```verse
 base := class:
     BaseValue:int
@@ -901,7 +1202,7 @@ assert_semantic_error(3532):
     c := class:
         F(X:int):int = X + 2
 -->
-<!-- 025 -->
+<!-- 031 -->
 ```verse
 # ERROR: the class method shadows the module-level F
 # F(X:int):int = X + 1
@@ -931,7 +1232,7 @@ assert_semantic_error(3532):
     PrivId():void = {}
     PrivId := module {}
 -->
-<!-- 026 -->
+<!-- 032 -->
 ```verse
 # something := class {}
 # M := module:
@@ -957,7 +1258,7 @@ To define methods with the same name in different contexts, use
 **qualified names** with the syntax `(ClassName:)MethodName`:
 
 <!--versetest-->
-<!-- 027 -->
+<!-- 033 -->
 ```verse
 # Class with a qualified method of the same name
 c := class:
@@ -990,7 +1291,7 @@ assert_semantic_error(3518):
         (e58:)F(X:int):int = X + 2
     Ambiguous58(E:e58):int = E.F(10)
 -->
-<!-- 028 -->
+<!-- 034 -->
 ```verse
 c := class<abstract> { F(X:int):int }
 
@@ -1029,7 +1330,7 @@ The `(super:)` qualifier works with qualified method names to call the
 parent class's implementation:
 
 <!--versetest-->
-<!-- 029 -->
+<!-- 035 -->
 ```verse
 i := interface { F(X:int):int }
 
@@ -1058,7 +1359,7 @@ qualifiers disambiguate which interface's method you are implementing:
 
 
 <!--versetest-->
-<!-- 030 -->
+<!-- 036 -->
 ```verse
 i := interface:
     B(X:int):int
@@ -1079,11 +1380,34 @@ Obj.(j:)B(1) = 31
 Without qualifiers, the compiler cannot determine which interface's
 method you are implementing.
 
+When the interfaces supply default implementations, the class does not
+have to override both. Overriding one of them by its qualified name
+leaves the other exactly as its interface defined it, and a qualified
+call still reaches each:
+
+<!--versetest-->
+<!-- 037 -->
+```verse
+walker := interface:
+    Speed(Load:int):int = 10 - Load
+
+swimmer := interface:
+    Speed(Load:int):int = 6 - Load
+
+amphibian := class(walker, swimmer):
+    # Only the walking speed is replaced
+    (walker:)Speed<override>(Load:int):int = 20 - Load
+
+Frog := amphibian{}
+Frog.(walker:)Speed(1) = 19    # the override
+Frog.(swimmer:)Speed(1) = 5    # still swimmer's default
+```
+
 The same qualifiers untangle deeper hierarchies, where one interface
 inherits from another and redefines a method it has already inherited:
 
 <!--versetest-->
-<!-- 031 -->
+<!-- 038 -->
 ```verse
 i := interface:
     C(X:int):int
@@ -1123,7 +1447,7 @@ assert_semantic_error(3506):
             (Top59.M:)F<public>(X:int):int = X + 10
     Use59():int = (Top59.M:)F(0)
 -->
-<!-- 032 -->
+<!-- 039 -->
 ```verse
 Top := module:
     (Top:)M<public> := module:
@@ -1178,7 +1502,7 @@ assert_semantic_error(3532):
         F(X:int):void =
             I:int = 5
 -->
-<!-- 033 -->
+<!-- 040 -->
 ```verse
 # a := class:
 #     I:int
@@ -1200,7 +1524,7 @@ type, you write one parametric class that accepts a type parameter.
 A parametric class takes one or more type parameters in its definition:
 
 <!--versetest-->
-<!-- 034 -->
+<!-- 041 -->
 ```verse
 # Simple container that holds a single value
 container(t:type) := class:
@@ -1221,7 +1545,7 @@ types. A type parameter is in scope throughout the body, so methods can
 take it as an argument type, return it, and nest it inside other types:
 
 <!--versetest-->
-<!-- 035 -->
+<!-- 042 -->
 ```verse
 optional_container(t:type) := class:
     var MaybeValue:?t = false
@@ -1249,7 +1573,7 @@ Multiple instantiations with the same type arguments produce the same
 type:
 
 <!--versetest-->
-<!-- 036 -->
+<!-- 043 -->
 ```verse
 container(t:type) := class:
     Value:t
@@ -1283,7 +1607,7 @@ assert_semantic_error(3510):
         Value:t
     Mix(A:cont(int)):cont(string) = A
 -->
-<!-- 037 -->
+<!-- 044 -->
 ```verse
 container(t:type) := class:
     Value:t
@@ -1303,6 +1627,37 @@ types, with no subtype relationship. They happen to share the same
 structure (both defined from `container`), but that does not make them
 compatible.
 
+Type arguments belong to parametric types only. Handing them to a
+class, interface or struct that declares no type parameters is an
+error in its own right, wherever the instantiation is written,
+including the superclass position: the type "is not a parametric type,
+so it cannot be given type arguments".
+
+<!--versetest
+assert_semantic_error(3699, 3547):
+    plain := class{}
+    Use(P:plain(int)):void = {}
+
+assert_semantic_error(3699):
+    plain_struct := struct{}
+    Use():void = plain_struct(int)
+
+assert_semantic_error(3699, 3547):
+    plain := class{}
+    child := class(plain(int)){}
+-->
+<!-- 045 -->
+```verse
+plain := class:
+    Value:int = 0
+
+# ERROR: plain declares no type parameters
+# Use(P:plain(int)):void = {}
+
+# ERROR: the same mistake in a superclass
+# child := class(plain(int)){}
+```
+
 While different instantiations of a parametric class are distinct
 types, Verse allows certain instantiations to be used in place of
 others based on **variance**. Variance determines when
@@ -1314,7 +1669,7 @@ used within the class definition. The four cases below all use this
 pair of classes:
 
 <!--versetest-->
-<!-- 038 -->
+<!-- 046 -->
 ```verse
 entity := class:
     ID:int
@@ -1338,7 +1693,7 @@ entity := class:
 player := class(entity):
     Name:string
 -->
-<!-- 039 -->
+<!-- 047 -->
 ```verse
 producer(t:type) := class:
     Value:t
@@ -1371,7 +1726,7 @@ entity := class:
 player := class(entity):
     Name:string
 -->
-<!-- 040 -->
+<!-- 048 -->
 ```verse
 consumer(t:type) := class:
     Process(Item:t):void = {}  # Accepts t - contravariant position
@@ -1414,7 +1769,7 @@ assert_semantic_error(3509):
         PT:tr(pl) = tr(pl){}
         X:tr(ent) = PT
 -->
-<!-- 041 -->
+<!-- 049 -->
 ```verse
 # Type parameter in both positions, so no variance either way
 transformer(t:type) := class:
@@ -1445,7 +1800,7 @@ entity := class:
 player := class(entity):
     Name:string
 -->
-<!-- 042 -->
+<!-- 050 -->
 ```verse
 # Type parameter not used in the public interface
 container(t:type) := class:
@@ -1476,7 +1831,7 @@ assert_semantic_error(3510):
     F(X:derived(int)):derived(float) = X
 <#
 -->
-<!-- 043 -->
+<!-- 051 -->
 ```verse
 holder(t:type) := interface:
     Value:t                          # covariant use of t
@@ -1504,7 +1859,7 @@ recursion at runtime.
 Here is a generic linked list built as a recursive parametric class:
 
 <!--versetest-->
-<!-- 044 -->
+<!-- 052 -->
 ```verse
 # Linked list node
 list_node(t:type) := class:
@@ -1534,8 +1889,17 @@ structural type containing itself:
 <!--versetest
 assert_semantic_error(3502):
     t1(u:type) := []t1(u)
+
+assert_semantic_error(3502):
+    t2(u:type) := tuple(t2(u), int)
+
+assert_semantic_error(3502):
+    t3(u:type) := generator(t3(u))
+
+assert_semantic_error(3502):
+    t4(u:type) := subtype(t4(u))
 -->
-<!-- 045 -->
+<!-- 053 -->
 ```verse
 # Invalid: Direct array recursion
 # t(u:type) := []t(u)  # ERROR
@@ -1549,10 +1913,18 @@ assert_semantic_error(3502):
 # Invalid: Direct function recursion
 # t(u:type) := u->t(u)  # ERROR
 # t(u:type) := t(u)->u  # ERROR
+
+# Invalid: Recursion through a tuple, a generator or a subtype
+# t(u:type) := tuple(t(u), int)  # ERROR
+# t(u:type) := generator(t(u))  # ERROR
+# t(u:type) := subtype(t(u))  # ERROR
 ```
 
 These fail because they create infinite type expansion—the compiler
-cannot determine the actual structure of the type.
+cannot determine the actual structure of the type. It makes no
+difference which type constructor the recursion passes through: arrays,
+maps, options, functions, tuples, generators and `subtype` are all
+structural, and none of them gives the expansion anywhere to stop.
 
 The way round this is to wrap the recursive reference in a class. A
 tree where each node holds a list of children is a recursive
@@ -1561,7 +1933,7 @@ parametric type — each `nested_list(t)` contains an array of
 compiler a name to stop at:
 
 <!--versetest-->
-<!-- 046 -->
+<!-- 054 -->
 ```verse
 nested_list(t:type) := class:
     Items:[]nested_list(t)  # OK - wrapped in class
@@ -1589,7 +1961,7 @@ assert_semantic_error(3509):
         Value:t
         Next:?bi_list(u, t)
 -->
-<!-- 047 -->
+<!-- 055 -->
 ```verse
 # Invalid: Type parameter changes
 # my_type(t:type) := class:
@@ -1618,7 +1990,7 @@ assert_semantic_error(3509, 3509):
     priv_t2(t:type) := class:
         Next:?priv_t1(t)
 -->
-<!-- 048 -->
+<!-- 056 -->
 ```verse
 # ERROR: circular dependency the compiler cannot resolve
 # t1(t:type) := class:
@@ -1635,7 +2007,7 @@ Combine them into a single type instead, and tag each node with an
 enum to recover the case distinction the two types were carrying:
 
 <!--versetest-->
-<!-- 049 -->
+<!-- 057 -->
 ```verse
 node_type := enum:
     TypeA
@@ -1662,7 +2034,7 @@ assert_semantic_error(3590):
 assert_semantic_error(3590):
     priv_from_var(t:type) := class(t){}
 -->
-<!-- 050 -->
+<!-- 058 -->
 ```verse
 # ERROR: inheriting from the parametric type being defined
 # t(u:type) := class(t(u)){}
@@ -1683,7 +2055,7 @@ also be parametric, enabling abstract contracts that work with any
 type:
 
 <!--versetest-->
-<!-- 051 -->
+<!-- 059 -->
 ```verse
 # Generic equality interface
 equivalence(t:type, u:type) := interface:
@@ -1695,6 +2067,51 @@ collection_ifc(t:type) := interface:
     RemoveItem(Item:t)<transacts><decides>:void
     Has(Item:t)<reads>:logic
 ```
+
+A parametric interface cannot declare a `var` member. An interface
+without type parameters may have mutable fields, as
+[Interface Fields](#interface-fields) shows, but once the interface is
+parametric the compiler stops at the first one: "mutable members in
+parametric interfaces are not yet implemented". Keep the mutable state
+in the implementing class, or behind methods of the interface.
+
+<!--versetest
+assert_semantic_error(3502):
+    store(t:type) := interface:
+        var Current:t
+
+assert_semantic_error(3502):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4100):
+        snippet:
+            store<public>(t:type) := interface:
+                var Current<public>:t
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4099):
+        snippet:
+            store<public>(t:type) := interface:
+                var Current<public>:t
+-->
+<!-- 060 -->
+```verse
+# Valid: a var member in an interface with no type parameters
+counter_ifc := interface:
+    var Count:int = 0
+
+# Valid: a parametric interface with immutable members and methods
+store(t:type) := interface:
+    Initial:t
+    Put(Item:t)<transacts>:void
+
+# ERROR: a var member in a parametric interface
+# store(t:type) := interface:
+#     var Current:t
+```
+
+!!! note "Changed in Fortnite 41.00"
+    Before 41.00 a `var` member in a parametric interface was accepted,
+    and a package uploaded below 41.00 is still compiled that way. From
+    41.00 it is an error.
 
 Classes implement parametric interfaces by providing concrete types
 for the parameters:
@@ -1718,7 +2135,7 @@ assert:
     Eq.Equal[5, 5] = 5
 <#
 -->
-<!-- 052 -->
+<!-- 061 -->
 ```verse
 equivalence(t:type, u:type) := interface:
     Equal(Left:t, Right:u)<transacts><decides>:t
@@ -1741,7 +2158,7 @@ Eq.Equal[5, 5] = 5
 Parametric interfaces follow the same variance rules as parametric classes:
 
 <!--versetest-->
-<!-- 053 -->
+<!-- 062 -->
 ```verse
 entity := class:
     ID:int
@@ -1761,12 +2178,57 @@ EntityProducer:producer_interface(entity) = player_producer{}
 EntityProducer.Produce().ID = 1
 ```
 
+The rules are applied to the instantiation a class really implements,
+however far up its ancestry that instantiation sits. A class that
+reaches `reader(int)` through an ordinary interface in between is a
+`reader(int)`, and it is not a `reader(float)` merely because the
+interface it names directly has no type parameters to check:
+
+<!--versetest
+assert_semantic_error(3509):
+    reader(t:type) := interface{ Get():t }
+    int_reader := interface(reader(int)){}
+    dial := class(int_reader){ Get<override>():int = 7 }
+    Use():void =
+        R:reader(float) = dial{}
+
+reader(t:type) := interface:
+    Get():t
+int_reader := interface(reader(int)){}
+dial := class(int_reader):
+    Get<override>():int = 7
+
+assert:
+    R:reader(int) = dial{}
+    R.Get() = 7
+<#
+-->
+<!-- 063 -->
+```verse
+reader(t:type) := interface:
+    Get():t
+
+# A non-parametric interface that fixes the type argument
+int_reader := interface(reader(int)){}
+
+dial := class(int_reader):
+    Get<override>():int = 7
+
+# Valid: dial implements reader(int) through int_reader
+R:reader(int) = dial{}
+R.Get() = 7
+
+# ERROR: it does not implement reader(float)
+# F:reader(float) = dial{}
+```
+<!-- #> -->
+
 You can create specialized (non-parametric) interfaces from parametric
 ones. That matters for casting, because a cast target has to be a
 non-parametric type:
 
 <!--versetest-->
-<!-- 054 -->
+<!-- 064 -->
 ```verse
 generic_handler(t:type) := interface:
     Handle(Item:t):void
@@ -1791,7 +2253,7 @@ if (Handler := int_handler[Base]):
 Interfaces can have multiple type parameters with independent variance:
 
 <!--versetest-->
-<!-- 055 -->
+<!-- 065 -->
 ```verse
 converter_interface(input:type, output:type) := interface:
     Convert(In:input):output
@@ -1835,7 +2297,7 @@ assert_semantic_error(3565):
     eff_plain := class<converges>:
         P:int
 -->
-<!-- 056 -->
+<!-- 066 -->
 ```verse
 # Parametric class with effects
 async_container(t:type) := class<computes>:
@@ -1865,7 +2327,7 @@ construction site, so a function that builds an instance has to declare it
 as well.
 
 <!--versetest-->
-<!-- 057 -->
+<!-- 067 -->
 ```verse
 my_type(t:type) := class<computes>:
     Property:t
@@ -1882,7 +2344,7 @@ CreateInstance().Property = 1
 You can create type aliases that simplify complex parametric type expressions:
 
 <!--versetest-->
-<!-- 058 -->
+<!-- 068 -->
 ```verse
 # Alias for map type
 string_map(t:type) := [string]t
@@ -1906,7 +2368,7 @@ Aliases are not restricted to named types. Function types and tuple types
 can be given names in exactly the same way:
 
 <!--versetest-->
-<!-- 059 -->
+<!-- 069 -->
 ```verse
 # Function type aliases
 transformer(input:type, output:type) := input -> output
@@ -1956,7 +2418,7 @@ assert_semantic_error(3509):
     Bad(X:c_bounded(int)):void = {}
 <#
 -->
-<!-- 060 -->
+<!-- 070 -->
 ```verse
 entity := class{ID:int = 0}
 player := class(entity){}
@@ -1996,7 +2458,7 @@ HandleAsWarrior(Item:component):void =
     dynamic_handler(warrior){}.Handle(Item)
 <#
 -->
-<!-- 061 -->
+<!-- 071 -->
 ```verse
 component := class<castable>{}
 warrior := class(component){Power:int}
@@ -2013,6 +2475,45 @@ HandleAsWarrior(Item:component):void =
     dynamic_handler(warrior){}.Handle(Item)
 ```
 <!-- #> -->
+
+The compiler accepts the cast because `t` is an explicit type parameter
+whose bound says it is castable. `warrior` satisfies that bound without
+being marked `<castable>`, since any non-parametric class does, and the
+specifier on `component` plays no part either; an instantiation of a
+parametric class would be refused as an argument. A type variable that
+a function introduces with `where` is a different matter and is never
+castable, as
+[Type Variables and Type Parameters](11_types.md#type-variables-and-type-parameters)
+explains.
+
+There is a gap between what the compiler accepts here and what runs,
+however. A class's type arguments are erased when the program runs, and
+the Verse VM that this book's examples are tested against does not
+carry `t` through to the cast: executing `t[Item]` inside
+`dynamic_handler` stops the program with an internal error instead of
+performing the check. The example above is therefore compiled but not
+run. Until that changes, a type that has to be cast to at runtime is
+better kept where it survives as a value, in a field or a function
+parameter of type `castable_subtype(component)`:
+
+<!--versetest-->
+<!-- 072 -->
+```verse
+component := class{}
+warrior := class(component){Power:int = 5}
+healer := class(component){}
+
+# The type to test against is a field, not a type parameter
+kind_handler := class:
+    Kind:castable_subtype(component)
+
+    Matches(Item:component)<computes>:logic =
+        if (Kind[Item]) then true else false
+
+Warriors := kind_handler{Kind := warrior}
+Warriors.Matches(warrior{})?
+not Warriors.Matches(healer{})?
+```
 
 A constraint on a parametric class also tells the compiler what the body may
 do with `t`. The `comparable` constraint below is what makes `=` legal on a
@@ -2040,7 +2541,7 @@ assert_semantic_error(3509):
         W.Data = Other
 <#
 -->
-<!-- 062 -->
+<!-- 073 -->
 ```verse
 # The constraint is what makes `=` legal on Data
 wrapper(t:subtype(comparable)) := class:
@@ -2058,11 +2559,198 @@ Same[wrapper(int){Data := 5}, 5]
 ```
 <!-- #> -->
 
+One restriction concerns functions over parametric classes that hold
+mutable data. When a class has a `var` member whose type mentions the
+type parameter, a function cannot take or return an instantiation of it
+with the type argument left to inference. `Reset(C:cell(t) where
+t:type)` is rejected, because "an implicit type parameter used in the
+type of mutable data may not be used in the type of a function", and
+wrapping the class in an array, an option or a struct in the signature
+does not help. The way out is to pass the type explicitly, as an
+ordinary parameter in front of the value. Classes whose members are
+immutable are not affected, and neither is a `var` member whose type
+does not mention the parameter.
+
+<!--versetest
+assert_semantic_error(3552):
+    cell(t:type) := class:
+        var Value:t
+    Reset(C:cell(t) where t:type):void = {}
+
+assert_semantic_error(3552):
+    cell(t:type) := class:
+        var Value:t
+    ResetAll(Cells:[]cell(t) where t:type):void = {}
+
+assert_semantic_error(3552):
+    cell(t:type) := class:
+        var Value:t
+    ResetMaybe(C:?cell(t) where t:type):void = {}
+
+assert_semantic_error(3552):
+    cell(t:type) := class:
+        var Value:t
+    Wrap(X:t where t:type)<transacts>:cell(t) = cell(t){Value := X}
+
+assert_valid:
+    fixed(t:type) := class:
+        Value:t
+    Read(C:fixed(t) where t:type):t = C.Value
+
+assert_valid:
+    counted(t:type) := class:
+        Value:t
+        var Uses:int = 0
+    Read(C:counted(t) where t:type):t = C.Value
+-->
+<!-- 074 -->
+```verse
+cell(t:type) := class:
+    var Value:t
+
+# ERROR: t is inferred, and cell(t) has a var member of type t
+# Reset(C:cell(t) where t:type):void = {}
+
+# Valid: the type is passed explicitly
+Replace(t:type, C:cell(t), New:t)<transacts>:void =
+    set C.Value = New
+
+Slot := cell(int){Value := 1}
+Replace(int, Slot, 7)
+Slot.Value = 7
+```
+
+A parametric type also takes part in the rule that a definition cannot
+be more accessible than the things it depends on. A `<public>` function
+whose signature mentions `box(int)`, where `box` is `<internal>`,
+promises its callers a type they are not allowed to name, and it is
+rejected: the definition "should be no more accessible than its
+dependencies". This is the same rule that keeps a type alias from being
+more public than the type it aliases (see
+[Type Aliases](11_types.md#type-aliases)).
+
+<!--versetest
+assert_semantic_error(3593):
+    Shop<public> := module:
+        box<internal>(t:type) := class{}
+        Open<public>(B:box(int)):void = {}
+
+assert_semantic_error(3593):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4430):
+        snippet:
+            Shop<public> := module:
+                box<internal>(t:type) := class {}
+                Open<public>(B:box(int)):void = {}
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4429):
+        snippet:
+            Shop<public> := module:
+                box<internal>(t:type) := class {}
+                Open<public>(B:box(int)):void = {}
+
+assert_semantic_error(3593):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4429):
+        snippet:
+            Shop<public> := module:
+                crate<internal> := class {}
+                Open<public>(C:crate):void = {}
+
+Shop<public> := module:
+    box<internal>(t:type) := class{}
+    Inspect<internal>(B:box(int)):void = {}
+<#
+-->
+<!-- 075 -->
+```verse
+Shop<public> := module:
+    box<internal>(t:type) := class{}
+
+    # Valid: no more accessible than box
+    Inspect<internal>(B:box(int)):void = {}
+
+    # ERROR: a public function cannot expose an internal type
+    # Open<public>(B:box(int)):void = {}
+```
+<!-- #> -->
+
+!!! note "Changed in Fortnite 44.30"
+    Before 44.30 this check covered non-parametric types only, so a
+    public signature could mention an instantiation of a less accessible
+    parametric type. A package uploaded below 44.30 is still compiled
+    that way; from 44.30 it is an error.
+
 ## Class Attributes
 
 Classes can be annotated with attributes that modify their behavior,
 visibility, and capabilities. These attributes apply to all classes,
 not just parametric ones.
+
+A specifier between the angle brackets is a name like any other, which
+means it can be written with its full path, as in
+`class<(/Verse.org/Verse:)concrete>`, or reached through an alias: after
+`my_internal := internal`, a class declared `class<my_internal>` has an
+internal constructor. Neither form is needed in ordinary code. They
+exist for the case where a name of your own collides with a specifier.
+
+<!--versetest
+assert_valid:
+    Settings := module:
+        config<public> := class<(/Verse.org/Verse:)concrete>{Size<public>:int = 0}
+    Make():Settings.config = Settings.config{}
+
+assert_semantic_error(3519):
+    config := class<(/Verse.org/Verse:)concrete>{Size:int}
+
+assert_semantic_error(3593):
+    my_internal := internal
+    Settings := module:
+        config<public> := class<my_internal>{Size<public>:int = 0}
+    Make():Settings.config = Settings.config{}
+
+my_internal := internal
+
+Settings := module:
+    config<public> := class<(/Verse.org/Verse:)concrete>:
+        Size<public>:int = 0
+
+    secret<public> := class<my_internal>:
+        Code<public>:int = 0
+
+    MakeSecret<public>():secret = secret{}
+
+assert:
+    Settings.config{}.Size = 0
+    Settings.MakeSecret().Code = 0
+
+assert_semantic_error(3593):
+    my_hidden := internal
+    Vault := module:
+        secret<public> := class<my_hidden>{Code<public>:int = 0}
+    Break():Vault.secret = Vault.secret{}
+<#
+-->
+<!-- 076 -->
+```verse
+my_internal := internal
+
+Settings := module:
+    # The same specifiers, spelled out in full and through an alias
+    config<public> := class<(/Verse.org/Verse:)concrete>:
+        Size<public>:int = 0
+
+    secret<public> := class<my_internal>:
+        Code<public>:int = 0
+
+    MakeSecret<public>():secret = secret{}
+
+Settings.config{}.Size = 0
+Settings.MakeSecret().Code = 0
+
+# ERROR: secret's constructor is internal to Settings
+# Settings.secret{}
+```
+<!-- #> -->
 
 ### Access Specifiers
 
@@ -2070,7 +2758,7 @@ Classes support fine-grained control over member visibility through
 access specifiers:
 
 <!--versetest-->
-<!-- 063 -->
+<!-- 077 -->
 ```verse
 game_state := class:
     Score<public> : int = 0                    # Anyone can read
@@ -2090,13 +2778,53 @@ game_state := class:
 
 Default visibility is `internal` (same module only).
 
+The access level of a field interacts with construction. Anyone who can
+construct the class has to be able to supply every field that has no
+default, so such a field may not be less accessible than the class's
+constructor. A class with a `<private>` or `<protected>` field and no
+default for it is rejected, because scopes "that have access to the
+constructor but not the data member will be unable to create an
+instance of the class". Giving the field a default removes the
+objection, since outside code no longer needs to name it, and that is
+why every restricted field of `game_state` above has one. The
+comparison is made against the constructor's access level, which is the
+specifier written on `class` itself, and not against the access level
+of the class name.
+
+<!--versetest
+assert_semantic_error(3593):
+    vault := class:
+        Code<private>:int
+
+assert_semantic_error(3593):
+    vault := class:
+        Code<protected>:int
+
+assert_semantic_error(3593):
+    vault<public> := class<internal>:
+        Code<private>:int
+-->
+<!-- 078 -->
+```verse
+# Valid: the private field has a default, so nobody outside has to set it
+vault := class:
+    Code<private>:int = 1234
+    Label:string
+
+Safe := vault{Label := "spare keys"}
+
+# ERROR: Code is private and has no default, so vault could not be built
+# vault := class:
+#     Code<private>:int
+```
+
 ### Concrete
 
 The `<concrete>` specifier enforces that all fields have default
 values, allowing construction with an empty archetype:
 
 <!--versetest-->
-<!-- 064 -->
+<!-- 079 -->
 ```verse
 config := class<concrete>:
     MaxPlayers : int = 8
@@ -2129,7 +2857,7 @@ assert_semantic_error(3519):
     thing3 := class<concrete>(has_var) {}
 <#
 -->
-<!-- 065 -->
+<!-- 080 -->
 ```verse
 has_field := interface:
     Field:int
@@ -2146,6 +2874,104 @@ thing := class<concrete>(has_field):
 ```
 <!-- #> -->
 
+The check is local to the class that carries the specifier. That class
+must have a value for everything it holds, inherited members included,
+but nothing is demanded of the classes below it. A subclass of a
+`<concrete>` class may add a field with no default; it is then simply
+not concrete, and cannot be built with an empty archetype. Writing
+`<concrete>` on the subclass as well brings the check back for it.
+
+<!--versetest
+assert_semantic_error(3519):
+    settings := class<concrete>:
+        Volume:int = 5
+    account := class<concrete>(settings):
+        Name:string
+
+assert_semantic_error(3519):
+    loose := class:
+        Volume:int
+    strict := class<concrete>(loose):
+        Name:string = ""
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            settings := class<concrete>:
+                Volume:int = 5
+            account := class(settings):
+                Name:string
+-->
+<!-- 081 -->
+```verse
+settings := class<concrete>:
+    Volume:int = 5
+
+# Valid: account is not marked <concrete>, and is not concrete
+account := class(settings):
+    Name:string
+
+settings{}.Volume = 5
+account{Name := "Ada"}.Volume = 5   # Name has to be supplied
+
+# ERROR: marked <concrete>, so Name would need a default
+# account := class<concrete>(settings):
+#     Name:string
+```
+
+`<concrete>` and `<abstract>` contradict each other and cannot be
+written on the same class, although a `<concrete>` class may perfectly
+well derive from an `<abstract>` one, in its own module or in another.
+The specifier is accepted on structs, where it makes the same demand.
+It is rejected on interfaces, which can never be constructed and so
+have no concrete form.
+
+<!--versetest
+assert_semantic_error(3632):
+    both := class<abstract><concrete>{}
+
+assert_semantic_error(3596):
+    shape := interface<concrete>{}
+
+assert_semantic_error(3519):
+    point := struct<concrete>:
+        X:int
+-->
+<!-- 082 -->
+```verse
+Shapes := module:
+    shape<public> := class<abstract>:
+        Sides<public>:int
+
+# Valid: a concrete class deriving from an abstract one in another module
+square := class<concrete>(Shapes.shape):
+    Sides<override>:int = 4
+
+# Valid: a concrete struct
+point := struct<concrete>:
+    X:int = 0
+    Y:int = 0
+
+square{}.Sides = 4
+point{}.X = 0
+
+# ERROR: abstract and concrete together
+# both := class<abstract><concrete>{}
+
+# ERROR: an interface cannot be concrete
+# shape_ifc := interface<concrete>{}
+```
+
+What `<concrete>` does not do is decide which classes count as concrete
+elsewhere in the type system. Whether a class can be passed where a
+`concrete_subtype` is required depends on whether it can be built with
+an empty archetype, and a class that has all its defaults qualifies
+with or without the specifier. In the example above `account` does not
+qualify although its superclass is marked, and an unmarked class with
+no missing defaults does.
+[concrete_subtype](11_types.md#concrete_subtype) gives the rules, and
+the Fortnite version from which they are enforced.
+
 ### Unique
 
 The `<unique>` specifier creates classes and interfaces with reference
@@ -2157,7 +2983,7 @@ identity rather than field values.
 Classes marked with `<unique>` compare by identity, not by value:
 
 <!--versetest-->
-<!-- 066 -->
+<!-- 083 -->
 ```verse
 entity := class<unique>:
     Name : string
@@ -2184,7 +3010,7 @@ instances of classes implementing that interface comparable by
 identity:
 
 <!--versetest-->
-<!-- 067 -->
+<!-- 084 -->
 ```verse
 component := interface<unique>:
     Update():void
@@ -2207,7 +3033,7 @@ parent interface is marked `<unique>`, all child interfaces and
 classes implementing those interfaces automatically become comparable:
 
 <!--versetest-->
-<!-- 068 -->
+<!-- 085 -->
 ```verse
 base_component := interface<unique>:
     Update():void
@@ -2230,7 +3056,7 @@ When a class implements multiple interfaces, comparability is
 determined by whether ANY of the inherited interfaces is `<unique>`:
 
 <!--versetest-->
-<!-- 069 -->
+<!-- 086 -->
 ```verse
 updateable := interface:  # Not unique
     Update():void
@@ -2259,7 +3085,7 @@ applies even when the unique class is nested within complex parametric
 types:
 
 <!--versetest-->
-<!-- 070 -->
+<!-- 087 -->
 ```verse
 token := class<unique>:
     ID:int = 0
@@ -2276,7 +3102,7 @@ This behavior extends to `<unique>` instances within arrays,
 optionals, tuples, and maps:
 
 <!--versetest-->
-<!-- 071 -->
+<!-- 088 -->
 ```verse
 item := class<unique>{}
 
@@ -2309,7 +3135,7 @@ The same principle applies when parametric classes contain unique
 instances in their fields:
 
 <!--versetest-->
-<!-- 072 -->
+<!-- 089 -->
 ```verse
 entity := class<unique>{}
 
@@ -2354,7 +3180,7 @@ assert_semantic_error(3532):
     Handle(A:my_unique_interface, B:my_unique_interface):void = {}  # ERROR - ambiguous!
 <#
 -->
-<!-- 073 -->
+<!-- 090 -->
 ```verse
 # Valid: non-unique interface does not conflict with comparable
 regular_interface := interface:
@@ -2389,7 +3215,7 @@ map key has to be `comparable`. The same applies to `<unique>` interfaces,
 so a component registry can be keyed by an interface reference.
 
 <!--versetest-->
-<!-- 074 -->
+<!-- 091 -->
 ```verse
 vector3 := class<final>{X:float = 0.0; Y:float = 0.0; Z:float = 0.0}
 
@@ -2424,7 +3250,7 @@ methods and fields that subclasses inherit. This creates a powerful
 pattern for code reuse and polymorphic behavior.
 
 <!-- versetest-->
-<!-- 075 -->
+<!-- 092 -->
 ```verse
 vehicle := class<abstract>:
       Speed():float             # Abstract method
@@ -2447,20 +3273,64 @@ they are pure declarations that establish what subclasses must
 provide. An abstract method creates a contract: any non-abstract
 subclass must override all abstract methods or the code will not compile.
 
+The specifier is for classes only. An interface is already a contract
+that cannot be instantiated, and a struct cannot be inherited from, so
+there would be nothing for `<abstract>` to mean on either;
+`interface<abstract>` and `struct<abstract>` are both rejected with
+"attribute abstract cannot be used with" interfaces or structs. An
+abstract class is also never concrete, whatever defaults its fields
+have, so it cannot be passed where a `concrete_subtype` is required.
+
+<!--versetest
+assert_semantic_error(3596):
+    shape := interface<abstract>{}
+
+assert_semantic_error(3596):
+    point := struct<abstract>{}
+
+assert_semantic_error(3509):
+    vehicle := class<abstract>:
+        MaxPassengers:int = 1
+    VehicleKind:concrete_subtype(vehicle) = vehicle
+-->
+<!-- 093 -->
+```verse
+vehicle := class<abstract>:
+    MaxPassengers:int = 1
+
+car := class(vehicle){}
+
+# Valid: car has a default for every field and is not abstract
+CarKind:concrete_subtype(vehicle) = car
+
+# ERROR: only classes can be abstract
+# shape := interface<abstract>{}
+# point := struct<abstract>{}
+
+# ERROR: an abstract class is not concrete
+# VehicleKind:concrete_subtype(vehicle) = vehicle
+```
+
 ### Castable
 
 Verse supports runtime type checking for all classes and interfaces
 through **fallible casts** and **infallible casts**. The `<castable>`
-specifier serves a specific purpose: it enables the use of
-`castable_subtype` constraints, which allow types to be used as
-first-class values in type-constrained contexts.
+specifier does not switch that ability on, and it does not decide which
+types satisfy a `castable_subtype` constraint either. Both follow from
+a single property of the type itself: a class or interface is
+*castable* when it is not parametric. The specifier is a declaration
+that the type has this property, and the compiler holds the declaration
+to account, so marking a parametric class or interface `<castable>` is
+an error. Beyond that check the specifier has no effect on the type
+system. It is accepted only on `class` and `interface`; structs, which
+cannot be cast to at all, do not take it.
 
-All classes and interfaces support runtime type checking through
-dynamic casts. You can cast between any class or interface types using the fallible cast
-syntax `Type[Value]`:
+All classes and interfaces that are not parametric support runtime type
+checking through dynamic casts. You can cast between any such class or
+interface types using the fallible cast syntax `Type[Value]`:
 
 <!--versetest-->
-<!-- 076 -->
+<!-- 094 -->
 ```verse
 # No <castable> needed for basic dynamic casts
 base := class:
@@ -2481,20 +3351,53 @@ ProcessBase(B:base):void =
 
 #### When Do You Need `<castable>`
 
-The `<castable>` specifier is required only when you want to use
-`castable_subtype` constraints. These constraints enable powerful
-patterns where types are used as first-class values, such as accepting
-a type as a parameter and using it to perform casts:
+You never need `<castable>` to make a program compile. It is not
+required for a cast, and it is not required in order to use
+`castable_subtype` constraints: the name of any non-parametric class or
+interface can be passed where a `castable_subtype` is expected. These
+constraints enable powerful patterns where types are used as
+first-class values, such as accepting a type as a parameter and using
+it to perform casts. In the example below `component` and its two
+subclasses are ordinary classes, none of them marked:
 
 <!--versetest
-component := class<castable>{}
-physics_component := class<castable>(component){}
-render_component := class<castable>(component){}
+component := class{}
+physics_component := class(component){}
+render_component := class(component){}
 ProcessSpecific(:component):void = {}
+
+assert_semantic_error(3596):
+    point := struct<castable>{}
+
+assert_semantic_error(3678):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            component := class<castable>{}
+            Find(Kind:subtype(component), Item:component)<decides>:component = Kind[Item]
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            component := class<castable>{}
+            Find(Kind:subtype(component), Item:component)<decides>:component = Kind[Item]
+
+assert_semantic_error(3509):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4500):
+        snippet:
+            component := class<castable>{}
+            Take(Kind:castable_subtype(component)):void = {}
+            Pass(Kind:subtype(component)):void = Take(Kind)
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            component := class<castable>{}
+            Take(Kind:castable_subtype(component)):void = {}
+            Pass(Kind:subtype(component)):void = Take(Kind)
 -->
-<!-- 077 -->
+<!-- 095 -->
 ```verse
-# Requires <castable> for castable_subtype constraint
+# TargetType is a castable_subtype, so it can be used as a cast target
 FilterByType(
     Items:[]component,
     TargetType:castable_subtype(component)  # Type as parameter
@@ -2511,6 +3414,27 @@ PhysicsOnly := FilterByType(AllComponents, physics_component)
 PhysicsOnly.Length = 1
 ```
 
+What the specifier gives you is a statement of intent that the compiler
+enforces. A class marked `<castable>` is one whose author means it to
+be a cast target, and it cannot quietly be given type parameters later:
+the moment it becomes parametric, the specifier is an error. That makes
+it worth writing on the base class of a hierarchy that other code is
+expected to query by type, such as a component or event base class,
+even though leaving it off would change nothing about what compiles
+today.
+
+!!! note "Changed in Fortnite 45.00"
+    Earlier releases took castability from the specifier: a class was
+    castable if it or one of its ancestors was marked `<castable>`, and
+    a `castable_subtype` constraint asked for a marked class. Castability
+    is now a property of each type, as described here, and the rules for
+    cast targets and for `castable_subtype` are enforced for packages
+    uploaded at 45.00 or later. A package uploaded below 45.00 is not
+    held to them: it may still cast through a plain `subtype` value, and
+    it may still pass one where a `castable_subtype` is required. The
+    [Types](11_types.md#castable_subtype) chapter lists exactly what
+    changes at 45.00.
+
 #### Fallible and Infallible Casts
 
 Verse provides two forms of type casting: **fallible casts** (which
@@ -2524,9 +3448,9 @@ value is actually an instance of the target type:
 vector3:=class<final>{ X:float=0.0; Y:float=0.0; Z:float=0.0 }
 ToString(:vector3):string=""
 -->
-<!-- 078 -->
+<!-- 096 -->
 ```verse
-# Classes with <castable> - enables castable_subtype usage
+# <castable> records that component is meant to be a cast target
 component := class<abstract><castable><allocates>:
     Name:string
 
@@ -2564,7 +3488,7 @@ physics_component := class<allocates>(component):
 SomeComponent:component=physics_component{}
 UpdatePhysics(:physics_component)<computes>:void={}
 -->
-<!-- 079 -->
+<!-- 097 -->
 ```verse
 GetPhysicsComponent(Comp:component)<computes><decides>:physics_component =
     # Returns physics_component or fails
@@ -2574,6 +3498,15 @@ GetPhysicsComponent(Comp:component)<computes><decides>:physics_component =
 if (Physics := GetPhysicsComponent[SomeComponent]):
     UpdatePhysics(Physics)
 ```
+
+The type written in front of the brackets has to be one the compiler
+knows to be castable. A non-parametric class or interface named
+directly always is. A type held in a variable or passed as a parameter
+is castable only if its type is `castable_subtype`; a value that is
+merely a `subtype(component)` could be a parametric class, and casting
+to it is rejected.
+[Dynamic Type-Based Casting](11_types.md#dynamic-type-based-casting)
+covers casting through type values.
 
 Infallible casts use parenthesis syntax `Type(Value)` and are only
 allowed when the compiler can verify the cast is safe—that is, when the
@@ -2589,7 +3522,7 @@ assert_semantic_error(3509):
         Name:string
     Bad(B:p_base):p_derived = p_derived(B)
 -->
-<!-- 080 -->
+<!-- 098 -->
 ```verse
 base := class:
     ID:int
@@ -2610,22 +3543,26 @@ BaseRef.ID = 1
 
 #### Castable and Inheritance
 
-The `<castable>` property is inherited by all subclasses. When you
-mark a class as `<castable>`, every class that inherits from it
-automatically becomes castable as well:
+Castability is not inherited, because it is not something a class
+hands down. Each class or interface is castable or not according to
+whether it is itself parametric, and the `<castable>` specifier on an
+ancestor does not enter into it. In a hierarchy of ordinary classes the
+distinction never shows: every class below a `<castable>` class can be
+cast to, exactly as if the property had been inherited, and so can
+every class below an unmarked one:
 
 <!--versetest-->
-<!-- 081 -->
+<!-- 099 -->
 ```verse
 base := class<castable>:
     Value:int
 
 child := class(base):
-    # Automatically castable - inherits from castable base
+    # Castable, like any class that is not parametric
     Name:string
 
 grandchild := class(child):
-    # Also automatically castable
+    # Also castable, for the same reason
     Extra:string
 
 # Can cast through the hierarchy
@@ -2636,15 +3573,86 @@ ProcessBase(Instance:base):void =
         Print("It's a grandchild: {AsGrandchild.Extra}")
 ```
 
+The distinction shows as soon as a parametric class joins the
+hierarchy. A parametric class may inherit from a `<castable>` class,
+and a parametric interface may extend a `<castable>` interface. The
+parametric type is simply not castable: it cannot be a cast target, it
+cannot be passed as a `castable_subtype`, and it cannot itself be
+marked `<castable>`. A non-parametric class that derives from one of
+its instantiations is castable again, because nothing about that class
+is erased. Inheriting from a `<castable>` type in this way is accepted
+whatever Fortnite version the package was uploaded at.
+
+<!--versetest
+assert_semantic_error(3509):
+    component := class<castable>{}
+    boxed(t:type) := class(component){}
+    Kind:castable_subtype(component) = boxed(int)
+
+assert_semantic_error(3678):
+    component := class<castable>{}
+    boxed(t:type) := class<castable>(component){}
+
+assert_valid:
+    updatable := interface<castable>{}
+    stream(t:type) := interface(updatable){}
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4400):
+        snippet:
+            component := class<castable>{}
+            boxed(t:type) := class(component){}
+
+component := class<castable>{}
+
+boxed(t:type) := class(component):
+    Value:?t = false
+
+int_boxed := class(boxed(int)){}
+
+assert:
+    Kind:castable_subtype(component) = int_boxed
+    Item:component = int_boxed{}
+    Kind[Item]
+    int_boxed[Item]
+    not int_boxed[component{}]
+<#
+-->
+<!-- 100 -->
+```verse
+component := class<castable>{}
+
+# Valid: a parametric class below a <castable> class
+boxed(t:type) := class(component):
+    Value:?t = false
+
+# Non-parametric again, so castable again
+int_boxed := class(boxed(int)){}
+
+Kind:castable_subtype(component) = int_boxed
+Item:component = int_boxed{}
+Kind[Item]
+
+# ERROR: boxed(int) is parametric, so it is not castable
+# Kind:castable_subtype(component) = boxed(int)
+
+# ERROR: and it cannot be marked as if it were
+# boxed(t:type) := class<castable>(component){}
+```
+<!-- #> -->
+
 #### Parametric Types and Casting
 
 Parametric types cannot be marked `<castable>`. Verse erases type
 parameters at runtime—only the concrete class structure exists, not the
 specific type arguments. The runtime cannot distinguish between
 `container(int)` and `container(string)`, which would make
-`castable_subtype` constraints unsound.
+`castable_subtype` constraints unsound. The restriction is therefore
+about erasure and not about the specifier: a parametric type is not
+castable whether it is marked or not, and marking it is rejected
+because the mark would be claiming something untrue.
 
-Additionally, you cannot cast to a parametric type even if it is not
+Accordingly, you cannot cast to a parametric type even if it is not
 marked `<castable>`. Attempting to use a parametric type as a cast
 target produces a compile error:
 
@@ -2661,7 +3669,7 @@ assert_semantic_error(3678):
         if (C2 := container(string)[C]) {}
 <#
 -->
-<!-- 082 -->
+<!-- 101 -->
 ```verse
 # Invalid: parametric classes cannot be castable
 # container(t:type) := class<castable>:  # ERROR
@@ -2677,24 +3685,24 @@ Test()<decides>:void =
 ```
 <!-- #> -->
 
-However, concrete instantiations of parametric types can be cast
-targets, and non-parametric classes can be marked `<castable>` even
-if they inherit from parametric types:
+However, a non-parametric class that inherits from an instantiation of
+a parametric type can be a cast target, and such classes can be marked
+`<castable>` even though they inherit from parametric types:
 
 <!--versetest-->
-<!-- 083 -->
+<!-- 102 -->
 ```verse
 container(t:type) := class:
     Value:t
 
-# Valid: concrete instantiations can be cast targets
+# Valid: non-parametric subclasses of an instantiation can be cast targets
 int_container := class<castable>(container(int)):
     Extra:string
 
 string_container := class<castable>(container(string)):
     Extra:string
 
-# Can cast to a concrete instantiation
+# Can cast to the non-parametric subclass
 Base:container(int) = int_container{Value := 42, Extra := "test"}
 IC := int_container[Base]
 IC.Extra = "test"
@@ -2705,12 +3713,12 @@ not string_container[Base]
 
 #### Using castable_subtype
 
-The `castable_subtype` type constructor works with `<castable>`
-classes to enable type-safe filtered queries and dynamic type
-dispatch:
+The `castable_subtype` type constructor works with any non-parametric
+class or interface, whether or not it is marked `<castable>`, to enable
+type-safe filtered queries and dynamic type dispatch:
 
 <!--versetest-->
-<!-- 084 -->
+<!-- 103 -->
 ```verse
 entity := class<abstract><unique><castable>:
     # The type argument doubles as the element type of the result
@@ -2723,17 +3731,49 @@ thereof, verified at runtime through the castable mechanism. The type
 parameter ensures type safety—the returned values have the specific
 subtype you requested.
 
-#### Permanence of Castable
+The full rules for `castable_subtype`, including what may be passed
+where one is expected and how it combines with `concrete_subtype`, are
+in the [Types](11_types.md#castable_subtype) chapter.
 
-Once a class is published with `<castable>`, this decision becomes
-permanent. You cannot add or remove the `<castable>` specifier after
-publication because doing so would break existing code that relies on
-runtime type checking. Code that performs casts would suddenly fail or
-behave incorrectly if the castable property changed.
+#### Castable After Publication
 
-This permanence is enforced through the versioning system—attempting
-to change the `<castable>` status of a published class will result in
-a compatibility error.
+Publishing a class with `<castable>` does not make the decision
+permanent. You can add the specifier to a published class or interface,
+and you can remove it again, without a compatibility error. It was once
+otherwise: while the specifier decided what could be cast to, changing
+it on a published class would have broken existing code that relied on
+runtime type checking, and the versioning system rejected the change.
+Now that castability comes from the type's shape, the specifier is not
+part of the contract a published class makes with the code that uses
+it. Code that performs casts keeps working whichever way the specifier
+changes, so there is nothing for the versioning system to protect.
+
+<!--versetest
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser) { snippet { component<public> := class{} } }
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source                 ,?Scope:=InternalUser) { snippet { component<public> := class<castable>{} } }
+
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser) { snippet { component<public> := class<castable>{} } }
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source                 ,?Scope:=InternalUser) { snippet { component<public> := class{} } }
+
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser) { snippet { updatable<public> := interface{} } }
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source                 ,?Scope:=InternalUser) { snippet { updatable<public> := interface<castable>{} } }
+
+assert_valid:
+    vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser) { snippet { updatable<public> := interface<castable>{} } }
+    vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source                 ,?Scope:=InternalUser) { snippet { updatable<public> := interface{} } }
+-->
+<!-- 104 -->
+```verse
+# Published first as
+#     component<public> := class{}
+# a later version may add the specifier
+#     component<public> := class<castable>{}
+# and a version after that may remove it again.
+# Each step is a compatible change, for interfaces as for classes.
+```
 
 ### Final
 
@@ -2743,13 +3783,65 @@ other class can inherit from it. For methods, `<final>` prevents
 overriding in subclasses, locking the implementation at that level of
 the hierarchy.
 
+To seal a class the specifier has to be written inside the `class<...>`
+macro, alongside the other specifiers that describe the class itself.
+The class's name is the wrong place for it. Specifiers on the name say
+who may refer to the class, not what kind of class it is, so
+`vault<final> := class{}` would seal nothing, and the compiler rejects
+it, pointing at the right spelling: the attribute "should be used on
+the class macro name, like `c := class<final>`. On the class's own name
+it has no effect". [Where Specifiers Are Written](12_access.md#where-specifiers-are-written)
+covers the placement of specifiers in general.
+
+<!--versetest
+assert_semantic_error(3596):
+    vault<final> := class{}
+
+assert_semantic_error(3569):
+    vault := class<final>{}
+    strongroom := class(vault){}
+
+assert_semantic_error(3596):
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4240):
+        snippet:
+            vault<final> := class{}
+
+assert_valid:
+    vpackage(P0, /A, ?UploadedAtFNVersion := 4239):
+        snippet:
+            vault<final> := class{}
+            strongroom := class(vault){}
+-->
+<!-- 105 -->
+```verse
+# Valid: <final> in the class macro seals the class
+vault := class<final>:
+    Code:int = 0
+
+vault{}.Code = 0
+
+# ERROR: vault is final and cannot be inherited from
+# strongroom := class(vault){}
+
+# ERROR: on the name, <final> would have no effect
+# vault<final> := class{}
+```
+
+!!! note "Changed in Fortnite 42.40"
+    Before 42.40 `<final>` on the name of a class was accepted and
+    silently ignored, so a class written `vault<final> := class{}` could
+    still be subclassed. A package uploaded below 42.40 is still
+    compiled that way; from 42.40 the misplaced specifier is an error.
+
 Classes marked with `<final>` serve as concrete implementations that
-cannot be extended. This is particularly important for persistable
-classes, which require `<final>` to ensure their structure remains
-stable for serialization:
+cannot be extended. This used to be particularly important for
+persistable classes, which before Fortnite 45.00 required `<final>` to
+ensure their structure remained stable for serialization, and it is
+still the natural choice for a persistable class that is not meant to
+be the root of a hierarchy:
 
 <!--versetest-->
-<!-- 085 -->
+<!-- 106 -->
 ```verse
 player_stats := struct<persistable>{}
 
@@ -2764,10 +3856,13 @@ player_data := class<final><persistable>:
     Statistics:player_stats = player_stats{}
 ```
 
-The `<final>` requirement for persistable classes prevents schema
-evolution problems. If subclasses could extend persistable classes,
-the serialization system would face ambiguity about which fields to
-persist and how to handle polymorphic deserialization.
+The `<final>` requirement for persistable classes prevented schema
+evolution problems. If subclasses could extend persistable classes
+freely, the serialization system would face ambiguity about which
+fields to persist and how to handle polymorphic deserialization. From
+45.00 that ambiguity is dealt with differently, by requiring
+persistence to run through the whole hierarchy, as
+[Persistable](#persistable) describes.
 
 For methods, `<final>` locks behavior at a specific point in the
 inheritance chain:
@@ -2781,7 +3876,7 @@ assert_semantic_error(3568):
     sub2 := class(go2):
         GetName<override>():string = "Sub"
 -->
-<!-- 086 -->
+<!-- 107 -->
 ```verse
 base_entity := class:
     GetName():string = "Entity"
@@ -2806,7 +3901,7 @@ assert_semantic_error(3568):
     G2():void =
         InvalidFoo := foo2{Val := 10}
 -->
-<!-- 087 -->
+<!-- 108 -->
 ```verse
 foo := class<computes>:
     Val<final>:int = 0
@@ -2826,6 +3921,116 @@ field to be customizable during construction, do not mark it as
 `<final>`. Final fields must also provide a default value — you cannot
 declare a final field without initializing it.
 
+#### Final Fields in Default Values
+
+That guarantee buys something. The default value of a field is normally
+cut off from the rest of the object: it may not read the other fields.
+A `<final>` field with a default is the exception. Its value is fixed
+by the class and cannot be replaced by an archetype, so a later default
+written in terms of it always sees the value the object really has. The
+rule is
+that a default may read another field of the same object when that
+field is `<final>`, has a default, and is declared earlier in the same
+class body. Chains are fine as long as every link is `<final>`:
+
+<!--versetest
+assert_semantic_error(3502, 3502):
+    bad_grid := class:
+        Width:int = 8
+        Area:int = Width * Width
+
+assert_semantic_error(3502, 3502):
+    bad_grid := class:
+        Area:int = Width * Width
+        Width<final>:int = 8
+
+assert_semantic_error(3502):
+    bad_grid := class:
+        Width<final>:int = 8
+        Area:int = Self.Width + 1
+
+assert_semantic_error(3502, 3502):
+    base_grid := class:
+        Width<final>:int = 8
+    bad_grid := class(base_grid):
+        Area:int = Width * Width
+
+assert_semantic_error(3502):
+    bad_grid := class:
+        Width<final>:int = Width
+
+assert_semantic_error(3502, 3502):
+    bad_size := struct:
+        Width:int = 8
+        Area:int = Width * Width
+-->
+<!-- 109 -->
+```verse
+grid := class:
+    Width<final>:int = 8
+    Height<final>:int = Width * 2       # reads a preceding <final> field
+    CellCount:int = Width * Height      # and so can a field that is not final
+
+grid{}.CellCount = 128
+grid{CellCount := 10}.CellCount = 10    # CellCount itself can still be set
+
+# ERROR: Width is not <final>, so the archetype could change it
+# bad_grid := class:
+#     Width:int = 8
+#     Area:int = Width * Width
+```
+
+The conditions are narrow, and each one is enforced. A field that is
+not `<final>` cannot be read, which the compiler explains as "only
+`<final>` fields may be referenced from the default value of a data
+member". A `<final>` field declared later in the class cannot be read
+either, and nor can one inherited from a superclass. Going through
+`Self` does not get round the rule, and a field cannot read itself.
+A struct does not allow a default to read a sibling field at all. The
+feature does work in interfaces and in parametric classes, where the
+same conditions apply:
+
+<!--versetest-->
+<!-- 110 -->
+```verse
+sized := interface:
+    Width<final>:int = 2
+    Depth:int = Width + 1
+
+crate := class(sized){}
+crate{}.Depth = 3
+
+stack(t:type) := class:
+    Capacity<final>:int = 4
+    Reserve:int = Capacity * 2
+    Top:?t = false
+
+stack(string){}.Reserve = 8
+```
+
+When the `<final>` field holds an object, a later default that names it
+refers to that same object and does not build another. The two fields
+of one instance then share it, while each new instance still gets an
+object of its own:
+
+<!--versetest-->
+<!-- 111 -->
+```verse
+tally := class:
+    var Count:int = 0
+
+scoreboard := class:
+    Home<final>:tally = tally{}
+    Shown:tally = Home          # the same tally, not a second one
+
+First := scoreboard{}
+Second := scoreboard{}
+
+set First.Home.Count = 5
+First.Shown.Count = 5           # shared within one scoreboard
+Second.Shown.Count = 0          # not shared between scoreboards
+```
+
 #### Final on Interface Members
 
 While `<final>` cannot be applied to interface or struct *types*
@@ -2843,7 +4048,7 @@ assert_semantic_error(3568):
         Process<override>():void = {}
         GetID<override>():int = 99
 -->
-<!-- 088 -->
+<!-- 112 -->
 ```verse
 base_behavior := interface:
     # Final method with default implementation
@@ -2882,7 +4087,7 @@ assert_semantic_error(3596):
     final_ifc := interface<final>:
         F():int = 1
 -->
-<!-- 089 -->
+<!-- 113 -->
 ```verse
 base := interface:
     GetVersion<final>():int = 1
@@ -2909,7 +4114,7 @@ descendants in the inheritance chain. Subclasses can themselves be
 further subclassed:
 
 <!--versetest-->
-<!-- 090 -->
+<!-- 114 -->
 ```verse
 entity := class{}
 
@@ -2930,7 +4135,7 @@ finds the `<final_super>` class in the hierarchy for a given
 instance. This enables component architectures where you need to
 identify the "category" of a component at runtime:
 
-<!-- 091 -->
+<!-- 115 -->
 ```verse
 #            base_type<castable>
 #               /         \
@@ -2980,7 +4185,7 @@ assert_semantic_error(3662):
     has_var := class<final><persistable>:
         var Gold:int = 0
 -->
-<!-- 092 -->
+<!-- 116 -->
 ```verse
 player_inventory := class<final><persistable>:
     Gold:int = 0
@@ -3017,7 +4222,7 @@ An interface can declare method signatures, provide default
 implementations, and define data members:
 
 <!--versetest-->
-<!-- 093 -->
+<!-- 117 -->
 ```verse
 damageable := interface:
     # Abstract method - implementing classes must provide
@@ -3052,7 +4257,7 @@ damageable := interface:
 healable := interface:
     Heal(Amount:int)<transacts>:void
 -->
-<!-- 094 -->
+<!-- 118 -->
 ```verse
 character := class(damageable, healable):
     var Health : int = 100
@@ -3084,7 +4289,7 @@ or inherit. These fields can be either immutable or mutable, and may include
 default values:
 
 <!--versetest-->
-<!-- 095 -->
+<!-- 119 -->
 ```verse
 # Interface with various field types
 entity_properties := interface:
@@ -3119,7 +4324,7 @@ Interfaces can provide complete method implementations that
 implementing classes inherit automatically:
 
 <!--versetest-->
-<!-- 096 -->
+<!-- 120 -->
 ```verse
 animated := interface:
     var CurrentFrame:int = 0
@@ -3149,7 +4354,7 @@ Classes can override both fields and methods from interfaces to
 provide specialized implementations:
 
 <!--versetest-->
-<!-- 097 -->
+<!-- 121 -->
 ```verse
 base_stats := interface:
     BaseHealth:int = 100
@@ -3179,6 +4384,51 @@ entirely. All overrides must maintain type compatibility—fields can
 only be overridden with subtypes, and method signatures must match
 exactly.
 
+The `<override>` specifier is not optional on a field. A class that
+declares a field with the same name as one it inherits from an
+interface, without `<override>`, is not quietly redefining it; the
+compiler treats the declaration as a second, clashing definition and
+rejects it. The same applies between interfaces: an interface that
+extends another cannot redeclare one of its fields without the
+specifier. An interface cannot go further and override an inherited
+field with a new default, however. Giving a field its value is the job
+of the implementing class.
+
+<!--versetest
+assert_semantic_error(3532):
+    scored := interface:
+        Points:int
+    player := class(scored):
+        Points:int = 0
+
+assert_semantic_error(3532):
+    scored := interface:
+        Points:int
+    ranked := interface(scored):
+        Points:int
+
+assert_semantic_error(3523, 3532):
+    scored := interface:
+        Points:int = 1
+    ranked := interface(scored):
+        Points<override>:int = 2
+-->
+<!-- 122 -->
+```verse
+scored := interface:
+    Points:int
+
+# Valid: the class says it is overriding the interface's field
+player := class(scored):
+    Points<override>:int = 0
+
+player{}.Points = 0
+
+# ERROR: the same name without <override> is a clashing definition
+# careless := class(scored):
+#     Points:int = 0
+```
+
 ### Multiple Interfaces with Sharing
 
 Verse interfaces are more permissive than in many other languages —
@@ -3197,7 +4447,7 @@ methods with the same name, you use qualified names to
 disambiguate:
 
 <!--versetest-->
-<!-- 098 -->
+<!-- 123 -->
 ```verse
 magical := interface:
     Power:int = 50
@@ -3241,7 +4491,7 @@ assert_semantic_error(3592):
     dup_class := class(dup_ifc, dup_ifc):
         G():int = 2
 -->
-<!-- 099 -->
+<!-- 124 -->
 ```verse
 combatant := interface(damageable, healable):
     var AttackPower:int = 10
@@ -3276,7 +4526,7 @@ Interfaces can define fields with custom getter and setter logic,
 encapsulating complex behavior behind simple field access syntax:
 
 <!--versetest-->
-<!-- 100 -->
+<!-- 125 -->
 ```verse
 subscribable_property := interface:
     # External field with accessor methods
