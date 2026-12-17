@@ -51,6 +51,39 @@ The following primitive types are persistable by default:
    - `option` - Persistable if the wrapped type is persistable
    - `tuple` - Persistable if all element types are persistable
 
+`void` is persistable too, but only as the element of one of these
+containers. A map with `void` values, `[int]void`, is the usual way to
+save a set: the keys are the data and the values carry nothing. `?void`
+and `[]void` are accepted on the same terms. A field whose own type is
+`void` is not, and neither is `true`, the type with a single value that
+`void` otherwise resembles, in any position:
+
+<!--versetest
+assert_semantic_error(3662):
+    bare_void := class<final><persistable>:
+        Nothing:void = {}
+assert_semantic_error(3662):
+    true_values := class<final><persistable>:
+        Flags:[int]true = map{}
+-->
+<!-- 02 -->
+```verse
+explored := class<final><persistable>:
+    Rooms:[int]void = map{}   # a set of room numbers
+    Secret:?void = false
+    Steps:[]void = array{}
+
+    # ERROR: Nothing:void = {}         - void is not a field type by itself
+    # ERROR: Flags:[int]true = map{}   - true is not persistable anywhere
+
+Visited := explored{Rooms := map{3 => {}, 7 => {}}}
+Visited.Rooms[7]
+not Visited.Rooms[4]
+Restored := Persistence.FromJson[Persistence.ToJson[Visited], explored]
+Restored.Rooms[3]
+Restored.Rooms.Length = 2
+```
+
 !!! warning
     Persistence stores integers as 64-bit values. Serializing an integer outside
     that range fails at runtime (`IntegerBoundsExceeded` on VerseVM), even
@@ -87,7 +120,7 @@ assert_semantic_error(3582):
     calls_function := class<final><persistable>:
         XP:int = StartingXP()
 -->
-<!-- 02 -->
+<!-- 03 -->
 ```verse
 player_profile := class<final><persistable>:
     Version:int = 1
@@ -122,7 +155,10 @@ limited to literals and constants.
 !!! note "Available from Fortnite 45.00"
     Before 45.00 a persistable class had to be `<final>` and could not
     have a superclass at all. Leaving out `<final>` was error 3663, which
-    the compiler no longer reports.
+    the compiler no longer reports. The change belongs to the 45.00
+    compiler and does not depend on when a project was uploaded: once the
+    project is built with that compiler, the new rules apply to it
+    whatever version it was first published under.
 
 A persistable class does not have to be `<final>`, and it may extend
 another persistable class. That lets saved data share structure the same
@@ -148,8 +184,23 @@ assert_semantic_error(3662):
 assert_semantic_error(3664):
     saved_base := class<persistable> {}
     distinct := class<unique><persistable>(saved_base) {}
+assert_semantic_error(3708):
+    vpackage(Library, /Verse.org/VerseTests/Library, ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            saved_base<public> := class<persistable> {}
+    vpackage(Game, /Verse.org/VerseTests/Game, ?Dependencies:=(Library), ?Role:=Source, ?Scope:=InternalUser):
+        snippet:
+            using { /Verse.org/VerseTests/Library }
+            borrowed := class<persistable>(saved_base) {}
+assert_valid:
+    vpackage(Old, /Old, ?Scope:=PublicUser, ?UploadedAtFNVersion:=3000):
+        snippet:
+            saved_base := class<persistable>:
+                Name:string = ""
+            saved_leaf := class<final><persistable>(saved_base):
+                Uses:int = 0
 -->
-<!-- 03 -->
+<!-- 04 -->
 ```verse
 item := class<persistable>:
     Name:string = ""
@@ -173,6 +224,15 @@ type parameters. The superclass must also be defined in the same package
 as the subclass. A persistable class published by one package cannot be
 extended by another.
 
+Each broken link has its own diagnostic. A persistable class whose
+superclass is not persistable, or that lists an interface, is error 3665.
+A subclass of a persistable class that leaves out `<persistable>` is error
+3709. A persistable subclass of a persistable class that lives in another
+package is error 3708. The same-package rule exists because the package
+that owns a saved field must be able to see every class that field can
+hold, both to write the data and to check that later versions can still
+read it.
+
 `<abstract>` and `<final>` keep their usual meanings. An abstract
 persistable class cannot be instantiated, and so can never be the class
 of a saved value, but it is a perfectly good field type. A `<final>`
@@ -194,7 +254,7 @@ legendary_weapon := class<final><persistable>(weapon):
     Perk:string = "none"
     Weight<override>:int = 5
 -->
-<!-- 04 -->
+<!-- 05 -->
 ```verse
 backpack := class<final><persistable>:
     Main:item = item{}
@@ -215,6 +275,71 @@ not weapon[Loaded.Slots[0]]            # the rope is still only an item
 not legendary_weapon[Loaded.Slots[1]]  # and the club only a weapon
 ```
 
+Which class a loaded object becomes is decided by the class the saved
+data names, checked against the type of the field it is loaded into. If
+the name is a subclass of the field's type, the object is built as that
+subclass. If the name is unknown, or names a class that is not a subclass
+of the field's type, the object is built as the field's declared class
+instead, and whatever fields it shares with that class are filled in. This
+is what happens to data saved before subclasses existed, which did not
+record a usable class name: it always loads as the declared class. The one
+case with no fallback is an abstract declared class. An abstract class
+cannot be built, so if the data does not name a concrete subclass the
+whole load fails:
+
+<!--versetest
+item := class<persistable>:
+    Name:string = ""
+    Weight:int = 1
+weapon := class<persistable>(item):
+    Damage:int = 10
+-->
+<!-- 06 -->
+```verse
+crate := class<final><persistable>:
+    Held:item = item{}
+
+shape := class<abstract><persistable>:
+    Sides:int = 0
+
+square := class<final><persistable>(shape) {}
+
+drawing := class<final><persistable>:
+    Outline:shape = square{}
+
+# The data names a subclass of the field's type: it loads as a weapon
+Named := Persistence.FromJson[
+    "\{\"x_Held\":\{\"$class_name\":\"/Verse.org/VerseTests/weapon\",\"x_Name\":\"club\"\}\}", crate]
+weapon[Named.Held].Damage = 10
+
+# The data names a class this program does not have: it loads as an item
+Unknown := Persistence.FromJson[
+    "\{\"x_Held\":\{\"$class_name\":\"/Verse.org/VerseTests/halberd\",\"x_Name\":\"club\"\}\}", crate]
+Unknown.Held.Name = "club"
+not weapon[Unknown.Held]
+
+# The data names no class at all, as older saves did: again an item
+Unnamed := Persistence.FromJson["\{\"x_Held\":\{\"x_Name\":\"club\"\}\}", crate]
+not weapon[Unnamed.Held]
+
+# An abstract field type has nothing to fall back on
+not Persistence.FromJson["\{\"x_Outline\":\{\"x_Sides\":4\}\}", drawing]
+Persistence.FromJson[
+    "\{\"x_Outline\":\{\"$class_name\":\"/Verse.org/VerseTests/square\",\"x_Sides\":4\}\}", drawing]
+```
+
+The names in this example begin with `/Verse.org/VerseTests` because that
+is the package the book's examples are compiled in; your own classes are
+named by the path of your project. The format is described under
+[JSON Serialization](#json-serialization).
+
+Because the class hierarchy is now part of what is saved, it is also part
+of what must stay compatible after publication. The superclass of a
+published persistable class cannot be added, removed or changed, a
+published subclass cannot be removed, and a published class cannot become
+abstract. [Persistable Class Hierarchies](18_evolution.md#persistable-class-hierarchies)
+lists these rules in full.
+
 Fields are saved by name, without the name of the class that declared
 them, so two different fields in one chain can never share a name. The
 ordinary rule against shadowing an inherited member already guarantees
@@ -232,7 +357,7 @@ assert_semantic_error(3607, 3662):
     mutable_point := struct<persistable>:
         var X:float = 0.0
 -->
-<!-- 05 -->
+<!-- 07 -->
 ```verse
 coordinates := struct<persistable>:
     X:float = 0.0
@@ -249,7 +374,7 @@ Requirements for persistable structs:
 
 Enums represent a fixed set of named values:
 
-<!-- 06 -->
+<!-- 08 -->
 ```verse
 # A closed enum's set of values is fixed once published
 difficulty := enum<persistable><closed>:
@@ -285,6 +410,9 @@ persistable classes or structs:
    - Function types (e.g., `int -> int`) - Functions cannot be serialized
    - `weak_map` - Weak references are not persistable
    - Interface types - Abstract interfaces cannot be persisted
+   - `castable_subtype(t)` and `concrete_subtype(t)` - A field that holds a class rather than an instance cannot be persisted
+   - `generator(t)` - A sequence that is produced on demand has no stored form
+   - `void` as the field's own type, and `true` anywhere - see [Built-in Persistable Types](#built-in-persistable-types)
 
 - Non-Persistable User Types
 
@@ -319,6 +447,17 @@ assert_semantic_error(3662):
     f_interface := class<final><persistable>:
         Plugin:marker
 assert_semantic_error(3662):
+    some_kind := class<castable>{}
+    f_castable := class<final><persistable>:
+        Kind:castable_subtype(some_kind)
+assert_semantic_error(3662):
+    some_kind := class<concrete>{}
+    f_concrete := class<final><persistable>:
+        Kind:concrete_subtype(some_kind)
+assert_semantic_error(3662):
+    f_generator := class<final><persistable>:
+        Stream:generator(int)
+assert_semantic_error(3662):
     plain_enum := enum:
         Solo
     f_enum := class<final><persistable>:
@@ -334,7 +473,7 @@ assert_semantic_error(3662):
     f_struct := class<final><persistable>:
         Point:plain_struct
 -->
-<!-- 07 -->
+<!-- 09 -->
 ```verse
 save_slot := class<final><persistable>:
     Label:string = ""
@@ -347,6 +486,9 @@ save_slot := class<final><persistable>:
     # ERROR: Scale:type{_(:int):int}   - functions cannot be serialized
     # ERROR: Cache:weak_map(int, int)  - weak references are not persistable
     # ERROR: Plugin:marker             - interface types are abstract
+    # ERROR: Kind:castable_subtype(k)  - a class, not an instance
+    # ERROR: Kind:concrete_subtype(k)  - a class, not an instance
+    # ERROR: Stream:generator(int)     - produced on demand, never stored
     # ERROR: Mode:plain_enum           - enum without <persistable>
     # ERROR: Owner:plain_class         - class without <persistable>
     # ERROR: Point:plain_struct        - struct without <persistable>
@@ -359,7 +501,7 @@ module that reads and updates one player's saved progress. Because a
 persistable type has no `var` fields, an update replaces the whole
 stored value rather than assigning into it:
 
-<!-- 08 -->
+<!-- 10 -->
 ```verse
 player_stats := struct<persistable>:
     Level:int = 1
@@ -379,6 +521,64 @@ progress_tracker := module:
             Experience := Current.Experience + Points
 ```
 
+## Limits on Persistent Variables
+
+A project cannot declare persistent `weak_map` variables without bound.
+The compiler counts them for each package, which in UEFN means for each
+project module rather than for each Verse `module` or for the island as a
+whole, and refuses the declarations once the count passes the limit. The
+limit itself is not part of the language. It is a project setting that
+the platform supplies when it invokes the compiler, so the number that
+applies to your island is the one UEFN reports. The environment the
+book's examples are compiled in sets it to four.
+
+Two further rules steer you towards maps whose value is a class. A
+package that uses its whole allowance must give at least one of its
+persistent maps a class value type, and at most three persistent maps in a
+package may have a value type that is not a class, however large the
+allowance is. The reason is evolution. A `weak_map(player, int)` can
+never hold anything but one integer per player, whereas a
+`weak_map(player, player_profile)` can gain fields for as long as the
+project lives, since adding a field with a default to a persistable class
+is a compatible change. One map of a class with many fields is also a
+better use of a small allowance than many maps of single values.
+
+!!! note "Enforced from Fortnite 43.00"
+    Before 43.00 the cap of three persistent maps with a non-class value
+    was not checked. Only the overall limit applied, together with the
+    rule that a package at the limit must have at least one map with a
+    class value.
+
+In the example the allowance is four. Three maps of plain values and one
+of a class fit within it. Replacing the class-valued map with a fourth
+map of integers is rejected, and the compiler reports the error on every
+persistent variable in the package rather than on the one that tipped
+the count:
+
+<!--versetest
+assert_semantic_error(3502, 3502, 3502, 3502):
+    account := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}
+    var Wins:weak_map(account, int) = map{}
+    var Losses:weak_map(account, int) = map{}
+    var Nickname:weak_map(account, string) = map{}
+    var Coins:weak_map(account, int) = map{}
+-->
+<!-- 11 -->
+```verse
+loadout := class<final><persistable>:
+    Coins:int = 0
+    Gems:int = 0
+
+records := module:
+    var Wins:weak_map(persistent_key, int) = map{}
+    var Losses:weak_map(persistent_key, int) = map{}
+    var Nickname:weak_map(persistent_key, string) = map{}
+    var Loadouts:weak_map(persistent_key, loadout) = map{}
+
+    # ERROR: var Coins:weak_map(persistent_key, int) = map{}
+    #   in place of Loadouts: four maps and none with a class value
+```
+
 ## JSON Serialization
 
 !!! note "Unreleased Feature"
@@ -393,42 +593,85 @@ migration, or integration with external systems.
 `ToJson` converts a persistable value to a JSON string, and `FromJson`
 deserializes a JSON string back to a typed value:
 
-<!--versetest
+<!-- 12 -->
+```verse
 player_data := class<final><persistable>:
     Level:int = 1
     Score:int = 100
-PersistenceModule := module{
-    ToJson<public>(Data:player_data)<decides>:string = ""
-    FromJson<public>(JsonStr:string, T:type)<transacts><decides>:player_data =
-        false?
-        player_data{}
-}
--->
-<!-- 09 -->
-```verse
-Data := player_data{Level := 5, Score := 250}
-Json := PersistenceModule.ToJson[Data]
-# {"$package_name":"/...", "$class_name":"player_data", "x_Level":5, "x_Score":250}
 
-if (Restored := PersistenceModule.FromJson[Json, player_data]):
-    Restored.Level = 5
+Data := player_data{Level := 5, Score := 250}
+Json := Persistence.ToJson[Data]
+Json = "\{\"$class_name\":\"/Verse.org/VerseTests/player_data\",\"x_Level\":5,\"x_Score\":250\}"
+
+Restored := Persistence.FromJson[Json, player_data]
+Restored.Level = 5
+Restored.Score = 250
 ```
 
-All serialized persistable objects include metadata fields:
+A serialized class instance carries one metadata field ahead of its data:
 
 ```json
 {
-  "$package_name": "/SolIdeDataSources/_Verse",
-  "$class_name": "player_data",
+  "$class_name": "/Verse.org/VerseTests/player_data",
   "x_Level": 5,
   "x_Score": 250
 }
 ```
 
-Of these, `$package_name` is the package path of the type and
-`$class_name` is the qualified class or struct name. Field names are
-prefixed with `x_` in the current format; an older format used mangled
-names like `i___verse_0x123_FieldName`.
+`$class_name` is the full Verse path of the object's class: the path of
+the package, then any enclosing modules, then the class name. Here the
+package is the one the book's examples are compiled in. Recording the
+whole path is what allows a field typed as a superclass to be loaded back
+as the subclass that was saved, as described under
+[Inheritance Between Persistable Classes](#inheritance-between-persistable-classes).
+Field names are prefixed with `x_` in the current format; an older format
+used mangled names like `i___verse_0x123_FieldName`.
+
+Earlier releases wrote two metadata fields instead of one, a
+`$package_name` holding the package path and a `$class_name` holding the
+class name relative to that package. Nothing writes that form any more,
+but data saved in it still loads, and so does data that names no class at
+all. In both cases the object is built as the class the caller asked for,
+or the class the field declares:
+
+<!--versetest
+player_data := class<final><persistable>:
+    Level:int = 1
+    Score:int = 100
+-->
+<!-- 13 -->
+```verse
+# Saved by an earlier release
+Legacy := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"player_data\",\"x_Level\":7\}"
+Persistence.FromJson[Legacy, player_data].Level = 7
+
+# No class name at all
+Bare := "\{\"x_Level\":8\}"
+Persistence.FromJson[Bare, player_data].Level = 8
+```
+
+Only class instances are labelled. Every class-typed value nested inside
+another carries its own `$class_name`, including each element of an
+array, because any of them might be a subclass of the declared type. A
+struct carries none, since a struct has no subtypes and the field's type
+already says exactly what it is:
+
+<!-- 14 -->
+```verse
+coordinates := struct<persistable>:
+    X:int = 0
+    Y:int = 0
+
+badge := class<final><persistable>:
+    Rank:int = 0
+
+career := class<final><persistable>:
+    Home:coordinates = coordinates{}
+    Best:badge = badge{}
+
+Persistence.ToJson[career{}] =
+    "\{\"$class_name\":\"/Verse.org/VerseTests/career\",\"x_Home\":\{\"x_X\":0,\"x_Y\":0\},\"x_Best\":\{\"$class_name\":\"/Verse.org/VerseTests/badge\",\"x_Rank\":0\}\}"
+```
 
 ### Type-Specific Serialization
 
@@ -450,45 +693,85 @@ A primitive becomes the corresponding JSON scalar. An `option` is
 Tuples and arrays become JSON arrays, a map becomes an array of
 key/value pairs, and an enum becomes its qualified name as a string.
 
+Text is written as UTF-8 exactly as it is stored, without `\u` escapes,
+so a character outside ASCII costs as many bytes in the saved data as it
+does in the string: three for each of the Japanese characters below.
+
+<!-- 15 -->
+```verse
+note := class<final><persistable>:
+    Text:string = ""
+
+Ascii := Persistence.ToJson[note{Text := "abc"}]
+Kanji := Persistence.ToJson[note{Text := "日本語"}]
+Kanji.Length - Ascii.Length = 6
+Persistence.FromJson[Kanji, note].Text = "日本語"
+```
+
 ### Default Value Handling
 
 When deserializing, missing fields are automatically filled with their default values:
 
-<!--versetest
+<!-- 16 -->
+```verse
 versioned_data := class<final><persistable>:
     Version:int = 1
     NewField:int = 0
-PersistenceModule := module{
-    FromJson<public>(JsonStr:string, T:type)<transacts><decides>:versioned_data =
-        false?
-        versioned_data{}
-}
--->
-<!-- 10 -->
-```verse
+
 # Old JSON, written before NewField existed, carries no x_NewField
 OldJson := "\{\"x_Version\":1\}"
 
-if (Data := PersistenceModule.FromJson[OldJson, versioned_data]):
-    Data.Version = 1
-    Data.NewField = 0   # filled in from the field's default
+Data := Persistence.FromJson[OldJson, versioned_data]
+Data.Version = 1
+Data.NewField = 0   # filled in from the field's default
 ```
 
 This enables forward-compatible schema evolution - new fields with
 defaults can be added without breaking old saved data.
 
+The default is used only when a field is absent. A field that is present
+but whose value does not have the shape its type is written in does not
+fall back to the default: the whole load fails. `FromJson` is a
+`<decides>` function, so the failure is an ordinary Verse failure that
+the caller must handle. A tuple with too few or too many elements, an
+array nested one level too deep, an option that is neither `false` nor an
+object with a single empty key, and an enum value the enum does not have
+are all rejected this way:
+
+<!-- 17 -->
+```verse
+mood := enum<persistable>:
+    Calm
+    Angry
+
+snapshot := class<final><persistable>:
+    Position:tuple(int, int) = (0, 0)
+    Scores:[]int = array{}
+    Bonus:?int = false
+    Mood:mood = mood.Calm
+
+# Well-formed values load, and absent fields take their defaults
+Good := Persistence.FromJson["\{\"x_Position\":[3,4]\}", snapshot]
+Good.Position(1) = 4
+Good.Scores.Length = 0
+
+# A malformed value fails the whole load rather than taking the default
+not Persistence.FromJson["\{\"x_Position\":[3]\}", snapshot]        # too few elements
+not Persistence.FromJson["\{\"x_Position\":[3,4,5]\}", snapshot]    # too many
+not Persistence.FromJson["\{\"x_Scores\":[[1],[2]]\}", snapshot]    # nested too deep
+not Persistence.FromJson["\{\"x_Bonus\":true\}", snapshot]          # not an option
+not Persistence.FromJson["\{\"x_Mood\":\"mood::Sleepy\"\}", snapshot]  # no such value
+```
+
+This is the reason a persisted tuple cannot gain an element: every value
+saved under the old type has one element too few for the new one, and
+none of them would load.
+
 ### Block Clauses During Deserialization
 
 Block clauses do not execute when deserializing from JSON:
 
-<!--versetest
-PersistenceModule := module{
-    FromJson<public>(JsonStr:string, T:type)<transacts><decides>:audited =
-        false?
-        audited{}
-}
--->
-<!-- 11 -->
+<!-- 18 -->
 ```verse
 audited := class<final><persistable>:
     Value:int = 0
@@ -499,8 +782,8 @@ audited := class<final><persistable>:
 Instance := audited{Value := 1}
 
 # Deserialization does not: nothing is printed here
-if (Loaded := PersistenceModule.FromJson["\{\}", audited]):
-    Loaded.Value = 0
+Loaded := Persistence.FromJson["\{\"x_Value\":2\}", audited]
+Loaded.Value = 2
 ```
 
 Block clauses are only executed during normal construction, not during
@@ -524,7 +807,18 @@ they cannot be easily changed after publication. Consider versioning
 strategies for future updates.
 
 - For data that will not need inheritance or complex behavior, prefer
-persistable structs over classes.
+persistable structs over classes. When variants of a record do share
+structure, persistable classes can now express that with inheritance,
+at the price of freezing the hierarchy once it is published.
+
+- Prefer one persistent map whose value is a class over several maps of
+single values. The number of persistent maps in a package is limited, and
+a class can gain fields later where an `int` cannot.
+
+- Keep bulky data out of arrays of classes. Every class instance in saved
+data repeats its `$class_name` and the name of each of its fields, so an
+array of small objects is mostly labels. One object holding parallel
+arrays stores each name once.
 
 - Always check if data exists for a player before accessing it, and
 provide appropriate defaults for missing data.
