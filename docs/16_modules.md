@@ -306,6 +306,11 @@ assert_semantic_error(3537):
     mixer11 := class:
         using{M11b}
         Field:int
+assert_semantic_error(3544):
+    M11c := module{}
+    M11d := module{}
+    M11e := module:
+        using{M11c, M11d}
 -->
 <!-- 07 -->
 ```verse
@@ -323,6 +328,9 @@ mixer := module:
 # mixer_class := class:
 #     using{audio}            # ERROR: not allowed in a class body
 #     Field:int
+
+# Invalid: two modules in one using
+# using { audio, mixer }      # ERROR: one module per using
 ```
 <!--versetest
 mixer.Doubled = 4
@@ -331,6 +339,12 @@ mixer.Doubled = 4
 Module `using` statements must appear at the file or module level, not
 nested within other constructs. This ensures that imports are visible
 and consistent throughout the scope where they are declared.
+
+Each `using` names exactly one module. A comma-separated list such as
+`using { audio, mixer }` is rejected, so a file that imports five modules
+has five `using` lines. The repetition is deliberate: every dependency
+gets a line of its own that can be read, searched for and removed
+independently.
 
 While module imports with paths are not allowed in function bodies,
 Verse does support local scope `using` with local variables and
@@ -427,10 +441,24 @@ before the child always works, while the reverse order fails.
 
 ### Using a Value
 
-`using` also accepts an expression that evaluates to a class instance. Its
+`using` also accepts the name of a local constant or a parameter that holds
+a class instance. Its
 members become directly nameable for the remainder of the enclosing block,
 which is useful for cutting repetition when working against one object:
 
+<!--versetest
+assert_semantic_error(3669):
+    settings10 := class:
+        Volume<public>:int = 3
+    Describe10()<transacts>:void =
+        var Config:settings10 = settings10{}
+        using { Config }
+assert_semantic_error(3669):
+    settings10b := class:
+        Volume<public>:int = 3
+    Describe10b()<transacts>:void =
+        using { settings10b{} }
+-->
 <!-- 10 -->
 ```verse
 settings := class:
@@ -448,6 +476,13 @@ Describe() = 3
 A local `using` is captured like any other local, so the names stay valid inside
 a concurrent body such as the arms of a `branch`.
 
+What goes between the braces must be a plain identifier, and the identifier
+must name something that cannot be reassigned. A `var` local is rejected,
+because the names brought into scope would silently change their meaning
+each time the variable was set. An arbitrary expression is rejected as well,
+so `using { settings{} }` is an error even though it evaluates to a class
+instance: bind the value to a name first and give `using` the name.
+
 ### Module Aliases with import
 
 The `import` expression creates a local alias for a module, binding
@@ -456,6 +491,19 @@ members directly into scope, `import` lets you access them through
 the alias with dot notation. Like `using`, it may only appear at
 module scope:
 
+<!--versetest
+assert_semantic_error(3549):
+    Core11:int := import(/Verse.org/Verse)
+assert_semantic_error(3549):
+    Holder11 := module{}
+    Holder11.Core := import(/Verse.org/Verse)
+assert_semantic_error(3509):
+    Core11b := import("/Verse.org/Verse")
+assert_semantic_error(3502):
+    Core11c := import(/Verse.org/Verse)
+    Keep11c():void =
+        Alias := Core11c
+-->
 <!-- 11 -->
 ```verse
 # using: members are available directly
@@ -488,6 +536,16 @@ members into scope.
 Note that `import` only works with module paths. Attempting to import
 a path that resolves to a class or other non-module definition is an
 error.
+
+The definition itself has only one form, a bare name on the left and
+`import` of a path on the right. The alias cannot be given a type
+annotation, since there is no type a module could have, and it cannot be
+defined under a qualified name. The argument must be written as a path:
+a string holding the same characters, `import("/Verse.org/Random")`, is
+not a path and is rejected. And because a module is not a value, the
+alias can be used only where a module name can, in front of a dot, in a
+`using`, or as a qualifier. Assigning it to a variable or passing it to a
+function is an error.
 
 ### Scope and Visibility
 
@@ -546,6 +604,52 @@ Total()<computes>:int = melee.Bonus + spell.Bonus
 Total() = 5
 -->
 
+The same clash can arise between two different kinds of thing. A package
+whose path is `/A/B` contributes a module named `B` to `/A`, and if
+another module in scope defines a constant named `B`, the bare name is
+ambiguous even though only one of the two could possibly be meant in an
+expression. The compiler does not guess. A path qualifier in front of the
+name says which module the definition is taken from:
+
+<!--versetest
+assert_semantic_error(3588):
+    vpackage(P0, /A/B):
+        snippet:
+            X<public>:int = 1
+    vpackage(P1, /X):
+        snippet:
+            B<public>:int = 3
+    vpackage(P2, /Q, ?Dependencies:=(P0, P1)):
+        snippet:
+            using { /A }
+            using { /X }
+            F():int = B + 1
+assert_valid:
+    vpackage(P0, /A/B):
+        snippet:
+            X<public>:int = 1
+    vpackage(P1, /X):
+        snippet:
+            B<public>:int = 3
+    vpackage(P2, /Q, ?Dependencies:=(P0, P1)):
+        snippet:
+            using { /A }
+            using { /X }
+            F():int = (/X:)B + 1
+<#
+-->
+<!-- 14 -->
+```verse
+# One package lives at /A/B, so /A contains a module named B.
+# Another, at /X, defines B<public>:int = 3.
+using { /A }
+using { /X }
+
+# F():int = B + 1        # ERROR: B is the module /A/B or the constant in /X
+F():int = (/X:)B + 1     # the qualifier selects the constant
+```
+<!-- #> -->
+
 ### Qualified Names
 
 After importing, you can refer to module contents using qualified
@@ -558,7 +662,7 @@ from different modules, or when you want to explicitly specify the
 scope of an identifier, use a qualified access expression using
 parentheses and a colon:
 
-<!-- 14 -->
+<!-- 15 -->
 ```verse
 audio := module:
     Volume<public>:int = 5
@@ -623,7 +727,7 @@ Use `weak_map(session, t)` for variables that persist for the duration of a game
 session := class<unique>{}
 GetSession()<transacts>:session = session{}
 -->
-<!-- 15 -->
+<!-- 16 -->
 ```verse
 var GlobalCounter:weak_map(session, int) = map{}
 
@@ -647,7 +751,7 @@ SavePlayerProgress(Player:player, NewData:player_data)<decides>:void =
     set PlayerSaveData[Player] = NewData
 <#
 -->
-<!-- 16 -->
+<!-- 17 -->
 ```verse
 var PlayerSaveData:weak_map(player, player_data) = map{}
 
@@ -661,6 +765,65 @@ SavePlayerProgress(Player:player, NewData:player_data)<decides>:void =
 ```
 <!-- #> -->
 
+Like a mutable field of a class, a module-scoped `var` can give reading
+and writing different access levels, with the write level on `var` and
+the read level on the name (see
+[Separating Read and Write Access](12_access.md#separating-read-and-write-access)).
+This is the natural shape for state that other modules may inspect but
+only its owner may change:
+
+<!--versetest
+assert_semantic_error<depends_on_library>(3594):
+    using { /Verse.org/Tests/VerseTestScriptCmd }
+    var<private> Points17<internal>:weak_map(persistent_key, int) = map{}
+assert_semantic_error<depends_on_library>(3594):
+    using { /Verse.org/Tests/VerseTestScriptCmd }
+    var<protected> Points17b<internal>:weak_map(persistent_key, int) = map{}
+assert_semantic_error<depends_on_library>(3594):
+    using { /Verse.org/Tests/VerseTestScriptCmd }
+    var Points17c<private>:weak_map(persistent_key, int) = map{}
+assert_semantic_error<depends_on_library>(3509):
+    using { /Verse.org/Tests/VerseTestScriptCmd }
+    board17 := module:
+        var<internal> Points<public>:weak_map(persistent_key, int) = map{}
+    Intrude17(Key:persistent_key)<transacts><decides>:void =
+        set board17.Points[Key] = 1
+assert_semantic_error(3502):
+    var ByNumber17:weak_map(int, int) = map{}
+assert_semantic_error(3502):
+    var ByName17:weak_map(string, int) = map{}
+assert_semantic_error(3502):
+    tag17 := struct<persistable>{}
+    var ByTag17:weak_map(tag17, int) = map{}
+-->
+<!-- 18 -->
+```verse
+scoreboard := module:
+    # Any module may read the map, only scoreboard may write it
+    var<internal> Points<public>:weak_map(persistent_key, int) = map{}
+
+    Award<public>(Key:persistent_key, Amount:int)<transacts><decides>:void =
+        set Points[Key] = Amount
+
+# Reading from outside the module is allowed
+Peek(Key:persistent_key)<transacts><decides>:int = scoreboard.Points[Key]
+```
+
+The example uses `persistent_key`, the key type available outside a
+Fortnite island, where a project would write `player` or `session`. An
+assignment to `scoreboard.Points` from outside the module is rejected.
+
+Only the access levels that make sense for a module are accepted here:
+`<public>`, `<internal>`, `<scoped{...}>` and, in Epic's own code,
+`<epic_internal>`. `<private>` and `<protected>` describe a relationship
+to a class and its subclasses, which a module-scoped variable does not
+have, so either one is an error on the variable or on its `var`.
+
+The key type of a module-scoped `weak_map` must be a class. A map keyed
+by `int`, by `string` or by a struct is rejected, because the map's
+entries live exactly as long as their keys do, and only an object has a
+lifetime for an entry to be tied to.
+
 ## Metaverse and Publishing
 
 When you publish a module to the Metaverse, the module path becomes
@@ -671,7 +834,7 @@ compatibility.
 The following example of shows how evolution works:
 
 <!--NoCompile-->
-<!-- 17 -->
+<!-- 19 -->
 ```verse
 # Initial publication
 Thing<public>:rational = 1/3
@@ -683,6 +846,83 @@ Thing<public>:int = 20
 # Invalid updates: removing the member, or changing to an
 # incompatible type such as Thing<public>:string = "hello"
 ```
+
+### Root Module Scopes
+
+Everything a package defines sits inside the package's root module, the
+module named by the package's Verse path. By default that module is
+public, so any other package that depends on yours can import it and use
+whatever you marked `<public>`. A package can instead declare *root module
+scopes*, a list of module paths, and then its root module is accessible
+only from inside those modules. This is a setting of the package rather
+than anything written in a `.verse` file, and it works like a `<scoped>`
+specifier applied to the whole package: a project can share code freely
+among the packages under its own path, or under its whole domain, while
+packages published by anyone else cannot reach it at all.
+
+!!! note "Available from Fortnite 44.10"
+    Before 44.10 a root module was always public. A package uploaded
+    before 44.10 is not checked against the scopes declared by other
+    packages that share its root module.
+
+From outside the listed modules, the `using` of the package is itself an
+access error, and so is each use of one of its definitions. Inside them
+the usual rules apply unchanged, which means `<internal>` definitions
+stay internal to the package and a definition that is `<scoped>` to some
+other module is still limited to that module. Two mistakes in the setting
+are reported when the project is built. Every path in the list must name
+a module that exists, and when several packages contribute to the same
+root module they must all declare the same scopes, since a module cannot
+be public according to one of its parts and restricted according to
+another.
+
+<!--versetest
+assert_valid:
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+    vpackage(B, /TeamX.com/ProjX/B, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            Double<public>()<computes>:int = GetValue() * 2
+assert_semantic_error(3593, 3593):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")):
+        snippet:
+            GetValue<public>()<computes>:int = 42
+    vpackage(A, /TeamY.com/A, ?Dependencies:=(C)):
+        snippet:
+            using { /TeamX.com/ProjX/C }
+            Double<public>()<computes>:int = GetValue() * 2
+assert_semantic_error(3704):
+    vpackage(C, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamZ.com")) { snippet {} }
+assert_semantic_error(3705):
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C) { snippet {} }
+assert_semantic_error(3705):
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?UploadedAtFNVersion:=4410) { snippet {} }
+assert_valid:
+    vpackage(C0, /TeamX.com/ProjX/C, ?RootModuleScopes:=("/TeamX.com")) { snippet {} }
+    vpackage(C1, /TeamX.com/ProjX/C, ?UploadedAtFNVersion:=4400) { snippet {} }
+<#
+-->
+<!-- 20 -->
+```verse
+# The package /TeamX.com/ProjX/C declares the root module scope /TeamX.com
+# and defines GetValue<public>()<computes>:int = 42.
+
+# In /TeamX.com/ProjX/B, which is inside the scope:
+using { /TeamX.com/ProjX/C }
+Double<public>()<computes>:int = GetValue() * 2
+
+# In /TeamY.com/A, which is not:
+using { /TeamX.com/ProjX/C }                       # ERROR 3593
+Double<public>()<computes>:int = GetValue() * 2    # ERROR 3593
+```
+<!-- #> -->
+
+A scope path that names no module is error 3704, and packages that share
+a root module but disagree about its scopes are error 3705.
 
 ## Local Qualifiers
 
@@ -701,7 +941,7 @@ assert_semantic_error(3588, 3532):
             ShadowX:float = 0.0
             ShadowX
 -->
-<!-- 18 -->
+<!-- 21 -->
 ```verse
 ExternalModule := module:
     # ShadowX is added after your code is published
@@ -726,7 +966,7 @@ The qualifier applies to function parameters, data definitions in a
 function body, `for` loop variables, `if` conditions, block scopes and
 class blocks:
 
-<!-- 19 -->
+<!-- 22 -->
 ```verse
 qualifiers := module:
     # Parameters and function body data definitions
@@ -772,7 +1012,7 @@ assert_semantic_error(3532):
             (local:)X:float = 5.5
         (local:)X
 -->
-<!-- 20 -->
+<!-- 23 -->
 ```verse
 Scale((local:)X:int)<computes>:int =
     block:
@@ -818,7 +1058,7 @@ package path, and function parameters and local variables are marked
 with `(local:)`:
 
 <!--NoCompile-->
-<!-- 21 -->
+<!-- 24 -->
 ```verse
 # What you write:
 ProcessValue(Input:int, Multiplier:int):int =
@@ -837,7 +1077,7 @@ library path `/Verse.org/Verse`.
 Members within classes, interfaces, or modules get qualified with their container's path:
 
 <!--NoCompile-->
-<!-- 22 -->
+<!-- 25 -->
 ```verse
 # What you write:
 player_class := class:
@@ -877,7 +1117,7 @@ When you write `X:int`, the compiler expands it to `X:(/Verse.org/Verse:)int`, m
 Here's a more realistic example showing how qualification would work across multiple scopes:
 
 <!--NoCompile-->
-<!-- 23 -->
+<!-- 26 -->
 ```verse
 # What you write:
 GameSystem := module:
@@ -918,7 +1158,7 @@ assert_semantic_error(3532):
         Thing24 := module:
             Potato := module{}
 -->
-<!-- 24 -->
+<!-- 27 -->
 ```verse
 Thing := module:
     Potato<public> := module:
@@ -938,7 +1178,7 @@ Even with automatic qualification, nested definitions cannot shadow outer defini
 When you import modules with `using`, the compiler still qualifies all identifiers, but it can resolve unqualified names to the imported modules:
 
 <!-- NoCompile-->
-<!-- 25 -->
+<!-- 28 -->
 ```verse
 # What you write:
 using { /Verse.org/Random }
@@ -990,7 +1230,7 @@ explicitly qualify them using the qualified access syntax
 `(qualifier:)identifier`. This is useful when you want to override
 automatic resolution or make your intent explicit:
 
-<!-- 26 -->
+<!-- 29 -->
 ```verse
 GameSystem := module:
     Value<public>:int = 100
@@ -1014,6 +1254,46 @@ Explicit qualification is particularly valuable when:
 - Overriding shadowing behavior
 - Working with dynamic or computed qualifiers
 
+A qualifier answers the question of which scope a name was defined in, so
+it applies only to names that have a defining scope. The special
+identifiers `Self`, `super`, `true` and `false` belong to the language
+rather than to any class or module, and writing `(my_class:)Self` or
+`(super:)Self` is an error. The `local` qualifier cannot be qualified
+either: `((my_class:)local:)X` is rejected, because `local` is not a
+member of anything.
+
+<!--versetest
+assert_semantic_error(3552):
+    probe27 := class:
+        Me():probe27 = (probe27:)Self
+assert_semantic_error(3552):
+    probe27b := class:
+        Yes():logic = (probe27b:)true
+assert_semantic_error(3654, 3612):
+    probe27c := class{}
+    Run27c():void =
+        X:int = 1
+        Y := ((probe27c:)local:)X
+-->
+<!-- 30 -->
+```verse
+probe := class:
+    Value<public>:int = 1
+
+    # A member can be qualified by its class
+    Read<public>():int = (probe:)Value
+
+    # Me():probe = (probe:)Self      # ERROR: Self has no qualifier
+    # Yes():logic = (probe:)true     # ERROR: neither do true and false
+
+Scale(X:int):int =
+    (local:)X * 2
+    # ((probe:)local:)X              # ERROR: local cannot itself be qualified
+
+probe{}.Read() = 1
+Scale(4) = 8
+```
+
 ## Local Scope Using
 
 While module-level `using` imports modules by their paths, Verse also
@@ -1026,7 +1306,7 @@ Local scope `using` takes a local variable or parameter identifier
 (not a module path) and makes its members accessible without explicit
 qualification:
 
-<!-- 27 -->
+<!-- 31 -->
 ```verse
 entity := class:
     Name<public>:string = "Entity"
@@ -1053,13 +1333,16 @@ Goblin.Health = 80
 
 The `using{E}` expression makes all members of `E` accessible without
 the `E.` prefix within the current scope, and it works just as well
-with a variable defined in the same function as with a parameter.
+with a variable defined in the same function as with a parameter. The
+one requirement is that the name cannot be reassigned: a local declared
+with `var` is not accepted, and neither is an expression that is not a
+plain identifier, as described under [Using a Value](#using-a-value).
 
 ### Block Scoping
 
 The `using` scope is limited to the block where it appears and any nested blocks:
 
-<!-- 28 -->
+<!-- 32 -->
 ```verse
 record := class:
     Value<public>:int = 7
@@ -1102,7 +1385,7 @@ assert_semantic_error(3506):
             Value
         Value
 -->
-<!-- 29 -->
+<!-- 33 -->
 ```verse
 ProcessData(Data:record)<computes>:int =
     # Value        # ERROR: inference is not retroactive
@@ -1135,7 +1418,7 @@ assert_semantic_error(3588):
         using{E}
         Health
 -->
-<!-- 30 -->
+<!-- 34 -->
 ```verse
 player_stats := class:
     Health<public>:int = 100
@@ -1167,7 +1450,7 @@ When members exist in multiple `using` contexts, you must explicitly qualify to 
 
 Local `using` works with mutable fields through the `set` keyword:
 
-<!-- 31 -->
+<!-- 35 -->
 ```verse
 config := class:
     var Volume<public>:float = 1.0
@@ -1201,8 +1484,28 @@ The path may simply be wrong. Double-check the module path in your
 <!--versetest
 assert_semantic_error(3587):
     using { /verse.org/random }
+assert_semantic_error(3507, 3507):
+    vpackage(Library, /Library, ?Scope:=InternalUser):
+        snippet:
+            token<public> := class{}
+    vpackage(Game, /Game, ?Scope:=InternalUser):
+        snippet:
+            using { /Library }
+            Held:?token = false
+assert_valid:
+    vpackage(Library, /Library, ?Scope:=InternalUser):
+        snippet:
+            token<public> := class{}
+    vpackage(Game, /Game, ?Scope:=InternalUser, ?Dependencies:=("Library")):
+        snippet:
+            using { /Library }
+            Held:?token = false
+assert_semantic_error(3504):
+    vpackage(Game, /Game, ?Dependencies:=("NoSuchPackage")):
+        snippet:
+            Held:int = 1
 -->
-<!-- 32 -->
+<!-- 36 -->
 ```verse
 roller := module:
     # using { /verse.org/random }  # ERROR: module not found
@@ -1222,6 +1525,16 @@ Finally, the file location may not match the module structure. If you
 have a folder named `PlayerSystems`, all files in that folder are part
 of the `PlayerSystems` module.
 
+A related error appears when the path is right and the module exists,
+but it belongs to a package that yours has not declared as a dependency.
+A package may use only the definitions of the packages it depends on.
+Without the dependency the compiler reports that the definition is not
+from a dependent package, once for the path in the `using` and again for
+each definition you go on to use from it. The fix is in the project's
+dependency list, not in the code. If the dependency list itself names a
+package that no project provides, that is reported as an unknown package
+dependency before any of the code is examined.
+
 ### Access Denied Errors
 
 You can't access a member of an imported module. Members without the
@@ -1231,8 +1544,16 @@ defining module can see them:
 <!--versetest
 assert_semantic_error(3506):
     Y:int = ModuleA.SecretValue
+assert_semantic_error(3593):
+    vpackage(Proj, /owner@example.com/proj):
+        snippet:
+            hidden<internal> := module:
+                inner<public> := module{}
+    vpackage(Consumer, /owner@example.com/consumer, ?Dependencies:=("Proj")):
+        snippet:
+            using { /owner@example.com/proj/hidden/inner }
 -->
-<!-- 33 -->
+<!-- 37 -->
 ```verse
 ModuleA := module:
     SecretValue:int = 42            # internal by default
@@ -1249,6 +1570,12 @@ ModuleA.PublicValue = 100
 The same applies inside classes: `<private>` and `<protected>` members
 are not accessible outside their defining scope, while `<public>` ones
 are.
+
+Access is checked along the whole of a path, not just at its end. To
+import a nested module you must be allowed to see every module on the way
+to it, so a `<public>` module inside an internal one cannot be imported
+from another package, however it is spelled. Writing the full path in one
+`using` does not get around the internal module in the middle.
 
 ### Circular Dependency Errors
 
@@ -1275,6 +1602,14 @@ three common causes.
 1. **Wrong type used**: Ensure you are using `weak_map(player, t)` for player persistence.
 2. **Type not persistable**: Check that your custom types have the `<persistable>` specifier.
 3. **Initialization timing**: Make sure you are initializing persistent data at the right time in the game lifecycle.
+
+If the compiler rejects the variables themselves, check how many the
+package declares. The number of persistent `weak_map` variables in a
+package is limited, and most of them are expected to hold a class rather
+than a bare value; see
+[Limits on Persistent Variables](17_persistable.md#limits-on-persistent-variables).
+Gathering related values into the fields of one persistable class, which
+may now also be organised with inheritance, usually resolves it.
 
 ### Local Qualifier Conflicts
 
