@@ -249,7 +249,7 @@ Curly braces must be escaped (`"\{ \}"`) to appear as literal characters in stri
 Source files are themselves UTF-8, and a string literal holds exactly the bytes that were typed. Characters that need three or four code units, such as `€` and most emoji, are accepted in string literals, in character literals and in comments, and each contributes all of its code units to the string. A source file may also begin with a UTF-8 byte order mark, which some editors add; the compiler skips it.
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 70 -->
 ```verse
 "é".Length = 2      # two code units
 "€".Length = 3      # three code units
@@ -259,7 +259,7 @@ Source files are themselves UTF-8, and a string literal holds exactly the bytes 
 String-array equivalence:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 13 -->
 ```verse
 "abc" = array{'a', 'b', 'c'}
 "" = array{}
@@ -268,7 +268,7 @@ String-array equivalence:
 The compiler removes comments from strings:
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 14 -->
 ```verse
 Text := "abc<#comment#>def"
 Text = "abcdef"
@@ -283,7 +283,7 @@ query operator `?` or in comparisons:
 StartGame():void = {}
 ShowResults():void = {}
 -->
-<!-- 16 -->
+<!-- 15 -->
 ```verse
 IsReady := true
 IsComplete := false
@@ -303,7 +303,7 @@ Optional:?int = option{1}
 X:int = 1
 Y:int = 1
 -->
-<!-- 17 -->
+<!-- 16 -->
 ```verse
 Success := logic{Operation[]}        # True if succeeds, false if fails
 HasValue := logic{Optional?}         # True if optional has value
@@ -320,7 +320,7 @@ assert_semantic_error(3513, 3547):
 assert_semantic_error(3660):
     Bad18b := logic{}
 -->
-<!-- 18 -->
+<!-- 17 -->
 ```verse
 # ERROR: logic{0} has no decides effect
 # ERROR: logic{} is empty
@@ -334,7 +334,7 @@ Multiple expressions inside `logic{}` can be separated by semicolons or commas (
 Path literals identify modules and packages using a hierarchical naming scheme:
 
 <!--NoCompile-->
-<!-- 19 -->
+<!-- 18 -->
 ```verse
 /Verse.org/Verse                    # Standard library path
 /YourGame/Player/Inventory          # Custom module path
@@ -373,7 +373,7 @@ assert_semantic_error(3514):
     UnderscoreName()<computes>:void =
         _ := 3
 -->
-<!-- 20 -->
+<!-- 19 -->
 ```verse
 int               # Reference to the int type
 GetValue          # Reference to a function
@@ -405,7 +405,7 @@ classes and fields:
 <!--versetest
 assert_syntax_error(3100){"a'b'c'(X:int):int = X"}
 -->
-<!-- 21 -->
+<!-- 20 -->
 ```verse
 _'~'(Value:int):int = -Value - 1        # a function
 (Value:int)._'~'():int = -Value - 1     # an extension method
@@ -444,7 +444,7 @@ Y:int = 10
 Positive:string = "positive"
 Negative:string = "negative"
 -->
-<!-- 22 -->
+<!-- 21 -->
 ```verse
 (A + B) * C = 9   # Group addition before multiplication: (1+2)*3, not 1+(2*3)
 if (X > 0 and Y > 0) then Positive else Negative
@@ -472,7 +472,7 @@ assert_syntax_error(3100){"1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1
 assert_valid_syntax{"(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"}
 assert_syntax_error(3100){"((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))"}
 -->
-<!-- 23 -->
+<!-- 71 -->
 ```verse
 # Total := 1 + 1 + 1 + ... + 1    # Error 3100 once the chain has 100 operators
 
@@ -492,7 +492,7 @@ commas. Tuples themselves are accessed using function-call syntax with
 a single integer argument:
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 22 -->
 ```verse
 Point := (10, 20)           # Two-element tuple
 Mixed := (1, "hello", true) # Mixed-type tuple
@@ -503,7 +503,7 @@ Point(1) = 20               # Access second element
 Write tuple types as follows:
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 23 -->
 ```verse
 Pair:tuple(int,int) = (10, 20)
 Record:tuple(int,string,logic) = (42, "hello", true)
@@ -530,7 +530,7 @@ shapes := module:
 point := struct{X:float, Y:float}
 hero := class{Name:string, Position:point}
 -->
-<!-- 26 -->
+<!-- 24 -->
 ```verse
 Player := hero{Name := "Ada", Position := point{X := 1.0, Y := 2.0}}
 Player.Name = "Ada"             # Field of a class
@@ -546,7 +546,7 @@ inventory := class{Items:[]item = array{item{}}}
 player := class{Inventory:inventory = inventory{}}
 game := class{Players:[]player = array{player{}}}
 -->
-<!-- 27 -->
+<!-- 25 -->
 ```verse
 Game := game{}
 Game.Players[0].Inventory.Items[0].Name = "Sword"
@@ -564,7 +564,7 @@ Values:[]int = array{1, 2, 3}
 Lookup:[string]int = map{"key" => 42}
 Grid:[][]int = array{array{1, 2}, array{3, 4}}
 -->
-<!-- 28 -->
+<!-- 26 -->
 ```verse
 Values[0] = 1               # Array indexing
 Lookup["key"] = 42          # Map lookup
@@ -577,7 +577,7 @@ functions that may fail (those with the `<decides>` effect). Use regular
 parentheses `Func()` for functions that always succeed. Array
 indexing also uses `[]` because it can fail when the index is out of bounds.
 
-<!-- 29 -->
+<!-- 27 -->
 ```verse
 GetValue()<transacts><decides>:int = 42
 GetData():int = 7
@@ -604,7 +604,7 @@ GetData()<computes>:int = 42
 Transform()<computes>:int = 10
 Combine(X:int, Y:int)<computes><decides>:int = X + Y
 -->
-<!-- 30 -->
+<!-- 28 -->
 ```verse
 Root(16) = 16                       # Single argument
 Larger(5, 10) = 10                  # Multiple arguments
@@ -623,7 +623,7 @@ point := struct{ X:int, Y:int }
 player := struct{Name:string, Level:int, Health:int}
 config := struct { MaxPlayers:int, Difficulty:string, EnablePvP:logic }
 -->
-<!-- 31 -->
+<!-- 29 -->
 ```verse
 point{X:=10, Y:=20}
 player{Name:="Hero", Level:=1, Health:=100}
@@ -646,7 +646,7 @@ player:=struct{ Position:point, Inventory:inventory}
 config:=struct{Difficulty:string}
 game_state:=struct{Player:player, Settings:config}
 -->
-<!-- 32 -->
+<!-- 30 -->
 ```verse
 Game := game_state{
     Player := player{
@@ -676,7 +676,7 @@ ComputeB()<computes>:int=1
 X:int = 5
 Condition:logic = true
 -->
-<!-- 33 -->
+<!-- 31 -->
 ```verse
 Result := if (X > 0) then "positive" else "negative"
 Result = "positive"
@@ -693,7 +693,7 @@ Condition:logic = true
 Value1:int = 42
 Value2:int = 100
 -->
-<!-- 34 -->
+<!-- 32 -->
 ```verse
 # Standard form
 if (Condition?) then Value1 else Value2
@@ -722,7 +722,7 @@ assert_semantic_error(3509):
         var Y:int = 2
         set (if (Flag?) then X else Y) = 3
 -->
-<!-- 35 -->
+<!-- 72 -->
 ```verse
 var Recent:[]int = array{1, 2, 3}
 Fallback:[]int = array{4}
@@ -767,7 +767,7 @@ form iterates over elements:
 Process(Item:int)<computes>:void={}
 Collection:[]int = array{1, 2, 3}
 -->
-<!-- 36 -->
+<!-- 33 -->
 ```verse
 for (Item : Collection) { Process(Item) }
 
@@ -781,7 +781,7 @@ of a `Map`, indices are not limited to integers:
 <!--versetest
 Collection:[]int = array{1, 2, 3}
 -->
-<!-- 37 -->
+<!-- 34 -->
 ```verse
 for (Index -> Item : Collection) {
     Print("Item at {Index} is {Item}")
@@ -803,7 +803,7 @@ GetNext()<computes>:int=1
 Done(Value:int)<computes><decides>:void={}
 Process(Value:int)<computes>:void={}
 -->
-<!-- 38 -->
+<!-- 35 -->
 ```verse
 loop {
     Value := GetNext()
@@ -817,7 +817,7 @@ The loop construct can use indented syntax for clarity.
 A loop expression produces a value of type `true`, regardless of what
 expressions appear in its body. This value has no practical use—loops are typically used for their side effects rather than their return value.
 
-<!-- 39 -->
+<!-- 36 -->
 ```verse
 var Count:int = 0
 
@@ -840,7 +840,7 @@ color := enum:
     Other
 Color:color = color.Red
 -->
-<!-- 40 -->
+<!-- 37 -->
 ```verse
 Description := case(Color) {
     color.Red => "Danger",
@@ -876,7 +876,7 @@ assert_semantic_error(3617):
     ComputedString(Name:string)<transacts>:int =
         case(Name) { "a" + "b" => 1, _ => 2 }
 -->
-<!-- 41 -->
+<!-- 73 -->
 ```verse
 Level:int = 2
 Two:int = 2
@@ -908,7 +908,7 @@ identifiers. The `:=` operator creates immutable bindings, while `set
 =` performs mutable assignment:
 
 <!--versetest-->
-<!-- 42 -->
+<!-- 38 -->
 ```verse
 X := 42           # Immutable binding
 Y := X * 2        # Binding to computed value
@@ -954,7 +954,7 @@ assert:
     Settings:options = config{}
 <#
 -->
-<!-- 43 -->
+<!-- 74 -->
 ```verse
 # options := config := class{}   # Error 3552: a definition cannot be an alias's value
 
@@ -966,7 +966,7 @@ options := config
 Compound assignments provide shorthand for common update patterns:
 
 <!--versetest-->
-<!-- 44 -->
+<!-- 39 -->
 ```verse
 var Total:int = 3
 set Total += 1        # Equivalent to: set Total = Total + 1
@@ -976,7 +976,7 @@ Total = 8
 
 Compound assignment operators evaluate the left-hand side expression only once, which is observable when the expression has side effects:
 
-<!-- 45 -->
+<!-- 40 -->
 ```verse
 var Values:[]int = array{10, 20, 30}
 var Index:int = 0
@@ -1009,7 +1009,7 @@ directly in for loop iteration clauses, where they must be bound with
 expressions:
 
 <!--versetest-->
-<!-- 46 -->
+<!-- 41 -->
 ```verse
 Count := 4
 Squares := for (I := 1..Count - 1) { I * I }
@@ -1037,7 +1037,7 @@ Wait()<computes>:void = {}
 X:int = 5
 Y:int = 10
 -->
-<!-- 47 -->
+<!-- 42 -->
 ```verse
 if (X > 0 and Y > 0) then Quadrant()
 Chosen := logic{Validated? or UseDefault[]}
@@ -1052,7 +1052,7 @@ mathematical logic conventions, the `logic{}` expression turns success
 or failure into a value:
 
 <!--versetest-->
-<!-- 48 -->
+<!-- 43 -->
 ```verse
 # Evaluates as: (true and true) or (false and false)
 Grouped := logic{true? and true? or false? and false?}
@@ -1072,7 +1072,7 @@ assert_semantic_error(3506, 3506):
         if ((X := Pair[0]) and (Y := Pair[1])):
             Z := X + Y
 -->
-<!-- 49 -->
+<!-- 44 -->
 ```verse
 Pair:[]int = array{10, 20}
 
@@ -1099,7 +1099,7 @@ Maximum:int = 100
 A:int = 5
 B:int = 10
 -->
-<!-- 50 -->
+<!-- 45 -->
 ```verse
 if (0 <= Value <= 100) then InRange()
 IsValid := logic{X > Minimum and X < Maximum}
@@ -1116,7 +1116,7 @@ comparison succeeds, and together with the right-to-left grouping this
 makes a comparison chain check all adjacent pairs.
 
 <!--versetest-->
-<!-- 51 -->
+<!-- 46 -->
 ```verse
 Left := 0 < 10
 Left = 0                  # A comparison returns its left operand
@@ -1140,7 +1140,7 @@ directions either means something else or does not parse at all:
 <!--versetest
 assert_syntax_error(3100){"1 < 3 > 2"}
 -->
-<!-- 52 -->
+<!-- 75 -->
 ```verse
 5 >= 3 >= 1          # one direction: checks 5 >= 3 and 3 >= 1
 not 3 > 1 < 2        # mixed: (3 > 1) < 2, which asks whether 3 < 2
@@ -1158,7 +1158,7 @@ A:int = 1
 B:int = 2
 C:int = 3
 -->
-<!-- 53 -->
+<!-- 47 -->
 ```verse
 Result := A + B * C          # Multiplication first
 Result = 7
@@ -1177,7 +1177,7 @@ Y:int = 0
 assert:
     not(Result := X / Y)
 -->
-<!-- 54 -->
+<!-- 48 -->
 ```verse
 if (Result := X / Y):
     Print("Division succeeded")
@@ -1196,7 +1196,7 @@ Value:int = 1
 X:int = 1
 Y:int = 2
 -->
-<!-- 55 -->
+<!-- 49 -->
 ```verse
 Negative := -Value
 Inverted := logic{not Flag?}
@@ -1213,7 +1213,7 @@ fields:
 <!--versetest
 counter := class { var Count:int = 0 }
 -->
-<!-- 56 -->
+<!-- 50 -->
 ```verse
 var Health:int = 0
 var Slots:[]int = array{0, 0}
@@ -1234,7 +1234,7 @@ Set expressions are themselves expressions that **return the value being
 assigned** (the right-hand side). For example, `set Obj.Field = Value`
 returns `Value`, not `Obj`. This allows chaining assignments:
 
-<!-- 57 -->
+<!-- 51 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -1254,7 +1254,7 @@ A compound assignment is an expression as well. Its value is the new
 value of the target, not the right-hand side that was combined into it:
 
 <!--versetest-->
-<!-- 58 -->
+<!-- 76 -->
 ```verse
 var N:int = 1
 (set N += 2) = 3                    # the updated N, not the 2 that was added
@@ -1296,7 +1296,7 @@ assert_semantic_error(3682):
                     Y := set X
                     Y
 -->
-<!-- 59 -->
+<!-- 77 -->
 ```verse
 var X:int = 3
 # Y := set X      # Error 3682: set cannot appear on its own
@@ -1312,7 +1312,7 @@ inventory := class{var Items:[]item = array{item{}}}
 player := class{Inventory:inventory = inventory{}}
 game := class{Players:[]player = array{player{}}}
 -->
-<!-- 60 -->
+<!-- 52 -->
 ```verse
 Game := game{}
 set Game.Players[0].Inventory.Items[0] = item{Name := "Axe"}
@@ -1332,7 +1332,7 @@ Semicolons within parentheses create *sequences*: they evaluate expressions in o
 assert_semantic_error(3560, 3547):
     Result49 := 1; 2
 -->
-<!-- 61 -->
+<!-- 53 -->
 ```verse
 Sequence := (1; 2; 3)     # Evaluates 1, then 2, then 3
 Sequence = 3              # And returns the last one
@@ -1345,7 +1345,7 @@ Commas within parentheses create *tuples*: they group multiple values into a sin
 assert_semantic_error(3560, 3547):
     Result50 := 1, 2
 -->
-<!-- 62 -->
+<!-- 54 -->
 ```verse
 Tuple := (1, 2, 3)        # Creates a tuple of three elements
 Tuple = (1, 2, 3)         # Type is tuple(int, int, int)
@@ -1360,7 +1360,7 @@ comparing parenthesized expressions, and it applies to function return
 values as well:
 
 <!--versetest-->
-<!-- 63 -->
+<!-- 55 -->
 ```verse
 GetInt():int = (1.0; 2)                    # Sequence: returns 2 (int)
 GetTuple():tuple(float, int) = (1.0, 2)    # Tuple: returns (1.0, 2)
@@ -1377,7 +1377,7 @@ Process(X:int)<computes>:void={}
 LogEvent(S:string)<computes>:int=1
 MultiplyByTen(X:int)<computes>:int = X * 10
 -->
-<!-- 64 -->
+<!-- 56 -->
 ```verse
 Process(LogEvent("called"); 42)   # Logs "called", then calls Process(42)
 
@@ -1390,7 +1390,7 @@ Commas separate distinct arguments in the standard way:
 <!--versetest
 Add(A:int, B:int)<computes>:int = A + B
 -->
-<!-- 65 -->
+<!-- 57 -->
 ```verse
 Sum := Add(10, 20)                # Two separate arguments
 Sum = 30
@@ -1402,7 +1402,7 @@ Semicolons are *not allowed* in parameter lists - you must use commas:
 assert_semantic_error(3540):
     InvalidFunc(A:int; B:int):void = {}
 -->
-<!-- 66 -->
+<!-- 58 -->
 ```verse
 ValidFunc(A:int, B:int):void = {}     # VALID: comma-separated parameters
 # InvalidFunc(A:int; B:int):void = {} # ERROR: semicolon in parameters
@@ -1413,7 +1413,7 @@ ValidFunc(A:int, B:int):void = {}     # VALID: comma-separated parameters
 Within block expressions (braces), semicolons and commas are interchangeable as separators between definitions:
 
 <!--versetest-->
-<!-- 67 -->
+<!-- 59 -->
 ```verse
 # In block scope, all three separators work:
 block:
@@ -1431,7 +1431,7 @@ In `logic{}` constructor - both semicolons and commas work, but with
 different semantics based on the construct's behavior:
 
 <!--versetest-->
-<!-- 68 -->
+<!-- 60 -->
 ```verse
 # Both evaluate all expressions and return logic value
 Result1 := logic{true?; true?}    # Sequence of queries
@@ -1442,7 +1442,7 @@ Result1 = Result2
 In `option{}` constructor - follows the standard sequence vs tuple rule:
 
 <!--versetest-->
-<!-- 69 -->
+<!-- 61 -->
 ```verse
 Option1 := option{1; 2}?          # Semicolon: sequence, wraps last value
 Option1 = 2
@@ -1461,7 +1461,7 @@ assert_semantic_error(3552, 3509, 3509):
     MixedClauses()<computes>:void =
         Vals := for (X := 1..3, X <> 2; X <> 3) { X }
 -->
-<!-- 70 -->
+<!-- 62 -->
 ```verse
 Odd := for (X := 1..3; X <> 2) { X }    # Semicolon separates iteration from filter
 Odd = array{1, 3}
@@ -1477,7 +1477,7 @@ semicolons (but not mixed):
 assert_semantic_error(3547):
     MixedArray61 := array{1, 2; 3}
 -->
-<!-- 71 -->
+<!-- 63 -->
 ```verse
 CommaArray := array{1, 2, 3}       # Commas work
 SemiArray := array{1; 2; 3}        # Semicolons also work
@@ -1491,7 +1491,7 @@ separators in compound expressions and blocks. Newlines behave like
 semicolons - they create sequences:
 
 <!--versetest-->
-<!-- 72 -->
+<!-- 64 -->
 ```verse
 Lines := (
     1
@@ -1511,7 +1511,7 @@ value of its last sub-expression:
 ComputeIntermediate()<computes>:int=3
 CalculateAdjustment(Base:int)<computes>:int=3
 -->
-<!-- 73 -->
+<!-- 65 -->
 ```verse
 Result := {
     Temp := ComputeIntermediate()
@@ -1524,7 +1524,7 @@ Result = 6
 Compound expressions create new scopes for variables, allowing local bindings that do not affect the enclosing scope:
 
 <!--versetest-->
-<!-- 74 -->
+<!-- 66 -->
 ```verse
 block:
     X := 10    # Local to this block
@@ -1544,7 +1544,7 @@ A:int = 1
 B:int = 2
 C:int = 3
 -->
-<!-- 75 -->
+<!-- 67 -->
 ```verse
 Semi := { A; B; C }   # Semicolon separation (returns C)
 Comma := { A, B, C }  # Comma separation (returns tuple (A, B, C))
@@ -1563,7 +1563,7 @@ Array expressions create array values using the `array` keyword
 followed by elements in braces:
 
 <!--versetest-->
-<!-- 76 -->
+<!-- 68 -->
 ```verse
 NumArray := array{1, 2, 3, 4, 5}
 Empty := array{}
@@ -1574,7 +1574,7 @@ You can also construct arrays using indented syntax for clarity with
 longer lists:
 
 <!--versetest-->
-<!-- 77 -->
+<!-- 69 -->
 ```verse
 Colors := array:
     "red"

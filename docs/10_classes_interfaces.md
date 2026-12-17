@@ -173,7 +173,7 @@ body decides only when it runs relative to the other blocks. It does
 not decide which fields are ready.
 
 <!--versetest-->
-<!-- 008 -->
+<!-- 101 -->
 ```verse
 sized := class:
     block:
@@ -217,7 +217,7 @@ assert_semantic_error(3582):
     priv_bar := class:
         var Foo:priv_foo = PrivMakeFoo()
 -->
-<!-- 009 -->
+<!-- 008 -->
 ```verse
 # ERROR: a field default value may not call MakeFoo
 # bar := class:
@@ -269,7 +269,7 @@ assert_semantic_error(3549):
         X:int = 0
     PathMake(Other:path_box):path_box = path_box{ Other.X := 1 }
 -->
-<!-- 010 -->
+<!-- 009 -->
 ```verse
 rect := class:
     Width:int
@@ -317,7 +317,7 @@ Within class methods, `Self` refers to the current instance:
 <!--versetest
 LogCharacterAction(:character, :string)<computes>:void={}
 -->
-<!-- 011 -->
+<!-- 010 -->
 ```verse
 character := class:
     var Name : string
@@ -341,7 +341,7 @@ Hero.WithTitle("Knight").Title = "Knight"
 You can capture `Self` when creating nested objects:
 
 <!--versetest-->
-<!-- 012 -->
+<!-- 011 -->
 ```verse
 container := class:
     ID:int
@@ -363,7 +363,7 @@ Classes support single inheritance:
 <!--versetest
 vector3:=struct{}
 -->
-<!-- 013 -->
+<!-- 012 -->
 ```verse
 entity := class:
     var Position : vector3 = vector3{}
@@ -448,7 +448,7 @@ assert_semantic_error(3593):
     hidden_derived := class(hidden_base):
         Step<override>():int = 2
 -->
-<!-- 014 -->
+<!-- 102 -->
 ```verse
 base := class:
     Count<private>:int = 1
@@ -489,7 +489,7 @@ reaches the parent's version of the very method being overridden,
 letting the subclass add to that behavior rather than replace it:
 
 <!--versetest-->
-<!-- 015 -->
+<!-- 013 -->
 ```verse
 base := class:
     Describe()<computes>:string = "base"
@@ -523,7 +523,7 @@ assert_semantic_error(3548):
     derived := class(base):
         Parent:type = super
 -->
-<!-- 016 -->
+<!-- 103 -->
 ```verse
 base := class{}
 
@@ -546,7 +546,7 @@ one you are in. When the superclass holds mutable state the two forms
 give different answers:
 
 <!--versetest-->
-<!-- 017 -->
+<!-- 014 -->
 ```verse
 tagged := class:
     var Tag:string = "original"
@@ -588,7 +588,7 @@ based on the actual object type. This means `Self` binds to the
 derived instance even when calling through `(super:)`:
 
 <!--versetest-->
-<!-- 018 -->
+<!-- 015 -->
 ```verse
 base := class:
     # Virtual method that can be overridden
@@ -625,7 +625,7 @@ MoveToward(:?character)<transacts>:void={}
 Patrol()<transacts>:void={}
 ScanForTargets()<transacts>:void={}
 -->
-<!-- 019 -->
+<!-- 016 -->
 ```verse
 entity := class:
     OnUpdate<public>()<transacts>:void = {}  # Default no-op implementation
@@ -675,7 +675,7 @@ assert_semantic_error(3532, 3523, 3532):
     s2 := class(p2):
         Create<override>()<transacts>:b2 = b2{}
 -->
-<!-- 020 -->
+<!-- 017 -->
 ```verse
 base_type := class:
     Name:string
@@ -736,7 +736,7 @@ For simple cases where you just need to set field values, use
 archetype expressions directly:
 
 <!--versetest-->
-<!-- 021 -->
+<!-- 018 -->
 ```verse
 player := class:
     Name:string
@@ -758,7 +758,7 @@ player := class:
 
 MaxLevel:int = 99
 -->
-<!-- 022 -->
+<!-- 019 -->
 ```verse
 MakePlayer<constructor>(InName:string, InLevel:int)<transacts> := player:
     Name := InName
@@ -788,7 +788,7 @@ player := class:
 
 MaxLevel:int = 99
 -->
-<!-- 023 -->
+<!-- 020 -->
 ```verse
 MakeValidPlayer<constructor>(InName:string, InLevel:int)<transacts><decides> := player:
     Name := InName
@@ -820,7 +820,7 @@ assert_semantic_error(3542):
     typed_player := class{}
     MakeTyped<constructor>():typed_player = typed_player{}
 -->
-<!-- 024 -->
+<!-- 104 -->
 ```verse
 registry := class:
     var Count:int = 0
@@ -850,7 +850,7 @@ parameter signatures, allowing flexible object creation:
 <!--versetest
 vector3:=class<final>{ X:float=0.0; Y:float=0.0; Z:float=0.0 }
 -->
-<!-- 025 -->
+<!-- 021 -->
 ```verse
 entity := class:
     Name:string
@@ -920,7 +920,7 @@ assert:
     Hero.Health = 500 and Hero.Name = "Aldric"
 <#
 -->
-<!-- 026 -->
+<!-- 022 -->
 ```verse
 entity := class:
     Name:string
@@ -968,7 +968,7 @@ assert:
     MakeNewPlayer("Aldric").Score = 0
 <#
 -->
-<!-- 027 -->
+<!-- 023 -->
 ```verse
 player := class:
     Name:string
@@ -1033,7 +1033,7 @@ assert_semantic_error(3635):
         vehicle:
             MakeEntity<constructor>()
 -->
-<!-- 028 -->
+<!-- 105 -->
 ```verse
 # ERROR: <constructor> outside an archetype
 # Rock := MakeEntity<constructor>("Rock", 5)
@@ -1079,7 +1079,7 @@ assert:
     Two.X = 8
 <#
 -->
-<!-- 029 -->
+<!-- 106 -->
 ```verse
 foo := class:
     var X:int = 3
@@ -1155,7 +1155,7 @@ assert:
     Journal.Text = "init,block(3)"
 <#
 -->
-<!-- 030 -->
+<!-- 024 -->
 ```verse
 base := class:
     BaseValue:int
@@ -1202,7 +1202,7 @@ assert_semantic_error(3532):
     c := class:
         F(X:int):int = X + 2
 -->
-<!-- 031 -->
+<!-- 025 -->
 ```verse
 # ERROR: the class method shadows the module-level F
 # F(X:int):int = X + 1
@@ -1232,7 +1232,7 @@ assert_semantic_error(3532):
     PrivId():void = {}
     PrivId := module {}
 -->
-<!-- 032 -->
+<!-- 026 -->
 ```verse
 # something := class {}
 # M := module:
@@ -1258,7 +1258,7 @@ To define methods with the same name in different contexts, use
 **qualified names** with the syntax `(ClassName:)MethodName`:
 
 <!--versetest-->
-<!-- 033 -->
+<!-- 027 -->
 ```verse
 # Class with a qualified method of the same name
 c := class:
@@ -1291,7 +1291,7 @@ assert_semantic_error(3518):
         (e58:)F(X:int):int = X + 2
     Ambiguous58(E:e58):int = E.F(10)
 -->
-<!-- 034 -->
+<!-- 028 -->
 ```verse
 c := class<abstract> { F(X:int):int }
 
@@ -1330,7 +1330,7 @@ The `(super:)` qualifier works with qualified method names to call the
 parent class's implementation:
 
 <!--versetest-->
-<!-- 035 -->
+<!-- 029 -->
 ```verse
 i := interface { F(X:int):int }
 
@@ -1359,7 +1359,7 @@ qualifiers disambiguate which interface's method you are implementing:
 
 
 <!--versetest-->
-<!-- 036 -->
+<!-- 030 -->
 ```verse
 i := interface:
     B(X:int):int
@@ -1386,7 +1386,7 @@ leaves the other exactly as its interface defined it, and a qualified
 call still reaches each:
 
 <!--versetest-->
-<!-- 037 -->
+<!-- 107 -->
 ```verse
 walker := interface:
     Speed(Load:int):int = 10 - Load
@@ -1407,7 +1407,7 @@ The same qualifiers untangle deeper hierarchies, where one interface
 inherits from another and redefines a method it has already inherited:
 
 <!--versetest-->
-<!-- 038 -->
+<!-- 031 -->
 ```verse
 i := interface:
     C(X:int):int
@@ -1447,7 +1447,7 @@ assert_semantic_error(3506):
             (Top59.M:)F<public>(X:int):int = X + 10
     Use59():int = (Top59.M:)F(0)
 -->
-<!-- 039 -->
+<!-- 032 -->
 ```verse
 Top := module:
     (Top:)M<public> := module:
@@ -1502,7 +1502,7 @@ assert_semantic_error(3532):
         F(X:int):void =
             I:int = 5
 -->
-<!-- 040 -->
+<!-- 033 -->
 ```verse
 # a := class:
 #     I:int
@@ -1524,7 +1524,7 @@ type, you write one parametric class that accepts a type parameter.
 A parametric class takes one or more type parameters in its definition:
 
 <!--versetest-->
-<!-- 041 -->
+<!-- 034 -->
 ```verse
 # Simple container that holds a single value
 container(t:type) := class:
@@ -1545,7 +1545,7 @@ types. A type parameter is in scope throughout the body, so methods can
 take it as an argument type, return it, and nest it inside other types:
 
 <!--versetest-->
-<!-- 042 -->
+<!-- 035 -->
 ```verse
 optional_container(t:type) := class:
     var MaybeValue:?t = false
@@ -1573,7 +1573,7 @@ Multiple instantiations with the same type arguments produce the same
 type:
 
 <!--versetest-->
-<!-- 043 -->
+<!-- 036 -->
 ```verse
 container(t:type) := class:
     Value:t
@@ -1607,7 +1607,7 @@ assert_semantic_error(3510):
         Value:t
     Mix(A:cont(int)):cont(string) = A
 -->
-<!-- 044 -->
+<!-- 037 -->
 ```verse
 container(t:type) := class:
     Value:t
@@ -1646,7 +1646,7 @@ assert_semantic_error(3699, 3547):
     plain := class{}
     child := class(plain(int)){}
 -->
-<!-- 045 -->
+<!-- 108 -->
 ```verse
 plain := class:
     Value:int = 0
@@ -1669,7 +1669,7 @@ used within the class definition. The four cases below all use this
 pair of classes:
 
 <!--versetest-->
-<!-- 046 -->
+<!-- 038 -->
 ```verse
 entity := class:
     ID:int
@@ -1693,7 +1693,7 @@ entity := class:
 player := class(entity):
     Name:string
 -->
-<!-- 047 -->
+<!-- 039 -->
 ```verse
 producer(t:type) := class:
     Value:t
@@ -1726,7 +1726,7 @@ entity := class:
 player := class(entity):
     Name:string
 -->
-<!-- 048 -->
+<!-- 040 -->
 ```verse
 consumer(t:type) := class:
     Process(Item:t):void = {}  # Accepts t - contravariant position
@@ -1769,7 +1769,7 @@ assert_semantic_error(3509):
         PT:tr(pl) = tr(pl){}
         X:tr(ent) = PT
 -->
-<!-- 049 -->
+<!-- 041 -->
 ```verse
 # Type parameter in both positions, so no variance either way
 transformer(t:type) := class:
@@ -1800,7 +1800,7 @@ entity := class:
 player := class(entity):
     Name:string
 -->
-<!-- 050 -->
+<!-- 042 -->
 ```verse
 # Type parameter not used in the public interface
 container(t:type) := class:
@@ -1831,7 +1831,7 @@ assert_semantic_error(3510):
     F(X:derived(int)):derived(float) = X
 <#
 -->
-<!-- 051 -->
+<!-- 043 -->
 ```verse
 holder(t:type) := interface:
     Value:t                          # covariant use of t
@@ -1859,7 +1859,7 @@ recursion at runtime.
 Here is a generic linked list built as a recursive parametric class:
 
 <!--versetest-->
-<!-- 052 -->
+<!-- 044 -->
 ```verse
 # Linked list node
 list_node(t:type) := class:
@@ -1899,7 +1899,7 @@ assert_semantic_error(3502):
 assert_semantic_error(3502):
     t4(u:type) := subtype(t4(u))
 -->
-<!-- 053 -->
+<!-- 045 -->
 ```verse
 # Invalid: Direct array recursion
 # t(u:type) := []t(u)  # ERROR
@@ -1933,7 +1933,7 @@ parametric type — each `nested_list(t)` contains an array of
 compiler a name to stop at:
 
 <!--versetest-->
-<!-- 054 -->
+<!-- 046 -->
 ```verse
 nested_list(t:type) := class:
     Items:[]nested_list(t)  # OK - wrapped in class
@@ -1961,7 +1961,7 @@ assert_semantic_error(3509):
         Value:t
         Next:?bi_list(u, t)
 -->
-<!-- 055 -->
+<!-- 047 -->
 ```verse
 # Invalid: Type parameter changes
 # my_type(t:type) := class:
@@ -1990,7 +1990,7 @@ assert_semantic_error(3509, 3509):
     priv_t2(t:type) := class:
         Next:?priv_t1(t)
 -->
-<!-- 056 -->
+<!-- 048 -->
 ```verse
 # ERROR: circular dependency the compiler cannot resolve
 # t1(t:type) := class:
@@ -2007,7 +2007,7 @@ Combine them into a single type instead, and tag each node with an
 enum to recover the case distinction the two types were carrying:
 
 <!--versetest-->
-<!-- 057 -->
+<!-- 049 -->
 ```verse
 node_type := enum:
     TypeA
@@ -2034,7 +2034,7 @@ assert_semantic_error(3590):
 assert_semantic_error(3590):
     priv_from_var(t:type) := class(t){}
 -->
-<!-- 058 -->
+<!-- 050 -->
 ```verse
 # ERROR: inheriting from the parametric type being defined
 # t(u:type) := class(t(u)){}
@@ -2055,7 +2055,7 @@ also be parametric, enabling abstract contracts that work with any
 type:
 
 <!--versetest-->
-<!-- 059 -->
+<!-- 051 -->
 ```verse
 # Generic equality interface
 equivalence(t:type, u:type) := interface:
@@ -2092,7 +2092,7 @@ assert_valid:
             store<public>(t:type) := interface:
                 var Current<public>:t
 -->
-<!-- 060 -->
+<!-- 109 -->
 ```verse
 # Valid: a var member in an interface with no type parameters
 counter_ifc := interface:
@@ -2135,7 +2135,7 @@ assert:
     Eq.Equal[5, 5] = 5
 <#
 -->
-<!-- 061 -->
+<!-- 052 -->
 ```verse
 equivalence(t:type, u:type) := interface:
     Equal(Left:t, Right:u)<transacts><decides>:t
@@ -2158,7 +2158,7 @@ Eq.Equal[5, 5] = 5
 Parametric interfaces follow the same variance rules as parametric classes:
 
 <!--versetest-->
-<!-- 062 -->
+<!-- 053 -->
 ```verse
 entity := class:
     ID:int
@@ -2203,7 +2203,7 @@ assert:
     R.Get() = 7
 <#
 -->
-<!-- 063 -->
+<!-- 110 -->
 ```verse
 reader(t:type) := interface:
     Get():t
@@ -2228,7 +2228,7 @@ ones. That matters for casting, because a cast target has to be a
 non-parametric type:
 
 <!--versetest-->
-<!-- 064 -->
+<!-- 054 -->
 ```verse
 generic_handler(t:type) := interface:
     Handle(Item:t):void
@@ -2253,7 +2253,7 @@ if (Handler := int_handler[Base]):
 Interfaces can have multiple type parameters with independent variance:
 
 <!--versetest-->
-<!-- 065 -->
+<!-- 055 -->
 ```verse
 converter_interface(input:type, output:type) := interface:
     Convert(In:input):output
@@ -2297,7 +2297,7 @@ assert_semantic_error(3565):
     eff_plain := class<converges>:
         P:int
 -->
-<!-- 066 -->
+<!-- 056 -->
 ```verse
 # Parametric class with effects
 async_container(t:type) := class<computes>:
@@ -2327,7 +2327,7 @@ construction site, so a function that builds an instance has to declare it
 as well.
 
 <!--versetest-->
-<!-- 067 -->
+<!-- 057 -->
 ```verse
 my_type(t:type) := class<computes>:
     Property:t
@@ -2344,7 +2344,7 @@ CreateInstance().Property = 1
 You can create type aliases that simplify complex parametric type expressions:
 
 <!--versetest-->
-<!-- 068 -->
+<!-- 058 -->
 ```verse
 # Alias for map type
 string_map(t:type) := [string]t
@@ -2368,7 +2368,7 @@ Aliases are not restricted to named types. Function types and tuple types
 can be given names in exactly the same way:
 
 <!--versetest-->
-<!-- 069 -->
+<!-- 059 -->
 ```verse
 # Function type aliases
 transformer(input:type, output:type) := input -> output
@@ -2418,7 +2418,7 @@ assert_semantic_error(3509):
     Bad(X:c_bounded(int)):void = {}
 <#
 -->
-<!-- 070 -->
+<!-- 060 -->
 ```verse
 entity := class{ID:int = 0}
 player := class(entity){}
@@ -2458,7 +2458,7 @@ HandleAsWarrior(Item:component):void =
     dynamic_handler(warrior){}.Handle(Item)
 <#
 -->
-<!-- 071 -->
+<!-- 061 -->
 ```verse
 component := class<castable>{}
 warrior := class(component){Power:int}
@@ -2497,7 +2497,7 @@ better kept where it survives as a value, in a field or a function
 parameter of type `castable_subtype(component)`:
 
 <!--versetest-->
-<!-- 072 -->
+<!-- 111 -->
 ```verse
 component := class{}
 warrior := class(component){Power:int = 5}
@@ -2541,7 +2541,7 @@ assert_semantic_error(3509):
         W.Data = Other
 <#
 -->
-<!-- 073 -->
+<!-- 062 -->
 ```verse
 # The constraint is what makes `=` legal on Data
 wrapper(t:subtype(comparable)) := class:
@@ -2603,7 +2603,7 @@ assert_valid:
         var Uses:int = 0
     Read(C:counted(t) where t:type):t = C.Value
 -->
-<!-- 074 -->
+<!-- 112 -->
 ```verse
 cell(t:type) := class:
     var Value:t
@@ -2661,7 +2661,7 @@ Shop<public> := module:
     Inspect<internal>(B:box(int)):void = {}
 <#
 -->
-<!-- 075 -->
+<!-- 113 -->
 ```verse
 Shop<public> := module:
     box<internal>(t:type) := class{}
@@ -2730,7 +2730,7 @@ assert_semantic_error(3593):
     Break():Vault.secret = Vault.secret{}
 <#
 -->
-<!-- 076 -->
+<!-- 114 -->
 ```verse
 my_internal := internal
 
@@ -2758,7 +2758,7 @@ Classes support fine-grained control over member visibility through
 access specifiers:
 
 <!--versetest-->
-<!-- 077 -->
+<!-- 063 -->
 ```verse
 game_state := class:
     Score<public> : int = 0                    # Anyone can read
@@ -2804,7 +2804,7 @@ assert_semantic_error(3593):
     vault<public> := class<internal>:
         Code<private>:int
 -->
-<!-- 078 -->
+<!-- 115 -->
 ```verse
 # Valid: the private field has a default, so nobody outside has to set it
 vault := class:
@@ -2824,7 +2824,7 @@ The `<concrete>` specifier enforces that all fields have default
 values, allowing construction with an empty archetype:
 
 <!--versetest-->
-<!-- 079 -->
+<!-- 064 -->
 ```verse
 config := class<concrete>:
     MaxPlayers : int = 8
@@ -2857,7 +2857,7 @@ assert_semantic_error(3519):
     thing3 := class<concrete>(has_var) {}
 <#
 -->
-<!-- 080 -->
+<!-- 065 -->
 ```verse
 has_field := interface:
     Field:int
@@ -2902,7 +2902,7 @@ assert_valid:
             account := class(settings):
                 Name:string
 -->
-<!-- 081 -->
+<!-- 116 -->
 ```verse
 settings := class<concrete>:
     Volume:int = 5
@@ -2937,7 +2937,7 @@ assert_semantic_error(3519):
     point := struct<concrete>:
         X:int
 -->
-<!-- 082 -->
+<!-- 117 -->
 ```verse
 Shapes := module:
     shape<public> := class<abstract>:
@@ -2983,7 +2983,7 @@ identity rather than field values.
 Classes marked with `<unique>` compare by identity, not by value:
 
 <!--versetest-->
-<!-- 083 -->
+<!-- 066 -->
 ```verse
 entity := class<unique>:
     Name : string
@@ -3010,7 +3010,7 @@ instances of classes implementing that interface comparable by
 identity:
 
 <!--versetest-->
-<!-- 084 -->
+<!-- 067 -->
 ```verse
 component := interface<unique>:
     Update():void
@@ -3033,7 +3033,7 @@ parent interface is marked `<unique>`, all child interfaces and
 classes implementing those interfaces automatically become comparable:
 
 <!--versetest-->
-<!-- 085 -->
+<!-- 068 -->
 ```verse
 base_component := interface<unique>:
     Update():void
@@ -3056,7 +3056,7 @@ When a class implements multiple interfaces, comparability is
 determined by whether ANY of the inherited interfaces is `<unique>`:
 
 <!--versetest-->
-<!-- 086 -->
+<!-- 069 -->
 ```verse
 updateable := interface:  # Not unique
     Update():void
@@ -3085,7 +3085,7 @@ applies even when the unique class is nested within complex parametric
 types:
 
 <!--versetest-->
-<!-- 087 -->
+<!-- 070 -->
 ```verse
 token := class<unique>:
     ID:int = 0
@@ -3102,7 +3102,7 @@ This behavior extends to `<unique>` instances within arrays,
 optionals, tuples, and maps:
 
 <!--versetest-->
-<!-- 088 -->
+<!-- 071 -->
 ```verse
 item := class<unique>{}
 
@@ -3135,7 +3135,7 @@ The same principle applies when parametric classes contain unique
 instances in their fields:
 
 <!--versetest-->
-<!-- 089 -->
+<!-- 072 -->
 ```verse
 entity := class<unique>{}
 
@@ -3180,7 +3180,7 @@ assert_semantic_error(3532):
     Handle(A:my_unique_interface, B:my_unique_interface):void = {}  # ERROR - ambiguous!
 <#
 -->
-<!-- 090 -->
+<!-- 073 -->
 ```verse
 # Valid: non-unique interface does not conflict with comparable
 regular_interface := interface:
@@ -3215,7 +3215,7 @@ map key has to be `comparable`. The same applies to `<unique>` interfaces,
 so a component registry can be keyed by an interface reference.
 
 <!--versetest-->
-<!-- 091 -->
+<!-- 074 -->
 ```verse
 vector3 := class<final>{X:float = 0.0; Y:float = 0.0; Z:float = 0.0}
 
@@ -3250,7 +3250,7 @@ methods and fields that subclasses inherit. This creates a powerful
 pattern for code reuse and polymorphic behavior.
 
 <!-- versetest-->
-<!-- 092 -->
+<!-- 075 -->
 ```verse
 vehicle := class<abstract>:
       Speed():float             # Abstract method
@@ -3293,7 +3293,7 @@ assert_semantic_error(3509):
         MaxPassengers:int = 1
     VehicleKind:concrete_subtype(vehicle) = vehicle
 -->
-<!-- 093 -->
+<!-- 118 -->
 ```verse
 vehicle := class<abstract>:
     MaxPassengers:int = 1
@@ -3330,7 +3330,7 @@ checking through dynamic casts. You can cast between any such class or
 interface types using the fallible cast syntax `Type[Value]`:
 
 <!--versetest-->
-<!-- 094 -->
+<!-- 076 -->
 ```verse
 # No <castable> needed for basic dynamic casts
 base := class:
@@ -3395,7 +3395,7 @@ assert_valid:
             Take(Kind:castable_subtype(component)):void = {}
             Pass(Kind:subtype(component)):void = Take(Kind)
 -->
-<!-- 095 -->
+<!-- 077 -->
 ```verse
 # TargetType is a castable_subtype, so it can be used as a cast target
 FilterByType(
@@ -3448,7 +3448,7 @@ value is actually an instance of the target type:
 vector3:=class<final>{ X:float=0.0; Y:float=0.0; Z:float=0.0 }
 ToString(:vector3):string=""
 -->
-<!-- 096 -->
+<!-- 078 -->
 ```verse
 # <castable> records that component is meant to be a cast target
 component := class<abstract><castable><allocates>:
@@ -3488,7 +3488,7 @@ physics_component := class<allocates>(component):
 SomeComponent:component=physics_component{}
 UpdatePhysics(:physics_component)<computes>:void={}
 -->
-<!-- 097 -->
+<!-- 079 -->
 ```verse
 GetPhysicsComponent(Comp:component)<computes><decides>:physics_component =
     # Returns physics_component or fails
@@ -3522,7 +3522,7 @@ assert_semantic_error(3509):
         Name:string
     Bad(B:p_base):p_derived = p_derived(B)
 -->
-<!-- 098 -->
+<!-- 080 -->
 ```verse
 base := class:
     ID:int
@@ -3552,7 +3552,7 @@ cast to, exactly as if the property had been inherited, and so can
 every class below an unmarked one:
 
 <!--versetest-->
-<!-- 099 -->
+<!-- 081 -->
 ```verse
 base := class<castable>:
     Value:int
@@ -3618,7 +3618,7 @@ assert:
     not int_boxed[component{}]
 <#
 -->
-<!-- 100 -->
+<!-- 119 -->
 ```verse
 component := class<castable>{}
 
@@ -3669,7 +3669,7 @@ assert_semantic_error(3678):
         if (C2 := container(string)[C]) {}
 <#
 -->
-<!-- 101 -->
+<!-- 082 -->
 ```verse
 # Invalid: parametric classes cannot be castable
 # container(t:type) := class<castable>:  # ERROR
@@ -3690,7 +3690,7 @@ a parametric type can be a cast target, and such classes can be marked
 `<castable>` even though they inherit from parametric types:
 
 <!--versetest-->
-<!-- 102 -->
+<!-- 083 -->
 ```verse
 container(t:type) := class:
     Value:t
@@ -3718,7 +3718,7 @@ class or interface, whether or not it is marked `<castable>`, to enable
 type-safe filtered queries and dynamic type dispatch:
 
 <!--versetest-->
-<!-- 103 -->
+<!-- 084 -->
 ```verse
 entity := class<abstract><unique><castable>:
     # The type argument doubles as the element type of the result
@@ -3765,7 +3765,7 @@ assert_valid:
     vpackage(P0,/Verse.org/VerseTests/Module,?Role:=GeneralCompatConstraint,?Scope:=InternalUser) { snippet { updatable<public> := interface<castable>{} } }
     vpackage(P1,/Verse.org/VerseTests/Module,?Role:=Source                 ,?Scope:=InternalUser) { snippet { updatable<public> := interface{} } }
 -->
-<!-- 104 -->
+<!-- 120 -->
 ```verse
 # Published first as
 #     component<public> := class{}
@@ -3813,7 +3813,7 @@ assert_valid:
             vault<final> := class{}
             strongroom := class(vault){}
 -->
-<!-- 105 -->
+<!-- 121 -->
 ```verse
 # Valid: <final> on the class keyword seals the class
 vault := class<final>:
@@ -3842,7 +3842,7 @@ still the natural choice for a persistable class that is not meant to
 be the root of a hierarchy:
 
 <!--versetest-->
-<!-- 106 -->
+<!-- 085 -->
 ```verse
 player_stats := struct<persistable>{}
 
@@ -3877,7 +3877,7 @@ assert_semantic_error(3568):
     sub2 := class(go2):
         GetName<override>():string = "Sub"
 -->
-<!-- 107 -->
+<!-- 086 -->
 ```verse
 base_entity := class:
     GetName():string = "Entity"
@@ -3902,7 +3902,7 @@ assert_semantic_error(3568):
     G2():void =
         InvalidFoo := foo2{Val := 10}
 -->
-<!-- 108 -->
+<!-- 087 -->
 ```verse
 foo := class<computes>:
     Val<final>:int = 0
@@ -3965,7 +3965,7 @@ assert_semantic_error(3502, 3502):
         Width:int = 8
         Area:int = Width * Width
 -->
-<!-- 109 -->
+<!-- 122 -->
 ```verse
 grid := class:
     Width<final>:int = 8
@@ -3992,7 +3992,7 @@ feature does work in interfaces and in parametric classes, where the
 same conditions apply:
 
 <!--versetest-->
-<!-- 110 -->
+<!-- 123 -->
 ```verse
 sized := interface:
     Width<final>:int = 2
@@ -4015,7 +4015,7 @@ of one instance then share it, while each new instance still gets an
 object of its own:
 
 <!--versetest-->
-<!-- 111 -->
+<!-- 124 -->
 ```verse
 tally := class:
     var Count:int = 0
@@ -4049,7 +4049,7 @@ assert_semantic_error(3568):
         Process<override>():void = {}
         GetID<override>():int = 99
 -->
-<!-- 112 -->
+<!-- 088 -->
 ```verse
 base_behavior := interface:
     # Final method with default implementation
@@ -4088,7 +4088,7 @@ assert_semantic_error(3596):
     final_ifc := interface<final>:
         F():int = 1
 -->
-<!-- 113 -->
+<!-- 089 -->
 ```verse
 base := interface:
     GetVersion<final>():int = 1
@@ -4115,7 +4115,7 @@ descendants in the inheritance chain. Subclasses can themselves be
 further subclassed:
 
 <!--versetest-->
-<!-- 114 -->
+<!-- 090 -->
 ```verse
 entity := class{}
 
@@ -4136,7 +4136,7 @@ finds the `<final_super>` class in the hierarchy for a given
 instance. This enables component architectures where you need to
 identify the "category" of a component at runtime:
 
-<!-- 115 -->
+<!-- 091 -->
 ```verse
 #            base_type<castable>
 #               /         \
@@ -4186,7 +4186,7 @@ assert_semantic_error(3662):
     has_var := class<final><persistable>:
         var Gold:int = 0
 -->
-<!-- 116 -->
+<!-- 092 -->
 ```verse
 player_inventory := class<final><persistable>:
     Gold:int = 0
@@ -4223,7 +4223,7 @@ An interface can declare method signatures, provide default
 implementations, and define data members:
 
 <!--versetest-->
-<!-- 117 -->
+<!-- 093 -->
 ```verse
 damageable := interface:
     # Abstract method - implementing classes must provide
@@ -4258,7 +4258,7 @@ damageable := interface:
 healable := interface:
     Heal(Amount:int)<transacts>:void
 -->
-<!-- 118 -->
+<!-- 094 -->
 ```verse
 character := class(damageable, healable):
     var Health : int = 100
@@ -4290,7 +4290,7 @@ or inherit. These fields can be either immutable or mutable, and may include
 default values:
 
 <!--versetest-->
-<!-- 119 -->
+<!-- 095 -->
 ```verse
 # Interface with various field types
 entity_properties := interface:
@@ -4325,7 +4325,7 @@ Interfaces can provide complete method implementations that
 implementing classes inherit automatically:
 
 <!--versetest-->
-<!-- 120 -->
+<!-- 096 -->
 ```verse
 animated := interface:
     var CurrentFrame:int = 0
@@ -4355,7 +4355,7 @@ Classes can override both fields and methods from interfaces to
 provide specialized implementations:
 
 <!--versetest-->
-<!-- 121 -->
+<!-- 097 -->
 ```verse
 base_stats := interface:
     BaseHealth:int = 100
@@ -4414,7 +4414,7 @@ assert_semantic_error(3523, 3532):
     ranked := interface(scored):
         Points<override>:int = 2
 -->
-<!-- 122 -->
+<!-- 125 -->
 ```verse
 scored := interface:
     Points:int
@@ -4448,7 +4448,7 @@ methods with the same name, you use qualified names to
 disambiguate:
 
 <!--versetest-->
-<!-- 123 -->
+<!-- 098 -->
 ```verse
 magical := interface:
     Power:int = 50
@@ -4492,7 +4492,7 @@ assert_semantic_error(3592):
     dup_class := class(dup_ifc, dup_ifc):
         G():int = 2
 -->
-<!-- 124 -->
+<!-- 099 -->
 ```verse
 combatant := interface(damageable, healable):
     var AttackPower:int = 10
@@ -4527,7 +4527,7 @@ Interfaces can define fields with custom getter and setter logic,
 encapsulating complex behavior behind simple field access syntax:
 
 <!--versetest-->
-<!-- 125 -->
+<!-- 100 -->
 ```verse
 subscribable_property := interface:
     # External field with accessor methods

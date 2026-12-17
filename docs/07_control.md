@@ -324,7 +324,7 @@ assert_semantic_error(3509):
         var A2:[]int = array{2}
         set (if (Cond?) then A1 else A2)[0] = 9
 -->
-<!-- 13 -->
+<!-- 58 -->
 ```verse
 var Left:[]int = array{1}
 var Right:[]int = array{2}
@@ -357,7 +357,7 @@ expression, letting success continue without additional logic. The
 idiomatic way to express this is with `if (Condition): else:`:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 13 -->
 ```verse
 var Attempts:int = 0
 
@@ -382,7 +382,7 @@ A tempting but sometimes incorrect
 pattern is to use `not` to check for failure:
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 14 -->
 ```verse
 var Attempts:int = 0
 
@@ -402,7 +402,7 @@ from `ProcessData`. The other safe pattern converts the failure into a
 boolean with `logic{}`:
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 15 -->
 ```verse
 var Attempts:int = 0
 
@@ -426,7 +426,7 @@ When you need to make decisions based on multiple possible values, the
 `case` expression provides clear, readable branching:
 
 <!--versetest-->
-<!-- 17 -->
+<!-- 16 -->
 ```verse
 GetWeaponDamage(WeaponType:string):float =
     case(WeaponType):
@@ -467,7 +467,7 @@ direction := enum:
     East
     West
 -->
-<!-- 18 -->
+<!-- 17 -->
 ```verse
 # Exhaustive - no wildcard needed
 GetVector(Dir:direction):tuple(int, int) =
@@ -486,7 +486,7 @@ that the wildcard is unreachable:
 <!--versetest
 coin := enum{ Heads, Tails }
 -->
-<!-- 19 -->
+<!-- 18 -->
 ```verse
 Score(C:coin):int =
     case (C):
@@ -502,7 +502,7 @@ Incomplete case coverage is allowed in a `<decides>` context:
 <!--versetest
 direction := enum{ North, South, East, West }
 -->
-<!-- 20 -->
+<!-- 19 -->
 ```verse
 # Without wildcard in <decides> context - OK
 PrimaryDirection(Dir:direction)<transacts><decides>:string =
@@ -529,7 +529,7 @@ CheckCollisions()<transacts>:void={}
 RenderFrame()<transacts>:void={}
 GameOver()<decides><transacts>:void={}
 -->
-<!-- 21 -->
+<!-- 20 -->
 ```verse
 GameLoop():void =
     loop:
@@ -545,7 +545,7 @@ never returns normally. Since the bottom type is a subtype of all
 other types, `break` can be used in any type context:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 21 -->
 ```verse
 NumberOfBits(X:int):int =
     var B:int = 1
@@ -572,7 +572,7 @@ When `break` appears in nested loops, it exits only the innermost
 enclosing loop:
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 22 -->
 ```verse
 var Outer:int = 0
 loop:
@@ -600,7 +600,7 @@ assert_semantic_error(3581):
             break      # Error
 <#
 -->
-<!-- 24 -->
+<!-- 23 -->
 ```verse
 ProcessData():void =
     if (ShouldStop[]):
@@ -617,7 +617,7 @@ iterable types, providing a more structured approach to repetition:
 player:=class{}
 GetScore(P:player)<transacts>:int=100
 -->
-<!-- 25 -->
+<!-- 24 -->
 ```verse
 CalculateTotalScore(Players:[]player)<transacts>:int =
     var Total:int = 0
@@ -635,7 +635,7 @@ filtering with speculative execution, and construction of a collection
 of results.
 
 <!--versetest-->
-<!-- 26 -->
+<!-- 25 -->
 ```verse
 Values:[]float= array{1.0, 10.1, 100.2}
 Result := 
@@ -663,7 +663,7 @@ simple operations:
 Values:[]int = array{1, 2, 3}
 DoSomething(V:int):void = {}
 -->
-<!-- 27 -->
+<!-- 26 -->
 ```verse
 # Single-line dot style
 for (V : Values). DoSomething(V)
@@ -677,7 +677,7 @@ using the pair syntax `Index -> Value` or `Key -> Value`:
 <!--versetest
 player:=struct{ Name:string }
 -->
-<!-- 28 -->
+<!-- 27 -->
 ```verse
 Roster(Players:[]player):[]string =
     for (Index -> Player : Players):
@@ -695,7 +695,7 @@ The for loop allows you to define intermediate variables that can be
 used in subsequent filters or the loop body:
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 28 -->
 ```verse
 # Define Y based on X
 Doubled := for (X := 1..5, Y := X * 2):
@@ -718,7 +718,7 @@ semicolon-separated expressions. Each filter must be failable, and if any fails,
 iteration is skipped:
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 29 -->
 ```verse
 Filtered := for (X := 1..10; X <> 3; X <> 7):
     X
@@ -735,7 +735,7 @@ Maps can be iterated over in two ways: values only, or key-value pairs
 using the pair syntax:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 30 -->
 ```verse
 # Iterate over values only
 Scores:[int]int = map{1 => 100, 2 => 200, 3 => 150}
@@ -755,7 +755,7 @@ which keys were added to the map.
 Strings can be iterated character by character:
 
 <!--versetest-->
-<!-- 32 -->
+<!-- 31 -->
 ```verse
 CountVowels(Text:string):int =
     var Count:int = 0
@@ -771,7 +771,7 @@ CountVowels("education") = 5
 Multiple iteration sources create nested loops, producing the cartesian product:
 
 <!--versetest-->
-<!-- 33 -->
+<!-- 32 -->
 ```verse
 Cells := for (X := 1..3, Y := 1..3):
     X*10 + Y
@@ -786,7 +786,7 @@ failure contexts, as they can naturally filter:
 <!--versetest
 player:=struct{ Name:string, Score:int }
 -->
-<!-- 34 -->
+<!-- 33 -->
 ```verse
 GetHighScorers(Players:[]player):[]player =
     for (Player : Players, Player.Score > 1000):
@@ -808,7 +808,7 @@ Like other control flow constructs, `for` is an expression. When the body produc
 <!--versetest
 player:=struct{Name:string}
 -->
-<!-- 35 -->
+<!-- 34 -->
 ```verse
 # Collect player names
 GetNames(Players:[]player):[]string =
@@ -838,7 +838,7 @@ assert_semantic_error(3581):
         for (I := 1..3):
             break
 -->
-<!-- 36 -->
+<!-- 59 -->
 ```verse
 var Visits:int = 0
 
@@ -859,7 +859,7 @@ logic or failure-based filtering to achieve similar results:
 item:=struct{IsValid:logic}
 ProcessItem(I:item):void={}
 -->
-<!-- 37 -->
+<!-- 35 -->
 ```verse
 # Instead of continue, use conditional blocks
 ProcessItems(Items:[]item):void =
@@ -881,7 +881,7 @@ The range operator `..` provides numeric
 iteration over integer sequences. Ranges are inclusive on both ends:
 
 <!--versetest-->
-<!-- 38 -->
+<!-- 36 -->
 ```verse
 for (N := 1..5)   { N } = array{1, 2, 3, 4, 5}  # Both bounds included
 for (N := 42..42) { N } = array{42}             # Single element range
@@ -902,7 +902,7 @@ While you cannot store ranges as values, you can create arrays using
 for expressions:
 
 <!--versetest-->
-<!-- 39 -->
+<!-- 37 -->
 ```verse
 # This works because for produces an array, not because ranges are storable
 Squares:[]int = for (X := 1..5){ X * X }
@@ -947,7 +947,7 @@ assert_semantic_error(3552):
         Ranges := array{1..10}
 <#
 -->
-<!-- 40 -->
+<!-- 38 -->
 ```verse
 # ERROR: Cannot store a range in a variable
 MyRange := 1..10
@@ -976,7 +976,7 @@ the body runs **at most once**, and if any domain expression fails the body does
 not run at all. The result is therefore an empty or single-element array.
 
 <!--versetest-->
-<!-- 41 -->
+<!-- 39 -->
 ```verse
 Some:?int = option{7}
 for(Some?) { 1 } = array{1}   # Filter succeeded, body ran once
@@ -995,7 +995,7 @@ generator is never evaluated:
 GetThing()<transacts><decides>:int = 2
 PassesFilter()<transacts><decides>:void = {}
 -->
-<!-- 42 -->
+<!-- 40 -->
 ```verse
 # A failable call used purely as a guard
 for(PassesFilter[], N:=1..3) { N } = array{1,2,3}
@@ -1017,7 +1017,7 @@ fails, so it requires a `<decides>` context.
 player:=struct{ Name:string, Score:int }
 GetScore(P:player)<computes><decides>:int = P.Score
 -->
-<!-- 43 -->
+<!-- 41 -->
 ```verse
 # Find the first player with a score above the threshold
 FindTopScorer(Players:[]player, Threshold:int)<transacts><decides>:player =
@@ -1038,7 +1038,7 @@ Collection:[]int = array{1, 2, 3}
 Predicate(X:int)<computes><decides>:void = { X > 1 }
 Process(X:int)<computes>:int = X * 10
 -->
-<!-- 44 -->
+<!-- 42 -->
 ```verse
 # Block form with do:
 FirstMatch := first:
@@ -1061,7 +1061,7 @@ pairs with the `->` syntax, chain multiple filters, and nest multiple
 iteration sources:
 
 <!--versetest-->
-<!-- 45 -->
+<!-- 43 -->
 ```verse
 # Find the index of an element using index -> value binding
 IndexOf(Arr:[]int, Target:int)<transacts><decides>:int =
@@ -1128,7 +1128,7 @@ assert_semantic_error(3502):
             F(Xs:[]int)<transacts><decides>:void =
                 M := map{ first{X : Xs} => 1 }
 -->
-<!-- 46 -->
+<!-- 60 -->
 ```verse
 # Bare form: just the first element, failing on an empty array
 Head(Xs:[]int)<transacts><decides>:int =
@@ -1165,7 +1165,7 @@ Since `first` requires `<decides>`, a common way to use it is to wrap
 it in an `if` or an `option` to handle the case where no match is found:
 
 <!--versetest-->
-<!-- 47 -->
+<!-- 44 -->
 ```verse
 # Find with fallback using if
 FindOrDefault(Arr:[]int, Target:int)<transacts>:int =
@@ -1195,7 +1195,7 @@ GetNoThing()<transacts><decides>:int =
     0 = 1
     0
 -->
-<!-- 48 -->
+<!-- 45 -->
 ```verse
 # Binding succeeds - first yields the first body value
 first(Thing := GetThing[], N:=Thing..Thing+2) { Thing*10+N } = 22
@@ -1211,7 +1211,7 @@ allowing you to terminate execution and return a value before reaching
 the end of the function body:
 
 <!--versetest-->
-<!-- 49 -->
+<!-- 46 -->
 ```verse
 ValidateInput(Value:int):string =
     if (Value < 0):
@@ -1240,7 +1240,7 @@ is described after the next example. These forms are all valid:
 GetOrder(:int)<transacts><decides>:order=order{}
 order := class<allocates>{ IsValid()<decides><transacts>:void={} }
 -->
-<!-- 50 -->
+<!-- 47 -->
 ```verse
 # Valid: return is last operation
 ProcessOrder(OrderId:int)<transacts>:string =
@@ -1313,7 +1313,7 @@ assert_semantic_error(3510):
             return
         "negative"
 -->
-<!-- 51 -->
+<!-- 61 -->
 ```verse
 # ERROR 3535: an early return out of the function's failure context
 # Pick(X:int)<transacts><decides>:int =
@@ -1353,7 +1353,7 @@ config:=struct{MaxRetries:int}
 GetConfig()<transacts><decides>:config=config{MaxRetries:=3}
 AttemptOperation(Retry:int)<computes><decides>:string="success"
 -->
-<!-- 52 -->
+<!-- 48 -->
 ```verse
 RetryableOperation()<transacts>:string =
     if (Config := GetConfig[]):
@@ -1419,7 +1419,7 @@ ReadFile(P:int)<computes>:?string=option{"data"}
 ProcessContents(P:string)<computes><decides>:void={}
 SaveResults()<computes><decides>:void={}
 -->
-<!-- 53 -->
+<!-- 49 -->
 ```verse
 ProcessFile(FileName:string)<transacts><decides>:void =
     File := OpenFile(FileName)?
@@ -1437,7 +1437,7 @@ Deferred code executes when the scope exits successfully or through
 explicit control flow like `return`:
 
 <!--versetest-->
-<!-- 54 -->
+<!-- 50 -->
 ```verse
 var Closed:logic = false
 
@@ -1465,7 +1465,7 @@ AcquireResource()<transacts><decides>:int=0
 ReleaseResource(Id:int)<transacts>:void={}
 RiskyOperation(Id:int)<transacts><decides>:void={}
 -->
-<!-- 55 -->
+<!-- 51 -->
 ```verse
 ExampleWithFailure()<transacts><decides>:void =
     ResourceId := AcquireResource[]
@@ -1489,7 +1489,7 @@ reverse order of definition (last-in, first-out), mimicking the
 stack-based cleanup of nested resources:
 
 <!--versetest-->
-<!-- 56 -->
+<!-- 52 -->
 ```verse
 DeferOrder()<transacts>:[]string =
     var Order:[]string = array{}
@@ -1511,7 +1511,7 @@ AcquireResource()<transacts>:int=0
 ReleaseResource(Resource:int)<transacts>:void={}
 LongRunningTask(Resource:int)<suspends><transacts>:void={}
 -->
-<!-- 57 -->
+<!-- 53 -->
 ```verse
 ProcessWithTimeout()<suspends><transacts>:void =
     race:
@@ -1533,7 +1533,7 @@ Defer statements can be nested within other defer blocks, creating a
 cascade of cleanup operations:
 
 <!--versetest-->
-<!-- 58 -->
+<!-- 54 -->
 ```verse
 var Trace:string = ""
 
@@ -1562,7 +1562,7 @@ Defers work correctly within all control flow constructs:
 <!--versetest
 Log(S:string)<transacts>:void={}
 -->
-<!-- 59 -->
+<!-- 55 -->
 ```verse
 ProcessLoop()<transacts>:int =
     var Cleanups:int = 0
@@ -1617,7 +1617,7 @@ Understanding how your code performs is crucial for optimization, and
 the `profile` expression measures execution time:
 
 <!--versetest-->
-<!-- 60 -->
+<!-- 56 -->
 ```verse
 OptimizedCalculation():float =
     profile("Complex Math"):
@@ -1653,7 +1653,7 @@ assert_semantic_error(2001):
         defer {}
         1
 -->
-<!-- 61 -->
+<!-- 57 -->
 ```verse
 PlayerDamage := profile("Damage Calculation"):
     BaseDamage * GetMultiplier() * GetCriticalBonus()

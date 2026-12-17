@@ -166,7 +166,7 @@ assert_semantic_error(3532):
     Twice(X:int)<closed><computes>:int = X * 2
     Twice(X:float)<computes>:float = X * 2.0
 -->
-<!-- 04 -->
+<!-- 27 -->
 ```verse
 var Mult:int = 2
 
@@ -228,7 +228,7 @@ assert_semantic_error(3512):
     scaled := class:
         var Value:Scale = 1
 -->
-<!-- 05 -->
+<!-- 28 -->
 ```verse
 var Mult:int = 2
 var Base:int = 5
@@ -265,7 +265,7 @@ any other: the operation is applied to the stored value and the result
 is passed through the function again.
 
 <!--versetest-->
-<!-- 06 -->
+<!-- 29 -->
 ```verse
 Label(N:int)<closed><computes>:string = "#{N}"
 Bump(N:int)<closed><computes>:int = N + 1
@@ -303,7 +303,7 @@ assert_semantic_error(3549):
         var BaseHealth->Health: Bounds.Evaluate = 50
 <#
 -->
-<!-- 07 -->
+<!-- 05 -->
 ```verse
 health_clamp := class:
     var Lower:int = 0
@@ -362,7 +362,7 @@ health_clamp := class:
     Evaluate(Value:int)<closed><reads>:int =
         if (Value < Lower) then Lower else if (Value > Upper) then Upper else Value
 -->
-<!-- 08 -->
+<!-- 30 -->
 ```verse
 Bounds := health_clamp{}
 var Health:Bounds.Evaluate = 50
@@ -414,7 +414,7 @@ assert_semantic_error(3512):
             Calls
 <#
 -->
-<!-- 09 -->
+<!-- 06 -->
 ```verse
 var X:int = 0
 var Calls:int = 0
@@ -464,7 +464,7 @@ assert_semantic_error(3552):
         set live X += 1
 <#
 -->
-<!-- 10 -->
+<!-- 31 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -487,7 +487,7 @@ expressions use idempotent operations and values are comparable, these
 cycles can naturally converge to fixed points.
 
 <!--versetest-->
-<!-- 11 -->
+<!-- 07 -->
 ```verse
 var X:int = 2
 var Y:int = 2
@@ -523,7 +523,7 @@ Diverge()<transacts>:void =
     set live X = Y
 <#
 -->
-<!-- 12 -->
+<!-- 08 -->
 ```verse
 var X:int = 1
 var live Y:int = if (X>0) then X+1 else 0
@@ -544,7 +544,7 @@ A variable becomes a dependency only when it is actually read during evaluation,
 Consider this example:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 09 -->
 ```verse
 var X:int = 1
 var Y:int = 2
@@ -578,7 +578,7 @@ when a key is added, while overwriting the value of an existing key
 leaves the length, and therefore the live variable, as it was:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 32 -->
 ```verse
 var Inventory:[string]int = map{"Sword" => 1}
 var live Kinds:int = Inventory.Length
@@ -597,7 +597,7 @@ A live variable established through its guard (not its type) can be
 turned off by a subsequent regular assignment.
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 10 -->
 ```verse
 var X:int = 0
 var Y:int = 5
@@ -628,7 +628,7 @@ succeeds, providing a synchronization primitive for asynchronous
 programming.
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 11 -->
 ```verse
 gauge := class:
     var Level:int = 0
@@ -656,7 +656,7 @@ from the evaluation that succeeded. The task therefore does not need
 to read the variables a second time to learn what it was waiting for:
 
 <!--versetest-->
-<!-- 17 -->
+<!-- 33 -->
 ```verse
 gauge := class:
     var Level:int = 0
@@ -691,7 +691,7 @@ guard on the length or on an element of an array wakes when the array
 grows:
 
 <!--versetest-->
-<!-- 18 -->
+<!-- 34 -->
 ```verse
 gauge := class:
     var Level:int = 0
@@ -749,7 +749,7 @@ assert_semantic_error(3512):
     Main()<writes><allocates>:void =
         when(1){}
 -->
-<!-- 19 -->
+<!-- 35 -->
 ```verse
 gauge := class:
     var Level:int = 0
@@ -766,7 +766,7 @@ resumes the current task, `upon` creates a new concurrent task that
 runs when triggered.
 
 <!--versetest-->
-<!-- 20 -->
+<!-- 12 -->
 ```verse
 var Health:int = 100
 var IsDead:logic = false
@@ -790,7 +790,7 @@ The `upon` expression evaluates its guard immediately and records the variables 
 What fires an `upon` is the guard going from failing to succeeding. The body runs as part of the write that causes that transition, so its effects are already visible to the statement after the write, as the example shows. A write after which the guard still fails does nothing, and that includes a write that stores the value the variable already had. If the guard already succeeds when the `upon` is reached, there is no transition to wait for: the body runs right there, synchronously, before the `upon` expression returns, and the task it yields is already complete.
 
 <!--versetest-->
-<!-- 21 -->
+<!-- 36 -->
 ```verse
 var Ammo:int = 0
 var Reloads:int = 0
@@ -831,7 +831,7 @@ assert_semantic_error(3684):
             return
 <#
 -->
-<!-- 22 -->
+<!-- 37 -->
 ```verse
 Watch(Health:int):void =
     upon(Health <= 0):
@@ -844,7 +844,7 @@ Watch(Health:int):void =
 The `when` expression provides continuous reactive behavior: every time a condition *becomes* true, execute some code. This creates a persistent observer that runs each time its guard goes from failing to succeeding.
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 38 -->
 ```verse
 var Score:int = 0
 var Updates:int = 0
@@ -876,7 +876,7 @@ The `when` expression evaluates its guard immediately. If the guard succeeds, th
 A guard that holds when the `when` is registered runs the body once, there and then. After that it behaves like any other: it must fail before it can fire again.
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 39 -->
 ```verse
 var Lives:int = 3
 var Greetings:int = 0
@@ -897,7 +897,7 @@ Greetings = 2    # succeeding again
 The transition rule has a consequence that is easy to trip over. A guard that cannot fail can never make a transition, so its body runs once at registration and never again. A bare variable is such a guard: `when(Score)` merely reads `Score`, which succeeds whatever value it holds, so it does *not* mean "whenever `Score` is written". Write the condition you are waiting for, as in `when(Score > 10)`; and if what you want is a value that follows another on every change, that is what a live variable is for (see [Derived Synchronization](#derived-synchronization)).
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 40 -->
 ```verse
 var Score:int = 0
 var Updates:int = 0
@@ -916,7 +916,7 @@ This makes `when` ideal for responding to conditions that come and go as the pro
 The body executes with the `<transacts>` effect, and the when immediately re-registers after each execution, creating the continuous observation pattern. In fact the observer is armed again before the body starts, so a body whose own writes make its guard fail and then succeed is run again for the transition it caused, and two observers can drive each other through separate variables. Such chains need a condition that stops them, exactly as cyclic live variables do:
 
 <!--versetest-->
-<!-- 26 -->
+<!-- 41 -->
 ```verse
 var Ping:int = 0
 var Pong:int = 0
@@ -941,7 +941,7 @@ Rallies = 4               # the two bodies ran alternately, then stopped
 When one write completes the transition of several observers, their bodies run one after the other. For observers that were registered and have simply been waiting since, the order is the order of registration:
 
 <!--versetest-->
-<!-- 27 -->
+<!-- 42 -->
 ```verse
 var Stage:int = 0
 var Order:[]int = array{}
@@ -976,7 +976,7 @@ assert_semantic_error(3512):
         when(Health <= 0) {}
 <#
 -->
-<!-- 28 -->
+<!-- 43 -->
 ```verse
 Watch(Health:int):void =
     when(Health <= 0):
@@ -989,7 +989,7 @@ Watch(Health:int):void =
 All three reactive constructs—`await`, `upon`, and `when`—return a `task` that can be canceled, allowing dynamic control over reactive behavior.
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 15 -->
 ```verse
 StopObserving()<suspends>:void =
     var X:int = 0
@@ -1009,7 +1009,7 @@ Canceling a task immediately removes all dependency tracking and prevents the as
 The `batch` expression groups multiple variable updates together, delaying notifications until the entire group completes. This prevents intermediate states from triggering reactive behaviors and ensures observers see consistent snapshots of related changes.
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 44 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -1040,7 +1040,7 @@ Inside a `batch` block, variable updates occur immediately but notifications to 
 What is delivered at the end of a batch is the *net* transition of each guard: its outcome before the batch compared with its outcome after it. Whatever the guard would have done in between does not count. In the example the first guard would have succeeded after `set X = 2`, while `Y` was still 0, but by the end of the batch it fails again, as it did before the batch, so its body never runs. Without the `batch`, the same three writes are three separate steps, the intermediate state is visible, and both bodies run:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 45 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -1062,7 +1062,7 @@ Notices = 101
 The net-transition rule cuts both ways. A guard that fails before the batch and succeeds after it fires exactly once, however many times it flipped inside. A guard that succeeds inside the batch but fails again by the end does not fire. And a guard that succeeded before the batch and succeeds after it does not fire either, even if the batch made it fail for a while, because from the outside it never stopped succeeding:
 
 <!--versetest-->
-<!-- 32 -->
+<!-- 46 -->
 ```verse
 var Door:int = 0
 var Opened:int = 0
@@ -1090,7 +1090,7 @@ Opened = 1        # succeeding before and after: no transition
 Live variables are observers too, and a batch defers their updates in the same way. Inside the batch a live variable still reads as it did before the batch began, and it is recomputed once, against the final state, when the batch ends. Code inside a batch must therefore not expect a live variable to reflect writes made earlier in the same batch.
 
 <!--versetest-->
-<!-- 33 -->
+<!-- 47 -->
 ```verse
 var Base:int = 0
 var live Double:int = Base * 2
@@ -1106,7 +1106,7 @@ Double = 14       # recomputed once, from the final value of Base
 One thing is not deferred. Turning off liveness by a plain assignment (see [Turning Off Liveness](#turning-off-liveness)) is part of the write itself rather than a notification, so it takes effect immediately even inside a batch. When the batch ends, the deferred update finds the live relationship already gone and the assigned value stands:
 
 <!--versetest-->
-<!-- 34 -->
+<!-- 48 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -1124,7 +1124,7 @@ X = 9           # and no longer tracking Y
 Batch expressions nest: notifications are delayed until all enclosing batches complete, so a batch nested in another behaves exactly as if its writes had been written directly in the outer one. This composability ensures that no matter how deeply nested your code, you can guarantee atomic updates of related variables. A batch also takes part in transactions like any other code: if it runs inside a failure context that fails, its writes are rolled back and no transition is delivered at all.
 
 <!--versetest-->
-<!-- 35 -->
+<!-- 49 -->
 ```verse
 var Door:int = 0
 var Opened:int = 0
@@ -1166,7 +1166,7 @@ assert_semantic_error(3552, 3502):
         var<private> live Shown<public>:int = Raw + 1
 <#
 -->
-<!-- 36 -->
+<!-- 17 -->
 ```verse
 score_board := class:
     var Raw:int = 0
@@ -1186,7 +1186,7 @@ while the object is being constructed, and the access specifiers on
 the field still decide who else may write to it:
 
 <!--versetest-->
-<!-- 37 -->
+<!-- 50 -->
 ```verse
 score_board := class:
     var Raw:int = 0
@@ -1209,7 +1209,7 @@ variable updates are rolled back and their notifications are
 suppressed.
 
 <!--versetest-->
-<!-- 38 -->
+<!-- 18 -->
 ```verse
 var X:int = 0
 var Y:int = 0
@@ -1261,7 +1261,7 @@ assert_runtime_error:
     set Y = 1
 <#
 -->
-<!-- 39 -->
+<!-- 51 -->
 ```verse
 var Health:int = 100
 
@@ -1278,7 +1278,7 @@ A common pattern is for multiple UI elements to reflect the same
 game state; live variables provide automatic synchronization:
 
 <!--versetest-->
-<!-- 40 -->
+<!-- 19 -->
 ```verse
 var PlayerScore:int = 0
 var live DisplayedScore:int = PlayerScore
@@ -1310,7 +1310,7 @@ follow another is a live variable.
 Live variables can track different sources based on conditions:
 
 <!--versetest-->
-<!-- 41 -->
+<!-- 20 -->
 ```verse
 var UseAlternate:logic = false
 var PrimaryValue:int = 10
@@ -1342,7 +1342,7 @@ Use `upon` for one-time initialization when resources become available:
 <!--versetest
 StartGame()<transacts>:void = {}
 -->
-<!-- 42 -->
+<!-- 21 -->
 ```verse
 resource_manager := class:
     var TextureLoaded:logic = false
@@ -1383,7 +1383,7 @@ When you assign to a live variable with a modifier stack type, the value flows t
 The public API is as follows:
 
 <!--NoCompile-->
-<!-- 43 -->
+<!-- 22 -->
 ```verse
 modifier(t:type) := interface<computes>:
    Evaluate(InValue:t)<reads> : t
@@ -1415,7 +1415,7 @@ values within a range. The variable automatically recomputes when the
 multiplier changes or when modifiers are added to the stack.
 
 <!--NoCompile-->
-<!-- 44 -->
+<!-- 23 -->
 ```verse
 magic_potion := class(modifier(float)):
    var Value:float
@@ -1464,7 +1464,7 @@ Defining a live variable with no dependencies that can change is unnecessary and
 Similarly, a live variable that only depends on immutable values will never update:
 
 <!--versetest-->
-<!-- 45 -->
+<!-- 24 -->
 ```verse
 var live X:int = 10    # X is 10 and will never change
 X = 10
@@ -1497,7 +1497,7 @@ assert_semantic_error(3512, 3512, 3547):
         set Mult = 20
 <#
 -->
-<!-- 46 -->
+<!-- 25 -->
 ```verse
 var Mult:int = 10
 
@@ -1533,7 +1533,7 @@ assert_semantic_error(3512, 3547):
         var X:MFun = 10
 <#
 -->
-<!-- 47 -->
+<!-- 26 -->
 ```verse
 MFun := Multiply(Mult)
 var X:MFun = 10

@@ -16,7 +16,7 @@ many as needed. The syntax follows a straightforward pattern where
 each parameter has an identifier and a type, separated by commas:
 
 <!--versetest-->
-<!-- 001 -->
+<!-- 01 -->
 ```verse
 ProcessData(Name:string, Age:int, Score:float):string =
     "{Name} is {Age} years old with a score of {Score}"
@@ -41,7 +41,7 @@ assert_semantic_error(3542){ F() := block{1} }
 assert_semantic_error(3548){ F(X:int):int+(return) = 0 }
 <#
 -->
-<!-- 002 -->
+<!-- 96 -->
 ```verse
 Answer() := 42       # ERROR 3542: a function must state its return type
 Answer():int = 42    # Valid
@@ -65,7 +65,7 @@ Named parameters are declared with a `?` prefix and called with the
 name and a `:=` followed by a value:
 
 <!--versetest-->
-<!-- 003 -->
+<!-- 02 -->
 ```verse
 # A function with named parameters
 Greet(?Name:string, ?Greeting:string):string = "{Greeting} {Name}!"
@@ -77,7 +77,7 @@ Greet(?Name := "Alice", ?Greeting := "Hello") = "Hello Alice!"
 Named parameters with default values are truly optional:
 
 <!--versetest-->
-<!-- 004 -->
+<!-- 03 -->
 ```verse
 # Named parameters with defaults
 Log(Message:string, ?Level:int=1, ?Color:string="white"):string =
@@ -100,7 +100,7 @@ assert_semantic_error(3629):
     Invalid(?Named:int, Positional:string):void = {}
 <#
 -->
-<!-- 005 -->
+<!-- 04 -->
 ```verse
 # Invalid: named followed by positional
 Invalid(?Named:int, Positional:string):void = {}  # ERROR
@@ -120,7 +120,7 @@ assert_semantic_error(3629):
     F(?A:int, :int):void = {}
 assert_semantic_error(3629){ F(?X:int = 0, (A:int, B:int)):int = A }
 -->
-<!-- 006 -->
+<!-- 97 -->
 ```verse
 Offset((A:int, ?B:int = 0), ?X:int = 0):int = A + B + X
 
@@ -138,7 +138,7 @@ assert_semantic_error(3629, 3509):
     G7():void =
         Cfg7(?Option1 := "test", 42, ?Option2 := true)
 -->
-<!-- 007 -->
+<!-- 05 -->
 ```verse
 Configure(Required:int, ?Option1:string, ?Option2:logic):void = {}
 
@@ -157,7 +157,7 @@ can reference:
   - Earlier parameters
 
 <!--versetest-->
-<!-- 008 -->
+<!-- 06 -->
 ```verse
 ModuleTimeout:int = 30
 
@@ -182,7 +182,7 @@ CreateRange(?Start := 5) = array{5, 15}
 Default values work with overridden members in class hierarchies:
 
 <!--versetest-->
-<!-- 009 -->
+<!-- 07 -->
 ```verse
 base_game := class:
     DefaultSpeed:float = 1.0
@@ -202,7 +202,7 @@ function with default parameters is a subtype of the same function
 without those parameters:
 
 <!--versetest-->
-<!-- 010 -->
+<!-- 08 -->
 ```verse
 Process(?Required:int, ?Optional:int = 0):int = Required + Optional
 
@@ -227,7 +227,7 @@ assert_semantic_error(3509):
     Calc15(?Amount:float, ?Rate:float):float = Amount * Rate
     F15:type{_(?Value:float, ?Factor:float):float} = Calc15
 -->
-<!-- 011 -->
+<!-- 09 -->
 ```verse
 Calculate(?Amount:float, ?Rate:float):float = Amount * Rate
 
@@ -241,7 +241,7 @@ F1:type{_(?Amount:float, ?Rate:float):float} = Calculate
 Function types do not include default values:
 
 <!--versetest-->
-<!-- 012 -->
+<!-- 10 -->
 ```verse
 F1(?X:int=1):int = X
 
@@ -251,7 +251,7 @@ F2:type{_(?X:int=99):int} = F1    # F1 and F2 are of the same type
 Named parameters participate in function overload resolution:
 
 <!--versetest-->
-<!-- 013 -->
+<!-- 11 -->
 ```verse
 Process(Value:int):string = "One parameter"
 Process(Value:int, ?Option:string):string = "Two parameters"
@@ -288,7 +288,7 @@ assert_semantic_error(3532, 3532, 3532):
     C(?X:int):int = X
 <#
 -->
-<!-- 014 -->
+<!-- 12 -->
 ```verse
 # Same parameters, different order
 A(?Y:int, ?X:int):int = X + Y
@@ -312,7 +312,7 @@ overloads are distinct. And different positional parameter types make
 signatures distinct, even if the named parameters are the same:
 
 <!--versetest-->
-<!-- 015 -->
+<!-- 13 -->
 ```verse
 # Different names
 F(?X:int):int = X
@@ -344,7 +344,7 @@ assert_semantic_error(3509):
     G28():void =
         Calc28(Args28, ?C := 5)
 -->
-<!-- 016 -->
+<!-- 14 -->
 ```verse
 Calculate(A:int, B:int, ?C:int = 0):int = A + B + C
 
@@ -364,7 +364,7 @@ list, allowing you to extract tuple elements inline without manual
 indexing:
 
 <!--versetest-->
-<!-- 017 -->
+<!-- 15 -->
 ```verse
 # Destructure tuple parameter in place
 Func(A:int, (B:int, C:int), D:int):int =
@@ -384,7 +384,7 @@ indexing.
 Tuples can be destructured to arbitrary depth:
 
 <!--versetest-->
-<!-- 018 -->
+<!-- 16 -->
 ```verse
 H(A:int, (B:int, (C:int, D:int)), E:int):int =
     A + B + C + D + E
@@ -396,7 +396,7 @@ You can mix destructured tuple parameters with regular tuple
 parameters that are not destructured:
 
 <!--versetest-->
-<!-- 019 -->
+<!-- 17 -->
 ```verse
 # Destructured form - access elements directly
 F(A:int, (B:int, C:int), D:int):int =
@@ -420,7 +420,7 @@ flexible APIs that combine structural decomposition with optional
 values:
 
 <!--versetest-->
-<!-- 020 -->
+<!-- 18 -->
 ```verse
 # Named parameter inside nested tuple
 SumValues(A:int, (X:int, (Y:int, ?Z:int = 0))):int =
@@ -434,7 +434,7 @@ A tuple can contain multiple named parameters, and they can be
 specified in any order:
 
 <!--versetest-->
-<!-- 021 -->
+<!-- 19 -->
 ```verse
 Scale(Base:int, (Value:int, ?Factor:int = 1, ?Offset:int = 0)):int =
     Value * Factor + Offset + Base
@@ -454,7 +454,7 @@ assert_semantic_error(3509):
     G34():void =
         Conf34(5)
 -->
-<!-- 022 -->
+<!-- 20 -->
 ```verse
 # Tuple with only named parameters
 Configure(Base:int, (?Width:int = 10, ?Height:int = 20)):int =
@@ -482,7 +482,7 @@ with a single tuple. In the following, the tuple `Args` is
 automatically unpacked into the `Add` function's parameters:
 
 <!--versetest-->
-<!-- 023 -->
+<!-- 21 -->
 ```verse
 Add(X:int, Y:int):int = X + Y
 Args := (3, 5)
@@ -494,7 +494,7 @@ called with flattened arguments.  The individual arguments of the call
 to `F` are automatically packed into the tuple parameter:
 
 <!--versetest-->
-<!-- 024 -->
+<!-- 22 -->
 ```verse
 F(P:tuple(int, int)):int = P(0) + P(1)
 
@@ -504,7 +504,7 @@ F(3, 5) = 8  # Args automatically packed into tuple
 The empty tuple has the same flattening behavior:
 
 <!--versetest-->
-<!-- 025 -->
+<!-- 23 -->
 ```verse
 F(X:tuple()):int = 42
 
@@ -532,7 +532,7 @@ compiler uses temporary variables to preserve the evaluation order you
 specified:
 
 <!--versetest-->
-<!-- 026 -->
+<!-- 24 -->
 ```verse
 Process(A:int, ?B:int, ?C:int, ?D:int):string =
     "{A}, {B}, {C}, {D}"
@@ -553,7 +553,7 @@ is true when the function is itself the result of an expression: that
 expression is evaluated first, and the arguments after it.
 
 <!--versetest-->
-<!-- 027 -->
+<!-- 98 -->
 ```verse
 slot := class<computes>:
     Id:int
@@ -589,7 +589,7 @@ the variable afterwards has no effect on the function already
 obtained:
 
 <!--versetest-->
-<!-- 028 -->
+<!-- 99 -->
 ```verse
 slot := class<computes>:
     Id:int
@@ -623,7 +623,7 @@ Extension methods use a special syntax where the extended type appears
 in parentheses before the method name:
 
 <!--versetest-->
-<!-- 029 -->
+<!-- 25 -->
 ```verse
 # Extend int with a custom method
 (Value:int).Double()<computes>:int = Value * 2
@@ -642,7 +642,7 @@ classes, interfaces, arrays, maps, or structs.
 Extending primitives:
 
 <!--versetest-->
-<!-- 030 -->
+<!-- 26 -->
 ```verse
 (N:int).IsEven()<decides><computes>:void = Mod[N,2] = 0
 (S:string).FirstChar()<decides><computes>:char = S[0]
@@ -654,7 +654,7 @@ Extending primitives:
 Extending tuples:
 
 <!--versetest-->
-<!-- 031 -->
+<!-- 27 -->
 ```verse
 # Extend a specific tuple type (Note: Sqrt is <reads>)
 (Point:tuple(int, int)).Distance()<reads>:float =
@@ -672,7 +672,7 @@ The empty tuple `tuple()` represents the unit type and can have
 extension methods:
 
 <!--versetest-->
-<!-- 032 -->
+<!-- 28 -->
 ```verse
 (Unit:tuple()).GetMagicNumber():int = 42
 
@@ -682,7 +682,7 @@ extension methods:
 Extending arrays:
 
 <!--versetest-->
-<!-- 033 -->
+<!-- 29 -->
 ```verse
 (Vals:[]int).Sum()<transacts>:int =
     var Total:int = 0
@@ -696,7 +696,7 @@ array{1, 2, 3, 4, 5}.Sum() = 15
 Extending maps:
 
 <!--versetest-->
-<!-- 034 -->
+<!-- 30 -->
 ```verse
 (M:[int]string).Keys()<computes>:[]int =
     for (Key->X:M):
@@ -708,7 +708,7 @@ map{1=>"a", 2=>"b", 3=>"c"}.Keys() = array{1, 2, 3}
 Extending classes:
 
 <!--versetest-->
-<!-- 035 -->
+<!-- 31 -->
 ```verse
 player := class:
     Name:string
@@ -727,7 +727,7 @@ Extension methods support all parameter features including named and
 default parameters:
 
 <!--versetest-->
-<!-- 036 -->
+<!-- 32 -->
 ```verse
 (Text:string).Wrap(Open:string, ?Close:string = ">")<computes>:string =
     "{Open}{Text}{Close}"
@@ -742,7 +742,7 @@ You can define multiple extension methods with the same name for
 different types:
 
 <!--versetest-->
-<!-- 037 -->
+<!-- 33 -->
 ```verse
 # Overloaded Extension method for different types
 (N:int).Format():string = "int:{N}"
@@ -765,7 +765,7 @@ assert_semantic_error(3506):
     G50():void =
         F := 5.Double50
 -->
-<!-- 038 -->
+<!-- 34 -->
 ```verse
 (N:int).Double():int = N * 2
 
@@ -785,7 +785,7 @@ assert_semantic_error(3532):
         Health():int = 100
     (P:player51).Health():int = 50
 -->
-<!-- 039 -->
+<!-- 35 -->
 ```verse
 player := class:
     Health():int = 100
@@ -809,7 +809,7 @@ using { Utils }
 CheckShout()<decides>:void = "Hello".Shout() = "Hello!"
 <#
 -->
-<!-- 040 -->
+<!-- 36 -->
 ```verse
 Utils := module:
     (S:string).Shout<public>():string = "{S}!"
@@ -825,7 +825,7 @@ Extension methods can be defined inside classes and access class
 members:
 
 <!--versetest-->
-<!-- 041 -->
+<!-- 37 -->
 ```verse
 game_manager := class:
     Multiplier:int = 10
@@ -846,7 +846,7 @@ When an extension method has multiple parameters, you can pass a tuple
 to provide all arguments at once:
 
 <!--versetest-->
-<!-- 042 -->
+<!-- 38 -->
 ```verse
 point := class<computes>{ X:int; Y:int }
 
@@ -903,7 +903,7 @@ assert_semantic_error(3509, 3509):
         set P = D2A64
         set P = W2D64
 -->
-<!-- 043 -->
+<!-- 39 -->
 ```verse
 animal := class:
     Name:string
@@ -948,7 +948,7 @@ assert_semantic_error(3509):
     G65():void =
         UsePure65(Trans65)
 -->
-<!-- 044 -->
+<!-- 40 -->
 ```verse
 Pure()<computes>:int = 42
 Transactional()<transacts>:int = 42
@@ -979,7 +979,7 @@ put the call in a failure context such as the condition of an `if`.
 assert_semantic_error(3512):
     F(G:type{_()<transacts><decides>:int})<transacts>:int = G[]
 -->
-<!-- 045 -->
+<!-- 100 -->
 ```verse
 TryOrZero(Attempt:type{_()<transacts><decides>:int})<transacts>:int =
     if (Result := Attempt[]) then Result else 0
@@ -997,7 +997,7 @@ When you assign different functions conditionally, Verse finds the
 least upper bound (join) of their types:
 
 <!--versetest-->
-<!-- 046 -->
+<!-- 41 -->
 ```verse
 base := class:
     Value:int
@@ -1023,7 +1023,7 @@ that include parameter types, return types, and effects. Underscore
 describes a signature, not a specific function:
 
 <!--versetest-->
-<!-- 047 -->
+<!-- 42 -->
 ```verse
 # Function type variable
 var Handler:?type{_(:string, :int)<decides>:void} = false
@@ -1047,7 +1047,7 @@ Process(Double, 5) = 10
 The `type{}` construct *declares function type signatures*:
 
 <!--versetest-->
-<!-- 048 -->
+<!-- 43 -->
 ```verse
 # Type definitions for function signatures
 ValidType1 := type{_():int}
@@ -1061,7 +1061,7 @@ Within `type{}`, function declarations must have return types but
 Function types work as field types in classes:
 
 <!--versetest-->
-<!-- 049 -->
+<!-- 44 -->
 ```verse
 calculator := class:
     Operation:type{_(:int,:int):int}
@@ -1081,7 +1081,7 @@ Function types can be used for local variables, enabling conditional
 function selection:
 
 <!--versetest-->
-<!-- 050 -->
+<!-- 45 -->
 ```verse
 ProcessA():int = 10
 ProcessB():int = 20
@@ -1102,7 +1102,7 @@ SelectFunction(false) = 20
 Combine `type{}` with `?` to create optional function types:
 
 <!--versetest-->
-<!-- 051 -->
+<!-- 46 -->
 ```verse
 DefaultHandler()<computes>:int = -1
 CustomHandler()<computes>:int = 42
@@ -1118,7 +1118,7 @@ Process[option{CustomHandler}] = 42   # Custom handler
 Create arrays of functions sharing the same signature:
 
 <!--versetest-->
-<!-- 052 -->
+<!-- 47 -->
 ```verse
 GetZero():int = 0
 GetOne():int = 1
@@ -1139,7 +1139,7 @@ Map, filter and reduce are generic over both the element type and the
 function passed in:
 
 <!--versetest-->
-<!-- 053 -->
+<!-- 48 -->
 ```verse
 # Generic map
 Map(Items:[]t, F(:t)<transacts>:u where t:type, u:type)<transacts>:[]u =
@@ -1173,7 +1173,7 @@ Fold(Values, 0, AddTo) = 15
 Composition takes two functions and returns their composite:
 
 <!--versetest-->
-<!-- 054 -->
+<!-- 49 -->
 ```verse
 Compose(F(:b):c, G(:a):b where a:type, b:type, c:type):type{_(:a):c} =
     # Return a nested function that composes F and G
@@ -1192,7 +1192,7 @@ Partial application captures the first argument and returns a function
 awaiting the rest:
 
 <!--versetest-->
-<!-- 055 -->
+<!-- 50 -->
 ```verse
 Partial(F(:a, :b):c, X:a where a:type, b:type, c:type):type{_(:b):c} =
     # Return a nested function with X captured
@@ -1219,7 +1219,7 @@ A nested function is declared just like a top-level function, but
 inside another function's body:
 
 <!--versetest-->
-<!-- 056 -->
+<!-- 51 -->
 ```verse
 Outer(X:int):int =
     # Nested function definition
@@ -1238,7 +1238,7 @@ Nested functions capture (close over) variables from any enclosing
 scope, creating powerful closures:
 
 <!--versetest-->
-<!-- 057 -->
+<!-- 52 -->
 ```verse
 MakeGreeter(Name:string):type{_():string} =
     # Greeting captures Name from outer scope
@@ -1260,7 +1260,7 @@ Each call to `MakeGreeter` creates a new closure with its own captured
 Nested functions support overloading by parameter types:
 
 <!--versetest-->
-<!-- 058 -->
+<!-- 53 -->
 ```verse
 Process(X:int):string =
     # Overloaded nested functions
@@ -1280,7 +1280,7 @@ Overload resolution works the same as for top-level functions.
 Nested functions can capture `var` variables and mutate them, creating stateful closures:
 
 <!--versetest-->
-<!-- 059 -->
+<!-- 54 -->
 ```verse
 MakeCounter(Initial:int):tuple(type{_():int}, type{_():void}) =
     var Count:int = Initial
@@ -1319,7 +1319,7 @@ assert_semantic_error(3502):
     F55():void =
         my_class55 := class {}
 -->
-<!-- 060 -->
+<!-- 55 -->
 ```verse
 # ERROR: Cannot define classes in local scope
 # F():void =
@@ -1341,7 +1341,7 @@ assert_semantic_error(3506):
         X := G56()
         G56():int = 42
 -->
-<!-- 061 -->
+<!-- 56 -->
 ```verse
 # ERROR: G used before defined
 # F():void =
@@ -1367,7 +1367,7 @@ assert_semantic_error(3612):
                 (super:)F(X)
             G()
 -->
-<!-- 062 -->
+<!-- 57 -->
 ```verse
 base_class := class:
     F(X:int):int = X
@@ -1401,7 +1401,7 @@ A parametric function declares type parameters using a `where` clause
 that specifies constraints on those types:
 
 <!--versetest-->
-<!-- 063 -->
+<!-- 58 -->
 ```verse
 # Simple identity function - works with any type
 Identity(X:t where t:type):t = X
@@ -1417,7 +1417,7 @@ The function signature `(X:t):t` means "takes a value of type `t` and returns a 
 The generic type parameter `t` captures the complete type information, not just the top-level type. This means containers passed to generic functions preserve their internal structure:
 
 <!--versetest-->
-<!-- 064 -->
+<!-- 59 -->
 ```verse
 # The Identity function preserves exact container types
 Identity(X:t where t:type):t = X
@@ -1438,7 +1438,7 @@ Result3:[int][]string = Identity(NestedMap)
 This is fundamentally different from using `any`, which would erase type information.
 
 <!--NoCompile-->
-<!-- 065 -->
+<!-- 60 -->
 ```verse
 FunctionName(Parameters where TypeParameter:Constraint, ...):ReturnType = Body
 ```
@@ -1452,7 +1452,7 @@ pass, eliminating the need for explicit type annotations in most
 cases:
 
 <!--versetest-->
-<!-- 066 -->
+<!-- 61 -->
 ```verse
 # Function with two type parameters
 Pair(X:t, Y:u where t:type, u:type):tuple(t, u) = (X, Y)
@@ -1465,7 +1465,7 @@ Pair(true, 3.14) = (true, 3.14)  # t = logic, u = float
 Inference with collections:
 
 <!--versetest-->
-<!-- 067 -->
+<!-- 62 -->
 ```verse
 # Generic first element function
 First(Items:[]t where t:type)<decides>:t = Items[0]
@@ -1478,7 +1478,7 @@ Result = 1
 When you pass multiple values to a parametric function expecting a single type parameter, Verse can infer either a tuple or an array:
 
 <!--versetest-->
-<!-- 068 -->
+<!-- 63 -->
 ```verse
 # Returns the argument unchanged
 Identity(X:t where t:type):t = X
@@ -1501,7 +1501,7 @@ type `t`, not the base type, which preserves the specific type at the
 call site:
 
 <!--versetest-->
-<!-- 069 -->
+<!-- 64 -->
 ```verse
 vehicle := class:
     Speed:float = 0.0
@@ -1523,7 +1523,7 @@ MyCar.NumDoors = 2                                   # Car-specific field
 The `subtype(comparable)` constraint enables equality comparisons:
 
 <!--versetest-->
-<!-- 070 -->
+<!-- 65 -->
 ```verse
 # Can use = and <> operators on t
 FindInArray(Items:[]t, Target:t where t:subtype(comparable))<decides>:[]int =
@@ -1536,7 +1536,7 @@ FindInArray[array{1, 2, 1}, 1] = array{0, 2}
 Type parameters can reference each other in constraints:
 
 <!--versetest-->
-<!-- 071 -->
+<!-- 66 -->
 ```verse
 # u must be a subtype of t
 Convert(Base:t, Derived:u where t:type, u:subtype(t)):t = Base
@@ -1548,7 +1548,7 @@ Convert(Base:t, Derived:u where t:type, u:subtype(t)):t = Base
 When using subtype constraints, you can access members that exist on the base type:
 
 <!--versetest-->
-<!-- 072 -->
+<!-- 67 -->
 ```verse
 entity := class:
     Name:string = "Entity"
@@ -1570,7 +1570,7 @@ Score:int = Info(0).Score            # Info(0) has type player, not entity
 Method calls work too:
 
 <!--versetest-->
-<!-- 073 -->
+<!-- 68 -->
 ```verse
 entity := class:
     GetStatus():string = "Active"
@@ -1601,7 +1601,7 @@ The polarity check validates that type parameters appear
 only in positions compatible with their intended use:
 
 <!--versetest-->
-<!-- 074 -->
+<!-- 69 -->
 ```verse
 # Valid: t appears covariantly (return type)
 GetValue(X:t where t:type):t = X
@@ -1621,7 +1621,7 @@ assert_semantic_error(3552):
     MakeContainer(X:t where t:type):c(t) = c(t){X := X}
 <#
 -->
-<!-- 075 -->
+<!-- 70 -->
 ```verse
 # ERROR: Cannot return type that is invariant in t
 c(t:type) := class{var X:t}  # Mutable field makes c invariant in t
@@ -1642,7 +1642,7 @@ assert:
     ProcessMap(map{1 => "one"})[1] = "one"
 <#
 -->
-<!-- 076 -->
+<!-- 71 -->
 ```verse
 # Valid: covariant key and value
 ProcessMap(M:[t]u where t:subtype(comparable), u:type):[t]u = M
@@ -1659,7 +1659,7 @@ call site.
 Define multiple functions with the same name but different parameter types:
 
 <!--versetest-->
-<!-- 077 -->
+<!-- 72 -->
 ```verse
 # Overload by parameter type
 Process(Value:int):string = "Integer: {Value}"
@@ -1685,7 +1685,7 @@ assert_semantic_error(3502):
     f77(x:float):void = {}
     g77 := f77
 -->
-<!-- 078 -->
+<!-- 73 -->
 ```verse
 f(x:int):void = {}
 f(x:float):void = {}
@@ -1715,7 +1715,7 @@ assert_semantic_error(3547):
     Value:Twice = 4
 <#
 -->
-<!-- 079 -->
+<!-- 101 -->
 ```verse
 Twice(X:int)<closed><computes>:int = X * 2
 
@@ -1731,7 +1731,7 @@ the function and stores the result. An ordinary function cannot be
 used this way, and trying is error 3547.
 
 <!--versetest-->
-<!-- 080 -->
+<!-- 102 -->
 ```verse
 Twice(X:int)<closed><computes>:int = X * 2
 
@@ -1750,7 +1750,7 @@ You can overload functions with different effects, but only if the
 parameter types are also different:
 
 <!--versetest-->
-<!-- 081 -->
+<!-- 74 -->
 ```verse
 Process(x:float):float = x
 Process(x:int)<transacts><decides>:int = x = 1
@@ -1767,7 +1767,7 @@ assert_semantic_error(3532):
     f(x:int)<transacts><decides>:void = {}
 <#
 -->
-<!-- 082 -->
+<!-- 75 -->
 ```verse
 # ERROR: Same parameter type
 f(x:int):void = {}
@@ -1782,7 +1782,7 @@ Effects alone do not create distinctness - you need different parameter types.
 Subclasses can add new overloads to methods:
 
 <!--versetest-->
-<!-- 083 -->
+<!-- 76 -->
 ```verse
 c0 := class:
     f(X:int):int = X
@@ -1812,7 +1812,7 @@ assert_semantic_error(3532, 3532):
     g109 := class(e109):
         func(D:d109):d109 = D
 -->
-<!-- 084 -->
+<!-- 77 -->
 ```verse
 c := class<allocates>{}
 d := class<allocates>(c){}
@@ -1836,7 +1836,7 @@ myf := class<allocates>(e):
 Interfaces can declare overloaded methods:
 
 <!--versetest-->
-<!-- 085 -->
+<!-- 78 -->
 ```verse
 formatter := interface:
     Format(X:int):string = "{X}"
@@ -1860,7 +1860,7 @@ assert_semantic_error(3532):
     f():void = {}
 <#
 -->
-<!-- 086 -->
+<!-- 79 -->
 ```verse
 # ERROR: Cannot overload with a variable
 f:int = 0
@@ -1879,7 +1879,7 @@ assert_semantic_error(3518):
         0
 <#
 -->
-<!-- 087 -->
+<!-- 80 -->
 ```verse
 F(X:int):int = X
 F(X:float):float = X
@@ -1896,7 +1896,7 @@ You can mix suspending and non-suspending overloads if the parameter
 types differ:
 
 <!--versetest-->
-<!-- 088 -->
+<!-- 81 -->
 ```verse
 f(x:int)<suspends>:void =
     Sleep(1.0)
@@ -1920,7 +1920,7 @@ assert_semantic_error(3512):
     g():void = f(1.0)
 <#
 -->
-<!-- 089 -->
+<!-- 82 -->
 ```verse
 # ERROR: suspends version needs spawn context
 f(x:int):void = {}
@@ -1938,7 +1938,7 @@ return value. The type syntax uses an underscore as a placeholder for
 the function name:
 
 <!--versetest-->
-<!-- 090 -->
+<!-- 83 -->
 ```verse
 type{_(:int,:string)<decides>:float}
 ```
@@ -1972,7 +1972,7 @@ assert_semantic_error(3532):
     F(:logic):void = {}
 <#
 -->
-<!-- 091 -->
+<!-- 84 -->
 ```verse
 # ERROR: Not distinct
 F(:?any):void = {}
@@ -1993,7 +1993,7 @@ assert_semantic_error(3532):
     F(:[string]int):void = {}
 <#
 -->
-<!-- 092 -->
+<!-- 85 -->
 ```verse
 # ERROR: Not distinct
 F(:[]int):void = {}
@@ -2013,7 +2013,7 @@ assert_semantic_error(3532, 3532):
     F2(G(:string)<transacts><decides>:int):void = {}
 <#
 -->
-<!-- 093 -->
+<!-- 86 -->
 ```verse
 # ERROR: Not distinct
 F1(:[string]int):void = {}
@@ -2036,7 +2036,7 @@ assert_semantic_error(3532):
     f(:t):void = {}
 <#
 -->
-<!-- 094 -->
+<!-- 87 -->
 ```verse
 i := interface{}
 t := class{}
@@ -2062,7 +2062,7 @@ assert_semantic_error(3532, 3532):
     F2(G(:a):b):void = {}
 <#
 -->
-<!-- 095 -->
+<!-- 88 -->
 ```verse
 a := class{}
 b := class{}
@@ -2086,7 +2086,7 @@ assert_semantic_error(3532):
     F(:void):void = {}
 <#
 -->
-<!-- 096 -->
+<!-- 89 -->
 ```verse
 # ERROR: Not distinct
 F(:int):void = {}
@@ -2105,7 +2105,7 @@ assert_semantic_error(3532):
     F(:b):void = {}
 <#
 -->
-<!-- 097 -->
+<!-- 90 -->
 ```verse
 a := class{}
 b := class(a){}
@@ -2137,7 +2137,7 @@ assert_semantic_error(3532, 3532, 3532, 3532):
     F4(:?int, :a):void = {}
 <#
 -->
-<!-- 098 -->
+<!-- 91 -->
 ```verse
 a := class{}
 b := class(a){}
@@ -2164,7 +2164,7 @@ Change the key or element type away from `int` and both pairs become
 distinct:
 
 <!--versetest-->
-<!-- 099 -->
+<!-- 92 -->
 ```verse
 a := class{}
 
@@ -2183,7 +2183,7 @@ Publishing a function is a promise of backwards compatibility between
 the function and its clients. Consider this function:
 
 <!--versetest-->
-<!-- 100 -->
+<!-- 93 -->
 ```verse
 F1<public>(X:int):int = X + 1
 ```
@@ -2199,7 +2199,7 @@ Functions that do not have the `<reads>` effect are less flexible. Consider
 this function:
 
 <!--versetest-->
-<!-- 101 -->
+<!-- 94 -->
 ```verse
 F2<public>(X:int)<computes>:int = X + 1
 ```
@@ -2219,7 +2219,7 @@ type abstracts the function's body. Future version of Verse will support
 *transparent* functions:
 
 <!--NoCompile-->
-<!-- 102 -->
+<!-- 95 -->
 ```verse
 F2<public>(X:int) := X + 1
 ```

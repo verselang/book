@@ -29,7 +29,7 @@ assert_semantic_error(3509):
     _GetInt(X:int):void = {}
     _Pass(R:rational):void = _GetInt(R)
 -->
-<!-- 001 -->
+<!-- 01 -->
 ```verse
 GetInt(X:int):void = Print("Integer: {X}")
 GetRat(X:rational):void = Print("Rational")
@@ -56,7 +56,7 @@ inheritance. When a class inherits from another class or implements an
 interface, it explicitly declares a subtyping relationship:
 
 <!--versetest-->
-<!-- 002 -->
+<!-- 02 -->
 ```verse
 vehicle := class:
     Speed:float = 0.0
@@ -81,7 +81,7 @@ clear. Converting between numeric types illustrates this principle
 clearly. To convert an integer to a float, you multiply by 1.0:
 
 <!--versetest-->
-<!-- 003 -->
+<!-- 03 -->
 ```verse
 MyI:int   = 42
 MyF:float = MyI * 1.0  # Explicit conversion to float
@@ -100,7 +100,7 @@ The reverse conversion, from float to integer, requires choosing a
 rounding strategy:
 
 <!--versetest-->
-<!-- 004 -->
+<!-- 04 -->
 ```verse
 MyF:float = 3.7
 
@@ -118,7 +118,7 @@ effect and will fail if passed non-finite values like `NaN` or
 `Inf`. The explicit failure forces you to handle edge cases:
 
 <!--versetest-->
-<!-- 005 -->
+<!-- 05 -->
 ```verse
 SafeConvert(Value:float):int =
     if:
@@ -141,7 +141,7 @@ string interpolation provides a convenient syntax for embedding values
 in strings:
 
 <!--versetest-->
-<!-- 006 -->
+<!-- 06 -->
 ```verse
 Score:int  = 1500
 Msg:string = "Your score: {Score}"  # Implicit ToString() call
@@ -180,7 +180,7 @@ assert_semantic_error(3509):
     _F():void={}
     Cfg:[string]comparable = map{"count"=>42, "process"=>_F, "name"=>"Player"}
 -->
-<!-- 007 -->
+<!-- 07 -->
 ```verse
 MixedArray := array{42, "hello", true, 3.14}
 MixedMap   := map{0=>"zero", 1=>1, 2=>2.0}
@@ -198,7 +198,7 @@ any further: annotating it `[string]comparable` is a compile error.
 Conditional expressions with disjoint branch types produce `any`:
 
 <!--versetest-->
-<!-- 008 -->
+<!-- 08 -->
 ```verse
 # If branches return different types
 GetValue(UseString:logic):any =
@@ -211,7 +211,7 @@ GetValue(UseString:logic):any =
 Logical OR with disjoint types coerces to `any`:
 
 <!--versetest-->
-<!-- 009 -->
+<!-- 09 -->
 ```verse
 # Yields either the int or the string
 OneOf(MaybeI:?int, S:string):any =
@@ -238,7 +238,7 @@ assert_semantic_error(3509):
         R := _AcceptAny(M)
         if (M = R) {}
 -->
-<!-- 010 -->
+<!-- 10 -->
 ```verse
 AcceptAny(X:any):any = X
 
@@ -250,7 +250,7 @@ Result := AcceptAny(MyMap)  # Result has type any - type info lost
 In contrast, generic functions preserve exact types:
 
 <!--versetest-->
-<!-- 011 -->
+<!-- 11 -->
 ```verse
 Identity(X:t where t:type):t = X
 
@@ -272,7 +272,7 @@ the compiler, so every operation that type allows still works on the
 result:
 
 <!--versetest-->
-<!-- 012 -->
+<!-- 12 -->
 ```verse
 Identity(X:t where t:type):t = X
 
@@ -308,7 +308,7 @@ casted value (`TargetType`), failing if the value is not of
 a valid target type or a subtype:
 
 <!--versetest-->
-<!-- 013 -->
+<!-- 13 -->
 ```verse
 component := class<castable>:
     Name:string = "Component"
@@ -344,7 +344,7 @@ For classes marked `<unique>`, fallible casts preserve identity—a
 successful cast returns the same instance, not a copy:
 
 <!--versetest-->
-<!-- 014 -->
+<!-- 14 -->
 ```verse
 entity := class<unique><castable>:
     ID:int
@@ -381,7 +381,7 @@ assert_semantic_error(3512, 3552, 3547, 3512):
     ToOption := (?int)[component{}]
 <#
 -->
-<!-- 015 -->
+<!-- 15 -->
 ```verse
 component := class<castable>{}
 
@@ -405,7 +405,7 @@ casts require the source type to be a compile-time subtype of the
 target type:
 
 <!--versetest-->
-<!-- 016 -->
+<!-- 16 -->
 ```verse
 component := class<castable>:
     Name:string = "Component"
@@ -430,7 +430,7 @@ Any type can be infallibly cast to `void`, which discards the value:
 <!--versetest
 component:=class{}
 -->
-<!-- 017 -->
+<!-- 17 -->
 ```verse
 void(42)           # Discard an integer
 void("result")     # Discard a string
@@ -447,7 +447,7 @@ in variables and use them dynamically for casting. This enables
 powerful patterns for runtime polymorphism:
 
 <!--versetest-->
-<!-- 018 -->
+<!-- 18 -->
 ```verse
 # Type hierarchy
 component := class<castable>{}
@@ -510,7 +510,7 @@ assert_valid:
             AsAny(Kind:subtype(component), Comp:component)<decides>:component =
                 Kind[Comp]
 -->
-<!-- 019 -->
+<!-- 91 -->
 ```verse
 # None of these classes is marked <castable>
 component := class{}
@@ -556,7 +556,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 LoadedConfig:string="physics"
 -->
-<!-- 020 -->
+<!-- 19 -->
 ```verse
 # Select type based on configuration
 GetComponentType(Config:string)<computes>:castable_subtype(component) =
@@ -599,7 +599,7 @@ creates a powerful system for writing generic code that is both
 flexible and type-safe.
 
 <!--versetest-->
-<!-- 021 -->
+<!-- 20 -->
 ```verse
 # Simple subtype constraint
 Process(Value:t where t:subtype(comparable)):void =
@@ -620,7 +620,7 @@ assert_semantic_error(3588, 3588, 3503, 3503, 3532):
         In
 <#
 -->
-<!-- 022 -->
+<!-- 21 -->
 ```verse
 printable := interface:
     PrintIt():void
@@ -634,7 +634,7 @@ F(In:t where t:subtype(comparable), t:subtype(printable)):t =
 Where clauses become more powerful when working with multiple type parameters:
 
 <!--versetest-->
-<!-- 023 -->
+<!-- 22 -->
 ```verse
 # Independent constraints on different parameters
 Combine(A:t1, B:t2 where t1:type, t2:type):tuple(t1, t2) =
@@ -650,7 +650,7 @@ Where clauses can express sophisticated relationships between types:
 <!--versetest
 Contains(Arr:[]t, Item:t where t:type)<decides><computes>:logic = false
 -->
-<!-- 024 -->
+<!-- 23 -->
 ```verse
 # Constraint that ensures compatible types for an operation
 Merge(Container1:[]t, Container2:[]t where t:subtype(comparable)):[]t =
@@ -667,7 +667,7 @@ ApplyTwice(F:type{_(:t):t}, Value:t where t:type):t =
 Where clauses enable sophisticated generic programming patterns:
 
 <!--versetest-->
-<!-- 025 -->
+<!-- 24 -->
 ```verse
 MapFunction(F:type{_(:a):b}, Container:[]a where a:type, b:type):[]b =
     for (Element : Container):
@@ -689,7 +689,7 @@ assert_semantic_error(3503):
 assert_semantic_error(3540, 3503):
     Keep(X:t where t:type, 1:type):void = {}
 -->
-<!-- 026 -->
+<!-- 92 -->
 ```verse
 # Valid: t is named and used by the parameter X
 Keep(X:t where t:type):t = X
@@ -741,7 +741,7 @@ assert_semantic_error(3509):
     _percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
     BadPercent:_percent = 1.5
 -->
-<!-- 027 -->
+<!-- 25 -->
 ```verse
 # Percentages: floats between 0.0 and 1.0
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
@@ -760,7 +760,7 @@ described below.
 ### Syntax Structure
 
 <!--NoCompile-->
-<!-- 028 -->
+<!-- 26 -->
 ```verse
 TypeName := type{_Variable:BaseType where Constraint1, Constraint2, ...}
 ```
@@ -772,7 +772,7 @@ TypeName := type{_Variable:BaseType where Constraint1, Constraint2, ...}
 Integer refinements restrict int values to specific ranges:
 
 <!--versetest-->
-<!-- 029 -->
+<!-- 27 -->
 ```verse
 # Age between 0 and 120
 age := type{_X:int where 0 <= _X, _X <= 120}
@@ -785,7 +785,7 @@ Float refinements handle continuous ranges with IEEE 754 semantics,
 and a bound may be any float literal, including a negative one:
 
 <!--versetest-->
-<!-- 030 -->
+<!-- 28 -->
 ```verse
 # Temperature in Celsius, above absolute zero
 celsius := type{_X:float where _X >= -273.15}
@@ -798,7 +798,7 @@ The special values `Inf` and `-Inf` are float literals too, so a
 refinement can exclude them and so describe exactly the finite floats:
 
 <!--versetest-->
-<!-- 031 -->
+<!-- 29 -->
 ```verse
 # Finite values only (no ±Inf)
 finite := type{_X:float where -Inf < _X, _X < Inf}
@@ -820,7 +820,7 @@ with no distinction between positve or negative.
 When any expression evaluates to Zero, the sign is discarded:
 
 <!--versetest-->
-<!-- 032 -->
+<!-- 30 -->
 ```verse
 # Integer Zero (type{0})
 Value1 := -0
@@ -842,7 +842,7 @@ Value3 = Value4 # Succeeds
 Constraints respect exact IEEE 754 representations:
 
 <!--versetest-->
-<!-- 033 -->
+<!-- 31 -->
 ```verse
 # Values strictly less than 0.1
 small_float := type{_X:float where _X < 0.1}
@@ -876,7 +876,7 @@ assert_semantic_error(3512, 3502):
     GetMax():float = 100.0
     bad_type := type{_X:float where _X < GetMax()}
 -->
-<!-- 034 -->
+<!-- 32 -->
 ```verse
 # Valid: literal float
 bounded := type{_X:float where _X < 100.0}
@@ -917,7 +917,7 @@ assert_semantic_error(3502):
 assert_semantic_error(3502):
     no_name := type{_X:float where Inf > 1.0}
 -->
-<!-- 035 -->
+<!-- 93 -->
 ```verse
 # Valid: an ordering comparison against the refined name
 below_infinity := type{_X:float where Inf > _X}
@@ -948,7 +948,7 @@ assert_semantic_error(3502):
 assert_semantic_error(3502):
     nan_type := type{_X:float where _X <= NaN}
 -->
-<!-- 036 -->
+<!-- 33 -->
 ```verse
 # Invalid: integer literal in float constraint
 # bad_float := type{_X:float where _X <= 142}  # ERROR
@@ -978,7 +978,7 @@ GetInputFromUser()<computes>:float = 50.0
 ProcessPercent(P:float):void = {}
 ShowError(Msg:string):void = {}
 -->
-<!-- 037 -->
+<!-- 34 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 
@@ -1014,7 +1014,7 @@ assert_semantic_error(3509):
     Whole()<decides>:void =
         percent[1]
 -->
-<!-- 038 -->
+<!-- 94 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 
@@ -1034,7 +1034,7 @@ assert_semantic_error(3509):
     _Half(X:_finite):float = X
     _G():void = _Half(Inf)
 -->
-<!-- 039 -->
+<!-- 35 -->
 ```verse
 finite := type{_X:float where -Inf < _X, _X < Inf}
 
@@ -1053,7 +1053,7 @@ bounds along with the value, so a `percent` becomes a
 `negative_percent`.
 
 <!--versetest-->
-<!-- 040 -->
+<!-- 36 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 negative_percent := type{_X:float where _X <= 0.0, _X >= -1.0}
@@ -1080,7 +1080,7 @@ assert_semantic_error(3532):
     F(X:percent):float = 0.0
     F(X:not_infinity):float = X
 -->
-<!-- 041 -->
+<!-- 37 -->
 ```verse
 percent := type{_X:float where 0.0 <= _X, _X <= 1.0}
 not_infinity := type{_X:float where Inf > _X}
@@ -1094,7 +1094,7 @@ not_infinity := type{_X:float where Inf > _X}
 However, **disjoint** refinement types can overload:
 
 <!--versetest-->
-<!-- 042 -->
+<!-- 38 -->
 ```verse
 positive := type{_X:float where _X > 0.0}
 negative := type{_X:float where _X < 0.0}
@@ -1127,7 +1127,7 @@ The equality operators `=` and `<>` are defined in terms of the
 comparable type:
 
 <!--NoCompile-->
-<!-- 043 -->
+<!-- 39 -->
 ```verse
 operator'='(X:t, Y:t where t:subtype(comparable))<decides>:t
 operator'<>'(X:t, Y:t where t:subtype(comparable))<decides>:t
@@ -1137,7 +1137,7 @@ The signatures require that both operands be subtypes of comparable
 and the return type is the least upper bound of their types.
 
 <!--versetest-->
-<!-- 044 -->
+<!-- 40 -->
 ```verse
 0 = 0            # Succeeds - both are int
 0.0 = 0.0        # Succeeds - both are float
@@ -1152,7 +1152,7 @@ value.
 How the return type of `=` is computed:
 
 <!--versetest-->
-<!-- 045 -->
+<!-- 41 -->
 ```verse
 # The declared return types are what `=` actually produces, so these
 # signatures type-check; both comparisons then fail at runtime
@@ -1174,7 +1174,7 @@ define equality for user-defined types. However, you can make a class
 comparable using the `unique` specifier:
 
 <!--versetest-->
-<!-- 046 -->
+<!-- 42 -->
 ```verse
 entity := class<unique>:
     ID:int
@@ -1199,7 +1199,7 @@ The `comparable` type is commonly used as a constraint in generic
 functions to ensure operations like equality testing are available:
 
 <!--versetest-->
-<!-- 047 -->
+<!-- 43 -->
 ```verse
 Find(Items:[]t, Target:t where t:subtype(comparable))<decides>:int =
     Results := for (Index->Item:Items, Item = Target):
@@ -1217,7 +1217,7 @@ A notable feature of Verse's equality system is that arrays and tuples
 of comparable elements can be compared with each other:
 
 <!--versetest-->
-<!-- 048 -->
+<!-- 44 -->
 ```verse
 # Arrays can equal tuples
 array{1, 2, 3} = (1, 2, 3)       # Succeeds
@@ -1246,7 +1246,7 @@ assert_semantic_error(3532):
     G(X:comparable):void = {}
 <#
 -->
-<!-- 049 -->
+<!-- 45 -->
 ```verse
 # Not allowed - ambiguous overloads
 F(X:int):void = {}
@@ -1262,7 +1262,7 @@ G(X:comparable):void = {}  # ERROR: unique_class is comparable
 However, you can overload with non-comparable types:
 
 <!--versetest-->
-<!-- 050 -->
+<!-- 46 -->
 ```verse
 # This is allowed
 regular_class := class{}  # Not comparable
@@ -1277,7 +1277,7 @@ comparable values into the `comparable` type explicitly. These boxed
 values maintain their equality semantics:
 
 <!--versetest-->
-<!-- 051 -->
+<!-- 47 -->
 ```verse
 AsComparable(X:comparable):comparable = X
 
@@ -1334,7 +1334,7 @@ discarded by the type system:
 <!--versetest
 WriteToFile(:string)<transacts>:void = {}
 -->
-<!-- 052 -->
+<!-- 48 -->
 ```verse
 LogEvent(Message:string)<transacts>:void =
     WriteToFile(Message)
@@ -1350,7 +1350,7 @@ system. This ensures side effects and computations occur even when the
 return value is discarded:
 
 <!--versetest-->
-<!-- 053 -->
+<!-- 49 -->
 ```verse
 MakePair(X:string, Y:string):void = (X, Y)
 
@@ -1361,7 +1361,7 @@ MakePair("hello", "world")  # Still creates ("hello", "world")
 Functions with `void` parameters accept any argument type:
 
 <!--versetest-->
-<!-- 054 -->
+<!-- 50 -->
 ```verse
 Discard(X:void):int = 42
 
@@ -1374,7 +1374,7 @@ Class fields can be typed as `void`, accepting any initialization
 value:
 
 <!--versetest-->
-<!-- 055 -->
+<!-- 51 -->
 ```verse
 config := class:
     Setting:void = array{1, 2}  # Default with array
@@ -1383,7 +1383,7 @@ config := class:
 In function types, `void` participates in variance:
 
 <!--versetest-->
-<!-- 056 -->
+<!-- 52 -->
 ```verse
 IntIdentity(X:int):int = X
 
@@ -1406,7 +1406,7 @@ assert_semantic_error(3509):
     IntFunction(X:int):int = X
     F:void->int = IntFunction
 -->
-<!-- 057 -->
+<!-- 53 -->
 ```verse
 IntFunction(X:int):int = X
 
@@ -1463,7 +1463,7 @@ assert_valid:
             Match(Kind:castable_subtype(unit)):int = 1
             Old():int = Spawn(false) + Match(false)
 -->
-<!-- 058 -->
+<!-- 95 -->
 ```verse
 unit := class{}
 
@@ -1504,7 +1504,7 @@ subtype of `?B`. This allows natural code like:
 <!--versetest
 RationalPrinter(X:rational):string=""
 -->
-<!-- 059 -->
+<!-- 54 -->
 ```verse
 ProcessNumbers(Nums:[]rational):void =
     for (N : Nums):
@@ -1521,7 +1521,7 @@ type `(T1)->R1` is a subtype of `(T2)->R2` if T2 is a subtype of T1
 that function subtyping preserves type safety:
 
 <!--versetest-->
-<!-- 060 -->
+<!-- 55 -->
 ```verse
 function_type1 := type{_(:any):int}
 function_type2 := type{_(:int):any}
@@ -1546,7 +1546,7 @@ frequently-used type combinations.
 A type alias is created using simple assignment syntax at module scope:
 
 <!--versetest-->
-<!-- 061 -->
+<!-- 56 -->
 ```verse
 entity := struct{}
 
@@ -1571,7 +1571,7 @@ create distinct types the way `newtype` does in some languages. Values
 of the alias and the original type are completely interchangeable:
 
 <!--versetest-->
-<!-- 062 -->
+<!-- 57 -->
 ```verse
 player_id := int
 game_id := int
@@ -1601,7 +1601,7 @@ PublicAlias<public> := int
 InternalAlias<internal> := string
 <#
 -->
-<!-- 063 -->
+<!-- 58 -->
 ```verse
 # Public alias - accessible from other modules
 PublicAlias<public> := int
@@ -1630,7 +1630,7 @@ assert_semantic_error(3593):
         PublicToInternal<public> := internal_class
 <#
 -->
-<!-- 064 -->
+<!-- 59 -->
 ```verse
 private_class := class{}      # No specifier = internal scope
 
@@ -1692,7 +1692,7 @@ assert_semantic_error(3557):
     mirror := selfish
 <#
 -->
-<!-- 065 -->
+<!-- 96 -->
 ```verse
 # item_id is defined after the alias that uses it
 inventory := [item_id]int
@@ -1768,7 +1768,7 @@ assert_valid<depends_on_library>:
                 Slots:[pick(int)]int = map{}
 <#
 -->
-<!-- 066 -->
+<!-- 97 -->
 ```verse
 # Parametric aliases: type-level functions, written without a return type
 slot_key(t:type) := t
@@ -1840,7 +1840,7 @@ assert_valid:
             Never()<computes>:false = Never()
             Take(X:Never()):void = {}
 -->
-<!-- 067 -->
+<!-- 98 -->
 ```verse
 # A function that never returns
 Never()<computes>:false = Never()
@@ -1892,7 +1892,7 @@ with **any type** in Verse, including primitives, enums, collections,
 and function types.
 
 <!--versetest-->
-<!-- 068 -->
+<!-- 60 -->
 ```verse
 animal := class {}
 dog := class(animal) {}
@@ -1916,7 +1916,7 @@ Unlike the other metatypes, `subtype(T)` accepts any type as its parameter:
 assert_semantic_error(3549):
     ArrayType:subtype([]int) = []int
 -->
-<!-- 069 -->
+<!-- 61 -->
 ```verse
 my_enum      := enum { A, B, C }
 my_interface := interface {}
@@ -1946,7 +1946,7 @@ The `subtype` constructor preserves the subtyping relationship:
 assign a more specific subtype to a less specific one:
 
 <!--versetest-->
-<!-- 070 -->
+<!-- 62 -->
 ```verse
 super_class := class{}
 sub_class := class(super_class) {}
@@ -1962,7 +1962,7 @@ SupertypeVar:subtype(super_class) = SubtypeVar  # Valid
 This also applies to interfaces:
 
 <!--versetest-->
-<!-- 071 -->
+<!-- 63 -->
 ```verse
 super_interface := interface{}
 sub_interface := interface(super_interface) {}
@@ -1979,7 +1979,7 @@ GeneralType:subtype(super_interface) = SpecificType  # Valid
 When working with interfaces, `subtype(T)` can hold any class that implements the interface:
 
 <!--versetest-->
-<!-- 072 -->
+<!-- 64 -->
 ```verse
 printable := interface:
     PrintIt():void
@@ -1996,7 +1996,7 @@ DocumentType:subtype(printable) = document
 Both `subtype(T)` and `castable_subtype(T)` are subtypes of `type`, meaning they can be used where `type` is expected:
 
 <!--versetest-->
-<!-- 073 -->
+<!-- 65 -->
 ```verse
 c := class:
     f(C:subtype(c)):type = return(C)  # Valid: subtype(c) <: type
@@ -2067,7 +2067,7 @@ assert_semantic_error(3545):
     animal := class{}
     Make(Kind:subtype(animal)):animal = Kind{}
 -->
-<!-- 074 -->
+<!-- 99 -->
 ```verse
 animal := class:
     Legs:int = 4
@@ -2109,7 +2109,7 @@ concrete, and one that carries the specifier gains nothing in the type
 system from it:
 
 <!--versetest-->
-<!-- 075 -->
+<!-- 66 -->
 ```verse
 # Abstract base class
 entity := class<abstract>:
@@ -2207,7 +2207,7 @@ assert_valid:
             Take(Kind:concrete_subtype(abstract_base)):int = 1
             Old():int = Take(abstract_base)
 -->
-<!-- 076 -->
+<!-- 100 -->
 ```verse
 # Valid: every field has a default, so config{} compiles.
 # The class is not marked <concrete> and does not need to be.
@@ -2276,7 +2276,7 @@ assert_valid:
             Use(Kind:concrete_subtype(config)):void = {}
             Forward(Kind:subtype(config)):void = Use(Kind)
 -->
-<!-- 077 -->
+<!-- 101 -->
 ```verse
 config := class:
     MaxPlayers:int = 8
@@ -2318,7 +2318,7 @@ assert_semantic_error(3552):
         EntityType:concrete_subtype(entity_base)
         Bad():entity_base = EntityType{Health := 150}
 -->
-<!-- 078 -->
+<!-- 68 -->
 ```verse
 entity_base := class<abstract>:
     Health:int
@@ -2373,7 +2373,7 @@ assert_valid:
             Spawn(Kind:concrete_subtype(unit)):unit = Kind{}
 <#
 -->
-<!-- 079 -->
+<!-- 102 -->
 ```verse
 unit := class:
     Health:int = 100
@@ -2424,7 +2424,7 @@ assert_semantic_error(3545):
     unit := class{}
     Make(Kind:subtype(unit)):unit = Kind{}
 -->
-<!-- 080 -->
+<!-- 103 -->
 ```verse
 unit := class{}
 
@@ -2461,7 +2461,7 @@ support the `Type[value]` cast syntax regardless of `<castable>`:
 entity:=class{}
 vector3:=class{}
 -->
-<!-- 081 -->
+<!-- 69 -->
 ```verse
 # Castable base class
 component := class<abstract><castable>:
@@ -2530,7 +2530,7 @@ DerivedKind:castable_subtype(component) = int_boxed
 BoundKind:castable_subtype(boxed(int)) = int_boxed
 <#
 -->
-<!-- 082 -->
+<!-- 104 -->
 ```verse
 component := class{}                   # not marked <castable>
 updatable := interface{}
@@ -2588,7 +2588,7 @@ assert_valid:
             Match(Kind:castable_subtype(component)):int = 1
             Forward(Kind:subtype(component)):int = Match(Kind)
 -->
-<!-- 083 -->
+<!-- 105 -->
 ```verse
 component := class<castable>{}
 timer := class(component){}
@@ -2672,7 +2672,7 @@ assert_semantic_error(3509):
     Bad():void = Touch(boxed(int){})
 <#
 -->
-<!-- 084 -->
+<!-- 106 -->
 ```verse
 component := class{}
 timer := class(component){}
@@ -2756,7 +2756,7 @@ assert_semantic_error(3509):
             using {/Lib}
             Pass(Kind:subtype(base)):void = Take(Kind)
 -->
-<!-- 085 -->
+<!-- 107 -->
 ```verse
 component := class:
     Cost:int = 1
@@ -2815,7 +2815,7 @@ representatives for families of related types:
 entity:=class{}
 vector3:=class{}
 -->
-<!-- 086 -->
+<!-- 70 -->
 ```verse
 component := class<castable>:
     Owner:entity
@@ -2839,7 +2839,7 @@ By marking `physics_component` as `<final_super>`, you declare it as the canonic
 The `GetCastableFinalSuperClass` function queries the type hierarchy to find the `<final_super>` class between a base type and a derived type. Two variants exist:
 
 <!--NoCompile-->
-<!-- 087 -->
+<!-- 71 -->
 ```verse
 # Takes an instance
 GetCastableFinalSuperClass(BaseType, instance)<decides>:castable_subtype(BaseType)
@@ -2861,7 +2861,7 @@ Consider this hierarchy:
 <!--versetest
 vector3:=class{}
 -->
-<!-- 088 -->
+<!-- 72 -->
 ```verse
 component := class<castable>:
     ID:int
@@ -2892,7 +2892,7 @@ rigid_body := class(physics_component):
 character_body := class(rigid_body):
     Health:int
 -->
-<!-- 089 -->
+<!-- 73 -->
 ```verse
 # All instances in the physics_component family return physics_component
 Body := character_body{ID:=1, Velocity:=vector3{}, Mass:=10.0, Health:=100}
@@ -2917,7 +2917,7 @@ the base type and the instance or type inherits from that
 `<final_super>` class:
 
 <!--versetest-->
-<!-- 090 -->
+<!-- 74 -->
 ```verse
 base := class<castable>:
     Value:int = 0
@@ -2945,7 +2945,7 @@ You can have multiple `<final_super>` classes at different levels. The
 function returns the one directly inheriting from the queried base:
 
 <!--versetest-->
-<!-- 091 -->
+<!-- 75 -->
 ```verse
 base := class<castable>:
     ID:int = 0
@@ -2979,7 +2979,7 @@ component := class<castable>{}
 physics_component := class<final_super>(component){}
 rigid_body := class(physics_component){}
 -->
-<!-- 092 -->
+<!-- 76 -->
 ```verse
 # Same behaviour, different argument: both return physics_component
 TypeFamily := GetCastableFinalSuperClassFromType[component, rigid_body]
@@ -3004,7 +3004,7 @@ This is useful when you need a stored type to be both castable and concrete:
 <!--versetest
 entity := class{}
 -->
-<!-- 093 -->
+<!-- 77 -->
 ```verse
 component := class<abstract><castable>:
     Owner:entity = entity{}
@@ -3058,7 +3058,7 @@ assert_semantic_error(3509):
     boxed(t:type) := class(component){}
     Kind:castable_concrete_subtype(component) = boxed(int)
 -->
-<!-- 094 -->
+<!-- 108 -->
 ```verse
 component := class:
     Cost:int = 1
@@ -3135,7 +3135,7 @@ physics_component := class<final_super>(component){}
 rigid_body := class(physics_component){}
 render_component := class<castable>(component){}
 -->
-<!-- 095 -->
+<!-- 78 -->
 ```verse
 # Immutable set, initially empty
 EmptySet:classifiable_subset(component) = MakeClassifiableSubset()
@@ -3166,7 +3166,7 @@ assert_semantic_error<depends_on_library>(3509, 3509):
         CrateSet:classifiable_subset(crate(int)) = MakeClassifiableSubset()
         CrateSet.Contains[crate(int)]
 -->
-<!-- 096 -->
+<!-- 79 -->
 ```verse
 component := class<castable>{}
 ComponentSet:classifiable_subset(component) = MakeClassifiableSubset()
@@ -3208,7 +3208,7 @@ physics_component := class<castable>(component):
 rigid_body_component := class<castable>(physics_component):
     Mass:float=0.0
 -->
-<!-- 097 -->
+<!-- 80 -->
 ```verse
 # Add a rigid body instance
 Set:classifiable_subset(component) =
@@ -3235,7 +3235,7 @@ rigid_body_component := class<castable>(physics_component){ }
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 098 -->
+<!-- 81 -->
 ```verse
 # Add multiple different types
 TheSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
@@ -3255,7 +3255,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 rigid_body_component := class<castable>(physics_component){ }
 -->
-<!-- 099 -->
+<!-- 82 -->
 ```verse
 # Add multiple instances of same type
 TheSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
@@ -3286,7 +3286,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 -->
-<!-- 100 -->
+<!-- 83 -->
 ```verse
 TheSet:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -3304,7 +3304,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 -->
-<!-- 101 -->
+<!-- 84 -->
 ```verse
 TheSet:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -3322,7 +3322,7 @@ component := class<castable>{}
 physics_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 102 -->
+<!-- 85 -->
 ```verse
 TheSet:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -3343,7 +3343,7 @@ been removed:
 component := class<castable>{}
 physics_component := class<castable>(component){}
 -->
-<!-- 103 -->
+<!-- 86 -->
 ```verse
 TheSet:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
 
@@ -3362,7 +3362,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 104 -->
+<!-- 87 -->
 ```verse
 TheSet:classifiable_subset(component) = MakeClassifiableSubset(array{
     physics_component{}, render_component{}, audio_component{}})
@@ -3389,7 +3389,7 @@ render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 entity := class{}
 -->
-<!-- 105 -->
+<!-- 88 -->
 ```verse
 Set1:classifiable_subset(component) =
     MakeClassifiableSubset(array{physics_component{}})
@@ -3409,7 +3409,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 106 -->
+<!-- 89 -->
 ```verse
 Set1:classifiable_subset_var(component) = MakeClassifiableSubsetVar()
 Set1.Add(physics_component{})
@@ -3445,7 +3445,7 @@ physics_component := class<castable>(component){}
 render_component := class<castable>(component){}
 audio_component := class<castable>(component){}
 -->
-<!-- 107 -->
+<!-- 90 -->
 ```verse
 render_set:classifiable_subset(render_component) = MakeClassifiableSubset()
 physics_comp:physics_component = physics_component{}

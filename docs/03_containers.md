@@ -324,7 +324,7 @@ This conversion creates an array containing all the tuple's elements in order.
 The conversion also applies where the two branches of an `if` meet. The type of an `if` is the join of the types of its branches, and when one branch produces a tuple and the other an array, that join is an array of the joined element types. It makes no difference which branch holds the tuple:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 77 -->
 ```verse
 TupleFirst(Flag:logic):[]int =
     if (Flag?) then (1, 2) else array{3}
@@ -341,7 +341,7 @@ ArrayFirst(false) = array{1, 2}
 When a function has a single array parameter, you can call it with multiple arguments, which automatically form an array. This "variadic-like" syntax provides convenience while keeping the function signature simple:
 
 <!--versetest-->
-<!-- 23 -->
+<!-- 22 -->
 ```verse
 Sum(Values:[]int):int =
     var Total:int = 0
@@ -358,7 +358,7 @@ Sum(Triple) = 60          # so does a tuple variable
 Array conversion only succeeds when **all tuple elements are compatible** with the array's element type:
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 23 -->
 ```verse
 entity := class:
     ID:int
@@ -378,7 +378,7 @@ CountEntities(Hero, Rock) = 2
 Functions taking `[]any` accept **any tuple**, regardless of element types:
 
 <!--versetest-->
-<!-- 25 -->
+<!-- 24 -->
 ```verse
 GetLength(Items:[]any):int = Items.Length
 
@@ -392,7 +392,7 @@ This enables generic functions that work with heterogeneous data.
 When tuple elements share a common supertype (via inheritance or interface), they convert to an array of that supertype:
 
 <!--versetest-->
-<!-- 26 -->
+<!-- 25 -->
 ```verse
 identified := interface:
     GetID():int
@@ -414,7 +414,7 @@ The compiler finds the most specific common supertype and uses it for the array 
 Tuple-to-array conversion works with nested structures. A tuple of tuples becomes an array of arrays:
 
 <!--versetest-->
-<!-- 27 -->
+<!-- 26 -->
 ```verse
 ProcessMatrix(Matrix:[][]int):int = Matrix.Length
 
@@ -428,7 +428,7 @@ ProcessMatrix((1, 2), (3, 4)) = 2
 An optional tuple becomes an optional array:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 27 -->
 ```verse
 ProcessOptional(Items:?[]int)<transacts><decides>:int = Items?[0]
 
@@ -439,7 +439,7 @@ ProcessOptional[Pair] = 1
 And a tuple whose own elements are tuples converts them element by element:
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 28 -->
 ```verse
 ProcessComplex(Data:tuple([]int, int)):int = Data(0).Length
 
@@ -454,7 +454,7 @@ Arrays support slicing operations through the `.Slice` method, which extracts a 
 The two-parameter form `Array.Slice[Start, End]` returns elements from index `Start` up to but not including index `End`:
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 29 -->
 ```verse
 NumArray : []int = array{10, 20, 30, 40, 50}
 NumArray.Slice[1, 4] = array{20, 30, 40}
@@ -465,7 +465,7 @@ The one-parameter form `Array.Slice[Start]` returns all elements from `Start` to
 <!--versetest
 NumArray : []int = array{10, 20, 30, 40, 50}
 -->
-<!-- 31 -->
+<!-- 30 -->
 ```verse
 NumArray.Slice[2] = array{30, 40, 50}
 ```
@@ -475,7 +475,7 @@ Slicing fails if indices are negative, out of bounds, or if `Start` is greater t
 <!--versetest
 NumArray:[]int = array{10, 20, 30, 40, 50}
 -->
-<!-- 32 -->
+<!-- 31 -->
 ```verse
 NumArray.Slice[2, 2] = array{}     # empty slice: Start equals End
 not NumArray.Slice[2, 1]           # Start greater than End
@@ -486,7 +486,7 @@ not NumArray.Slice[0, 10]          # End beyond the array length
 Slicing also works on strings and character tuples, returning a string:
 
 <!--versetest-->
-<!-- 33 -->
+<!-- 32 -->
 ```verse
 "hello".Slice[1, 4] = "ell"
 ```
@@ -498,7 +498,7 @@ Arrays provide intrinsic methods for searching, removing, and replacing elements
 The `Find()` method searches for the first occurrence of an element and returns its index, or fails if not found. It is available whenever the element type is a subtype of `comparable`:
 
 <!--versetest-->
-<!-- 34 -->
+<!-- 33 -->
 ```verse
 NumArray := array{1, 2, 3, 1, 2, 3}
 
@@ -514,7 +514,7 @@ Fruits.Find["Strawberry"] = 2
 `RemoveFirstElement()` removes the first occurrence, and fails if the element is not there:
 
 <!--versetest-->
-<!-- 35 -->
+<!-- 34 -->
 ```verse
 NumArray := array{1, 2, 3, 1, 2, 3}
 
@@ -525,7 +525,7 @@ not NumArray.RemoveFirstElement[0]     # element not found
 `RemoveAllElements()` removes all occurrences:
 
 <!--versetest-->
-<!-- 36 -->
+<!-- 35 -->
 ```verse
 NumArray := array{1, 2, 3, 1, 2, 3}
 NumArray.RemoveAllElements(2) = array{1, 3, 1, 3}
@@ -537,7 +537,7 @@ NumArray.RemoveAllElements(0) = array{1, 2, 3, 1, 2, 3}
 `Remove()` removes the elements in a half-open index range, from the first index up to but not including the second:
 
 <!--versetest-->
-<!-- 37 -->
+<!-- 36 -->
 ```verse
 NumArray := array{10, 20, 30, 40}
 
@@ -549,7 +549,7 @@ not NumArray.Remove[6, 10]     # out of bounds
 `ReplaceFirstElement()` replaces the first occurrence:
 
 <!--versetest-->
-<!-- 38 -->
+<!-- 37 -->
 ```verse
 NumArray := array{1, 2, 3, 1, 2, 3}
 
@@ -560,7 +560,7 @@ not NumArray.ReplaceFirstElement[0, 99]    # element not found
 `ReplaceAllElements()` replaces all occurrences, and cannot fail:
 
 <!--versetest-->
-<!-- 39 -->
+<!-- 38 -->
 ```verse
 NumArray := array{1, 2, 3, 1, 2, 3}
 NumArray.ReplaceAllElements(2, 99) = array{1, 99, 3, 1, 99, 3}
@@ -572,7 +572,7 @@ NumArray.ReplaceAllElements(0, 99) = array{1, 2, 3, 1, 2, 3}
 `ReplaceElement()` replaces at a specific index:
 
 <!--versetest-->
-<!-- 40 -->
+<!-- 39 -->
 ```verse
 NumArray := array{10, 20, 30, 40}
 
@@ -584,7 +584,7 @@ not NumArray.ReplaceElement[10, 99]    # out of bounds
 `ReplaceAll()` is a pattern-based replacement:
 
 <!--versetest-->
-<!-- 41 -->
+<!-- 40 -->
 ```verse
 NumArray := array{1, 2, 3, 4, 2, 3, 5}
 Pattern := array{2, 3}
@@ -608,7 +608,7 @@ NewMessage = "Applesy, this is a string, Applesllo!"
 `Insert()` inserts a whole array of elements at a given index, shifting the existing elements right. Inserting at `Length` is valid and appends:
 
 <!--versetest-->
-<!-- 42 -->
+<!-- 41 -->
 ```verse
 NumArray := array{10, 20, 40}
 
@@ -623,7 +623,7 @@ not NumArray.Insert[NumArray.Length + 1, array{5}] # beyond Length
 The `Concatenate()` function combines an array of arrays into a single flat array. Thanks to tuple-to-array coercion, you can pass multiple array arguments directly and they are automatically gathered into the array-of-arrays parameter. Unlike the `+` operator which joins exactly two arrays, `Concatenate()` accepts any number of array arguments, and empty arrays simply contribute nothing:
 
 <!--versetest-->
-<!-- 43 -->
+<!-- 42 -->
 ```verse
 # An empty call returns an empty array
 Empty:[]int = Concatenate()
@@ -643,7 +643,7 @@ Concatenate(array{1, 2}, array{}, array{3}) = array{1, 2, 3}
 The `+` operator is binary, so joining three arrays with it takes two operations where `Concatenate()` takes one:
 
 <!--versetest-->
-<!-- 44 -->
+<!-- 43 -->
 ```verse
 First := array{1, 2}
 Second := array{3, 4}
@@ -659,7 +659,7 @@ First + Second + Third = Concatenate(First, Second, Third)
 from the end, so `Last[0]` is the last element and `Last[1]` the one before it.
 
 <!--versetest-->
-<!-- 45 -->
+<!-- 44 -->
 ```verse
 Values := array{10, 20, 30}
 
@@ -680,7 +680,7 @@ A map is an immutable associative container that stores zero or more key–value
 Maps are useful whenever you want to store data that is naturally indexed by something other than an integer position. For example, you might want to store the weights of different objects keyed by their names:
 
 <!--versetest-->
-<!-- 46 -->
+<!-- 45 -->
 ```verse
 var Weights:[string]float = map{
     "ant" => 0.0001,
@@ -699,7 +699,7 @@ assert_semantic_error(3509):
     MixedElements()<transacts>:void =
         Bad := map{1 => 2, 3}
 -->
-<!-- 47 -->
+<!-- 78 -->
 ```verse
 Pairs := map{1 => 2, 3 => 4}     # every element is a pair
 # Bad := map{1}                  # Error 3509: not a key => value pair
@@ -712,7 +712,7 @@ Looking up a value in a map uses square brackets. The expression succeeds if the
 <!--versetest
 Weights:[string]float = map{"ant" => 0.0001}
 -->
-<!-- 48 -->
+<!-- 46 -->
 ```verse
 Weights["ant"] = 0.0001   # succeeds, "ant" is a key of the map
 not Weights["car"]        # fails, "car" is not
@@ -721,7 +721,7 @@ not Weights["car"]        # fails, "car" is not
 If you want to update a map stored in a variable, you use `set`. This works both for adding a new key–value pair and for changing the value of an existing key. If you try to modify a key that is not present, the operation fails:
 
 <!--versetest-->
-<!-- 49 -->
+<!-- 47 -->
 ```verse
 var Friendliness:[string]int = map{"peach" => 1000}
 
@@ -737,7 +737,7 @@ Every map also carries its size, accessible as the `Length` field:
 <!--versetest
 Friendliness:[string]int = map{"peach" => 1000, "pelican" => 17}
 -->
-<!-- 50 -->
+<!-- 48 -->
 ```verse
 Friendliness.Length = 2         # succeed: the map has 2 entries
 ```
@@ -745,7 +745,7 @@ Friendliness.Length = 2         # succeed: the map has 2 entries
 When constructing a map with duplicate keys, only the last value is kept. This is because a map enforces uniqueness of keys, so earlier entries are silently overwritten:
 
 <!--versetest-->
-<!-- 51 -->
+<!-- 49 -->
 ```verse
 WordCount:[string]int = map{
     "apple" => 0,
@@ -758,7 +758,7 @@ WordCount = map{"apple" => 2}
 Maps can also be iterated over, letting you traverse all key–value pairs exactly in the order they were inserted:
 
 <!--versetest-->
-<!-- 52 -->
+<!-- 50 -->
 ```verse
 ExampleMap:[string]string = map{
     "a" => "apple",
@@ -779,7 +779,7 @@ This produces:
 Sometimes you want to remove an entry from a map. Since maps are immutable, "removing" means creating a new map that excludes the given key. For example, here is a function that removes an element from a `[string]int` map:
 
 <!--versetest-->
-<!-- 53 -->
+<!-- 51 -->
 ```verse
 RemoveKeyFromMap(TheMap:[string]int, ToRemove:string):[string]int =
     var NewMap:[string]int = map{}
@@ -824,7 +824,7 @@ assert_semantic_error(3502):
 assert_semantic_error(3502):
     BuriedArray:[?[]int]string = map{}
 -->
-<!-- 54 -->
+<!-- 52 -->
 ```verse
 Grid:[tuple(int, int)]string = map{
     (0, 0) => "origin",
@@ -838,7 +838,7 @@ Grid[(1, 0)] = "east"
 A struct works the same way, and gives the components names:
 
 <!--versetest-->
-<!-- 55 -->
+<!-- 53 -->
 ```verse
 point := struct{X:int, Y:int}
 Landmarks:[point]string = map{
@@ -851,7 +851,7 @@ Landmarks[point{X := 10, Y := 20}] = "tower"
 Enumerations are comparable too, which makes them convenient for small fixed key sets:
 
 <!--versetest-->
-<!-- 56 -->
+<!-- 54 -->
 ```verse
 direction := enum{North, South, East, West}
 Instructions:[direction]string = map{
@@ -869,7 +869,7 @@ literal key: failure in map literal keys is not implemented. Bind the keys
 first, in a failure context:
 
 <!--versetest-->
-<!-- 57 -->
+<!-- 55 -->
 ```verse
 Half := 1/2
 Third := 1/3
@@ -886,7 +886,7 @@ Equivalent rational numbers (like `1/1` and `2/2`) are treated as the same key.
 Because `char32` is comparable, any Unicode character can be a key:
 
 <!--versetest-->
-<!-- 58 -->
+<!-- 56 -->
 ```verse
 Translations:[char32]string = map{
     '😀' => "grinning face",
@@ -899,7 +899,7 @@ Translations['好'] = "good (Chinese)"
 Even the special float values `NaN` and `Inf` can be used as map keys:
 
 <!--versetest-->
-<!-- 59 -->
+<!-- 57 -->
 ```verse
 SpecialFloats:[float]string = map{
     Inf => "positive infinity",
@@ -923,7 +923,7 @@ Attempting to use a non-comparable type as a key results in a compile-time error
 Like arrays, maps infer their key and value types from the common supertype of all keys and values. When you create a map with mixed but related types, Verse finds the most specific types that encompass all keys and all values:
 
 <!--versetest-->
-<!-- 60 -->
+<!-- 58 -->
 ```verse
 shape := class<unique> {}
 circle := class<unique>(shape) {}
@@ -943,7 +943,7 @@ MixedKeyMap[TheCircle] = 1
 Maps preserve insertion order, which is significant for both iteration and equality checks. When you insert entries into a map, they maintain the order of insertion. Two maps are equal only if they contain the same key–value pairs **in the same order**:
 
 <!--versetest-->
-<!-- 61 -->
+<!-- 59 -->
 ```verse
 var Scores:[string]int = map{}
 set Scores["Alice"] = 100
@@ -962,7 +962,7 @@ not Scores = Map2
 When a map literal contains duplicate keys, the last value overwrites earlier values, and the key takes the position of its *last* occurrence rather than its first. Here the key `0` is written before `1` and `2` but ends up after them:
 
 <!--versetest-->
-<!-- 62 -->
+<!-- 60 -->
 ```verse
 Ordered := map{0 => "zero", 1 => "one", 0 => "ZERO", 2 => "two"}
 
@@ -978,7 +978,7 @@ Empty maps can infer their key and value types from context, similar to arrays:
 
 <!--versetest
 -->
-<!-- 63 -->
+<!-- 61 -->
 ```verse
 StringToInt : [string]int = map{}  # Empty map with inferred types
 
@@ -1000,7 +1000,7 @@ This covariance is necessary because map iteration exposes the key type. When yo
 While map types are covariant, map lookup operations accept keys that are `comparable` to the key type, which may appear contravariant. This is a convenience for lookups but does not affect the variance of the map type itself.
 
 <!--versetest-->
-<!-- 64 -->
+<!-- 62 -->
 ```verse
 animal := class<unique> {}
 dog := class<unique>(animal) {}
@@ -1030,7 +1030,7 @@ assert_semantic_error(3509):
         K1 : animal2 = K2
         set M[K1] = 2
 -->
-<!-- 65 -->
+<!-- 63 -->
 ```verse
 animal := class<unique> {}
 dog := class<unique>(animal) {}
@@ -1048,7 +1048,7 @@ set Ages[Rex] = 1              # valid - exact type match
 Maps can contain other maps as values, enabling multi-level associations:
 
 <!--versetest-->
-<!-- 66 -->
+<!-- 64 -->
 ```verse
 # Map from strings to maps of ints to strings
 NestedMap : [string][int]string = map{
@@ -1066,7 +1066,7 @@ Maps can be used as keys of other maps if all values and keys from it are compar
 The `ConcatenateMaps()` function merges two maps into a single map. It takes exactly two maps and combines them into one. When maps contain duplicate keys, values from the **second** map override values from the first:
 
 <!--versetest-->
-<!-- 67 -->
+<!-- 65 -->
 ```verse
 Map1 := map{1 => "one", 2 => "two"}
 Map2 := map{3 => "three", 4 => "four"}
@@ -1083,7 +1083,7 @@ All = map{1 => "one", 2 => "two", 3 => "three", 4 => "four", 5 => "five"}
 When both maps hold the same key, the value from the second one survives:
 
 <!--versetest-->
-<!-- 68 -->
+<!-- 66 -->
 ```verse
 Base := map{1 => "original", 2 => "base"}
 Override := map{2 => "updated", 3 => "new"}
@@ -1098,7 +1098,7 @@ The right-to-left precedence ensures that later maps take priority, enabling a n
 An empty map contributes nothing to the result:
 
 <!--versetest-->
-<!-- 69 -->
+<!-- 67 -->
 ```verse
 FirstMap := map{1 => "a"}
 EmptyMap : [int]string = map{}
@@ -1110,7 +1110,7 @@ Combined = map{1 => "a"}
 The resulting map type will coerce to the most specific shared type from the input maps:
 
 <!--versetest-->
-<!-- 70 -->
+<!-- 68 -->
 ```verse
 shape := class {}
 circle := class(shape) {}
@@ -1131,7 +1131,7 @@ The `weak_map` type is a specialized supertype of `map` designed for persistent 
 A `weak_map` is declared with `weak_map(k,v)` and can be initialized from an ordinary `map{}`. Updating and accessing individual entries works the same way as regular maps:
 
 <!--versetest-->
-<!-- 71 -->
+<!-- 69 -->
 ```verse
 var MyWeakMap:weak_map(int,int) = map{}
 
@@ -1166,7 +1166,7 @@ assert_semantic_error(3509):
         var W:weak_map(int,int) = map{1 => 2}
         Joined:[int]int = if (true?) then W else map{3 => 4}
 -->
-<!-- 72 -->
+<!-- 70 -->
 ```verse
 var MyWeakMap:weak_map(int,int) = map{1 => 2}
 
@@ -1195,7 +1195,7 @@ assert_semantic_error(3502):
         Reset()<transacts>:void =
             set Scores = map{}
 -->
-<!-- 73 -->
+<!-- 71 -->
 ```verse
 scoreboard := module:
     var Scores:weak_map(persistent_key, int) = map{}
@@ -1231,7 +1231,7 @@ assert_semantic_error(3552):
         Key1:wm_nested_key = wm_nested_key{}
         set NestedData[Key1][1] : false
 -->
-<!-- 74 -->
+<!-- 79 -->
 ```verse
 registry := class:
     var Names:weak_map(int, string) = map{1 => "one", 2 => "two"}
@@ -1255,7 +1255,7 @@ assert_semantic_error(3502):
     M88 := module:
         var InvalidData:weak_map(plain88, int) = map{}
 -->
-<!-- 75 -->
+<!-- 72 -->
 ```verse
 # A valid key type carries <module_scoped_var_weak_map_key>
 badge_key := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key> {}
@@ -1279,7 +1279,7 @@ assert_semantic_error(3502):
     M89 := module:
         var InvalidData:weak_map(k89, plain89) = map{}
 -->
-<!-- 76 -->
+<!-- 73 -->
 ```verse
 # A persistable value type
 saved_score := struct<persistable>:
@@ -1315,7 +1315,7 @@ assert_semantic_error(3509):
         BM:weak_map(b2, v2) = Mk()
         DM:weak_map(d2, v2) = BM
 -->
-<!-- 77 -->
+<!-- 74 -->
 ```verse
 base_class := class<unique> {}
 derived_class := class(base_class) {}
@@ -1340,7 +1340,7 @@ WeakMap:weak_map(base_class, value_struct) = RegularMap
 
 A persistable value type cannot have `var` fields, so there is no way to update one field of a stored struct in place. What you can do is replace the whole value, or reach through it with an index when the value is itself a container:
 
-<!-- 78 -->
+<!-- 75 -->
 ```verse
 inventory := module:
     var Items:weak_map(persistent_key, []int) = map{}
@@ -1354,7 +1354,7 @@ inventory := module:
 
 Like all mutable state in Verse, `weak_map` updates participate in transaction semantics. If a `<decides>` expression fails, all changes are rolled back:
 
-<!-- 79 -->
+<!-- 76 -->
 ```verse
 var GameData:weak_map(int,int) = map{}
 

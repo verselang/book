@@ -490,7 +490,7 @@ assert:
     inventory{}.Slots.Length = 0
 <#
 -->
-<!-- 13 -->
+<!-- 30 -->
 ```verse
 # slot_key(t:type)<computes>:type = t   would be an error where it is used below
 
@@ -530,7 +530,7 @@ failure failure in a condition does not propagate to the enclosing
 function:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 13 -->
 ```verse
 SafeMod(A:int, B:int)<computes>:int =
     if (V:= Mod[A,B])  then V else 0
@@ -544,7 +544,7 @@ independently:
 GetNextTrack():int=0
 PlayTrack(:int)<suspends>:void={}
 -->
-<!-- 15 -->
+<!-- 14 -->
 ```verse
 Play()<suspends>:void =
         loop:
@@ -565,7 +565,7 @@ handled without `<decides>`:
 <!--versetest
 item:=struct{}
 -->
-<!-- 16 -->
+<!-- 15 -->
 ```verse
 TryGetItem(Items:[]item, Index:int):?item =
     option{Items[Index]}  # Array access might fail, option catches it
@@ -582,7 +582,7 @@ resource:=class{}
 DoAsyncWork():void={}
 GetResource()<transacts>:resource=resource{}
 -->
-<!-- 17 -->
+<!-- 16 -->
 ```verse
 AcquireResource()<transacts>:resource = GetResource()
 ReleaseResource(R:resource)<transacts>:void = {}
@@ -611,7 +611,7 @@ A function with **fewer effects** can be used where a function with
 **more effects** is expected. This is effect subtyping: a function that
 does less is compatible with a context that allows more:
 
-<!-- 18 -->
+<!-- 17 -->
 ```verse
 # Pure function with only computes
 PureAdd(X:int)<computes>:int = X + 1
@@ -651,7 +651,7 @@ assert_semantic_error(3509):
         X
     F20:type{_(:int)<computes>:int} = Validate20
 -->
-<!-- 19 -->
+<!-- 18 -->
 ```verse
 Validate(X:int)<computes><decides>:int =
     X > 0
@@ -673,7 +673,7 @@ assert_semantic_error(3509):
         C.Count
     F20:type{_(:c20)<computes>:int} = Increment20
 -->
-<!-- 20 -->
+<!-- 19 -->
 ```verse
 counter := class:
     var Count:int = 0
@@ -699,7 +699,7 @@ effects, the resulting expression has the union of all possible
 effects. This is *effect joining*: the compiler conservatively assumes
 the result might perform any effect that any branch could perform:
 
-<!-- 21 -->
+<!-- 20 -->
 ```verse
 Identity(X:int)<computes>:int = X
 
@@ -730,7 +730,7 @@ functions, not just `if`.
 
 Effect subtyping enables flexible function parameters:
 
-<!-- 22 -->
+<!-- 21 -->
 ```verse
 # Accepts any function that does not exceed <transacts><decides>
 ProcessValues(
@@ -753,7 +753,7 @@ ProcessValues(array{-1, 2, 3}, Positive) = array{2, 3}
 
 Effect subtyping makes function composition work naturally:
 
-<!-- 23 -->
+<!-- 22 -->
 ```verse
 PureFunction(X:int)<computes>:int = X + 1
 FailableFunction(X:int)<computes><decides>:int =
@@ -800,7 +800,7 @@ useful for ensuring that creating certain objects remains pure or has
 limited effects:
 
 <!--versetest-->
-<!-- 24 -->
+<!-- 23 -->
 ```verse
 # Pure data structure - constructor has no effects
 vector3 := struct<computes>:
@@ -824,7 +824,7 @@ assert_semantic_error(3512):
 assert_semantic_error(3512):
     invalid_struct29 := struct<decides>{}
 -->
-<!-- 25 -->
+<!-- 24 -->
 ```verse
 # Valid effect specifiers for classes/interfaces/structs:
 valid_class := class<computes>{}
@@ -841,7 +841,7 @@ This restriction applies to the class/struct **declaration** itself.
 The archetype constructor `my_class{...}` cannot be failable or
 suspending. However, **constructor functions** can use `<decides>`:
 
-<!-- 26 -->
+<!-- 25 -->
 ```verse
 # The class declaration cannot be <decides>
 my_class := class:
@@ -876,7 +876,7 @@ assert_semantic_error(3512, 3512):
         block:
             set Counter = 1
 -->
-<!-- 27 -->
+<!-- 26 -->
 ```verse
 # Field initializers must use pure functions
 HelperFunction()<transacts>:int = 42
@@ -918,7 +918,7 @@ assert_semantic_error(3512):
     transacting31 := interface<transacts>{}
     invalid31 := class<computes>(transacting31){}
 -->
-<!-- 28 -->
+<!-- 27 -->
 ```verse
 # Interface with transacts effect
 transacting_interface := interface<transacts>{}
@@ -938,7 +938,7 @@ assert_semantic_error(3512):
     invalid_interface32 := interface<computes>:
         Instance:tc32 = tc32{}
 -->
-<!-- 29 -->
+<!-- 28 -->
 ```verse
 transacting_class := class<transacts>{}
 
@@ -977,7 +977,7 @@ weapon:=struct<computes>{Type:weapon_type,Damage:int}
 weapon_type:=enum:
     Sword
 -->
-<!-- 30 -->
+<!-- 29 -->
 ```verse
 # API promises it might read state
 GetDefaultWeapon()<reads>:weapon =

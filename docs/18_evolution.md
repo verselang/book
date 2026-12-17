@@ -132,7 +132,7 @@ assert_semantic_error(3648):
             shield<public> := class{Armor<public>:int}
 <#
 -->
-<!-- 02 -->
+<!-- 03 -->
 ```verse
 # Published
 potion<public> := class<final>{}
@@ -321,7 +321,7 @@ assert_semantic_error(3709, 3648):
             gold_badge<public> := class(badge) {}
 <#
 -->
-<!-- 03 -->
+<!-- 04 -->
 ```verse
 # Published
 badge<public> := class<persistable>:
@@ -443,7 +443,7 @@ assert_semantic_error(3645):
                 Weight<override>:type{_X:int where 0 <= _X, _X <= 10} = 5
 <#
 -->
-<!-- 04 -->
+<!-- 05 -->
 ```verse
 # Published
 item<public> := class<persistable>:
@@ -485,7 +485,7 @@ assert_semantic_error(3645):
                 Rooms:[int]logic = map{}
 <#
 -->
-<!-- 05 -->
+<!-- 06 -->
 ```verse
 # Published
 visited := class<persistable><final>:
@@ -539,7 +539,7 @@ assert_semantic_error(3502):
     m18 := module:
         var Score:int = 0
 -->
-<!-- 06 -->
+<!-- 02 -->
 ```verse
 progress := module:
     var Levels:weak_map(persistent_key, int) = map{}

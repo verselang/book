@@ -66,7 +66,7 @@ assert_semantic_error(3662):
     true_values := class<final><persistable>:
         Flags:[int]true = map{}
 -->
-<!-- 02 -->
+<!-- 10 -->
 ```verse
 explored := class<final><persistable>:
     Rooms:[int]void = map{}   # a set of room numbers
@@ -120,7 +120,7 @@ assert_semantic_error(3582):
     calls_function := class<final><persistable>:
         XP:int = StartingXP()
 -->
-<!-- 03 -->
+<!-- 02 -->
 ```verse
 player_profile := class<final><persistable>:
     Version:int = 1
@@ -200,7 +200,7 @@ assert_valid:
             saved_leaf := class<final><persistable>(saved_base):
                 Uses:int = 0
 -->
-<!-- 04 -->
+<!-- 11 -->
 ```verse
 item := class<persistable>:
     Name:string = ""
@@ -254,7 +254,7 @@ legendary_weapon := class<final><persistable>(weapon):
     Perk:string = "none"
     Weight<override>:int = 5
 -->
-<!-- 05 -->
+<!-- 12 -->
 ```verse
 backpack := class<final><persistable>:
     Main:item = item{}
@@ -294,7 +294,7 @@ item := class<persistable>:
 weapon := class<persistable>(item):
     Damage:int = 10
 -->
-<!-- 06 -->
+<!-- 13 -->
 ```verse
 crate := class<final><persistable>:
     Held:item = item{}
@@ -357,7 +357,7 @@ assert_semantic_error(3607, 3662):
     mutable_point := struct<persistable>:
         var X:float = 0.0
 -->
-<!-- 07 -->
+<!-- 03 -->
 ```verse
 coordinates := struct<persistable>:
     X:float = 0.0
@@ -374,7 +374,7 @@ Requirements for persistable structs:
 
 Enums represent a fixed set of named values:
 
-<!-- 08 -->
+<!-- 04 -->
 ```verse
 # A closed enum's set of values is fixed once published
 difficulty := enum<persistable><closed>:
@@ -473,7 +473,7 @@ assert_semantic_error(3662):
     f_struct := class<final><persistable>:
         Point:plain_struct
 -->
-<!-- 09 -->
+<!-- 05 -->
 ```verse
 save_slot := class<final><persistable>:
     Label:string = ""
@@ -501,7 +501,7 @@ module that reads and updates one player's saved progress. Because a
 persistable type has no `var` fields, an update replaces the whole
 stored value rather than assigning into it:
 
-<!-- 10 -->
+<!-- 06 -->
 ```verse
 player_stats := struct<persistable>:
     Level:int = 1
@@ -563,7 +563,7 @@ assert_semantic_error(3502, 3502, 3502, 3502):
     var Nickname:weak_map(account, string) = map{}
     var Coins:weak_map(account, int) = map{}
 -->
-<!-- 11 -->
+<!-- 14 -->
 ```verse
 loadout := class<final><persistable>:
     Coins:int = 0
@@ -593,7 +593,7 @@ migration, or integration with external systems.
 `ToJson` converts a persistable value to a JSON string, and `FromJson`
 deserializes a JSON string back to a typed value:
 
-<!-- 12 -->
+<!-- 15 -->
 ```verse
 player_data := class<final><persistable>:
     Level:int = 1
@@ -639,7 +639,7 @@ player_data := class<final><persistable>:
     Level:int = 1
     Score:int = 100
 -->
-<!-- 13 -->
+<!-- 16 -->
 ```verse
 # Saved by an earlier release
 Legacy := "\{\"$package_name\":\"/SolIdeDataSources/_Verse\",\"$class_name\":\"player_data\",\"x_Level\":7\}"
@@ -656,7 +656,7 @@ array, because any of them might be a subclass of the declared type. A
 struct carries none, since a struct has no subtypes and the field's type
 already says exactly what it is:
 
-<!-- 14 -->
+<!-- 17 -->
 ```verse
 coordinates := struct<persistable>:
     X:int = 0
@@ -697,7 +697,7 @@ Text is written as UTF-8 exactly as it is stored, without `\u` escapes,
 so a character outside ASCII costs as many bytes in the saved data as it
 does in the string: three for each of the Japanese characters below.
 
-<!-- 15 -->
+<!-- 18 -->
 ```verse
 note := class<final><persistable>:
     Text:string = ""
@@ -712,7 +712,7 @@ Persistence.FromJson[Kanji, note].Text = "日本語"
 
 When deserializing, missing fields are automatically filled with their default values:
 
-<!-- 16 -->
+<!-- 08 -->
 ```verse
 versioned_data := class<final><persistable>:
     Version:int = 1
@@ -738,7 +738,7 @@ array nested one level too deep, an option that is neither `false` nor an
 object with a single empty key, and an enum value the enum does not have
 are all rejected this way:
 
-<!-- 17 -->
+<!-- 19 -->
 ```verse
 mood := enum<persistable>:
     Calm
@@ -771,7 +771,7 @@ none of them would load.
 
 Block clauses do not execute when deserializing from JSON:
 
-<!-- 18 -->
+<!-- 09 -->
 ```verse
 audited := class<final><persistable>:
     Value:int = 0

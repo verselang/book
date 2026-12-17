@@ -638,7 +638,7 @@ assert_valid:
             F():int = (/X:)B + 1
 <#
 -->
-<!-- 14 -->
+<!-- 34 -->
 ```verse
 # One package lives at /A/B, so /A contains a module named B.
 # Another, at /X, defines B<public>:int = 3.
@@ -662,7 +662,7 @@ from different modules, or when you want to explicitly specify the
 scope of an identifier, use a qualified access expression using
 parentheses and a colon:
 
-<!-- 15 -->
+<!-- 14 -->
 ```verse
 audio := module:
     Volume<public>:int = 5
@@ -727,7 +727,7 @@ Use `weak_map(session, t)` for variables that persist for the duration of a game
 session := class<unique>{}
 GetSession()<transacts>:session = session{}
 -->
-<!-- 16 -->
+<!-- 15 -->
 ```verse
 var GlobalCounter:weak_map(session, int) = map{}
 
@@ -751,7 +751,7 @@ SavePlayerProgress(Player:player, NewData:player_data)<decides>:void =
     set PlayerSaveData[Player] = NewData
 <#
 -->
-<!-- 17 -->
+<!-- 16 -->
 ```verse
 var PlayerSaveData:weak_map(player, player_data) = map{}
 
@@ -796,7 +796,7 @@ assert_semantic_error(3502):
     tag17 := struct<persistable>{}
     var ByTag17:weak_map(tag17, int) = map{}
 -->
-<!-- 18 -->
+<!-- 35 -->
 ```verse
 scoreboard := module:
     # Any module may read the map, only scoreboard may write it
@@ -834,7 +834,7 @@ compatibility.
 The following example of shows how evolution works:
 
 <!--NoCompile-->
-<!-- 19 -->
+<!-- 17 -->
 ```verse
 # Initial publication
 Thing<public>:rational = 1/3
@@ -906,7 +906,7 @@ assert_valid:
     vpackage(C1, /TeamX.com/ProjX/C, ?UploadedAtFNVersion:=4400) { snippet {} }
 <#
 -->
-<!-- 20 -->
+<!-- 36 -->
 ```verse
 # The package /TeamX.com/ProjX/C declares the root module scope /TeamX.com
 # and defines GetValue<public>()<computes>:int = 42.
@@ -941,7 +941,7 @@ assert_semantic_error(3588, 3532):
             ShadowX:float = 0.0
             ShadowX
 -->
-<!-- 21 -->
+<!-- 18 -->
 ```verse
 ExternalModule := module:
     # ShadowX is added after your code is published
@@ -966,7 +966,7 @@ The qualifier applies to function parameters, data definitions in a
 function body, `for` loop variables, `if` conditions, block scopes and
 class blocks:
 
-<!-- 22 -->
+<!-- 19 -->
 ```verse
 qualifiers := module:
     # Parameters and function body data definitions
@@ -1012,7 +1012,7 @@ assert_semantic_error(3532):
             (local:)X:float = 5.5
         (local:)X
 -->
-<!-- 23 -->
+<!-- 20 -->
 ```verse
 Scale((local:)X:int)<computes>:int =
     block:
@@ -1058,7 +1058,7 @@ package path, and function parameters and local variables are marked
 with `(local:)`:
 
 <!--NoCompile-->
-<!-- 24 -->
+<!-- 21 -->
 ```verse
 # What you write:
 ProcessValue(Input:int, Multiplier:int):int =
@@ -1077,7 +1077,7 @@ library path `/Verse.org/Verse`.
 Members within classes, interfaces, or modules get qualified with their container's path:
 
 <!--NoCompile-->
-<!-- 25 -->
+<!-- 22 -->
 ```verse
 # What you write:
 player_class := class:
@@ -1117,7 +1117,7 @@ When you write `X:int`, the compiler expands it to `X:(/Verse.org/Verse:)int`, m
 Here's a more realistic example showing how qualification would work across multiple scopes:
 
 <!--NoCompile-->
-<!-- 26 -->
+<!-- 23 -->
 ```verse
 # What you write:
 GameSystem := module:
@@ -1158,7 +1158,7 @@ assert_semantic_error(3532):
         Thing24 := module:
             Potato := module{}
 -->
-<!-- 27 -->
+<!-- 24 -->
 ```verse
 Thing := module:
     Potato<public> := module:
@@ -1178,7 +1178,7 @@ Even with automatic qualification, nested definitions cannot shadow outer defini
 When you import modules with `using`, the compiler still qualifies all identifiers, but it can resolve unqualified names to the imported modules:
 
 <!-- NoCompile-->
-<!-- 28 -->
+<!-- 25 -->
 ```verse
 # What you write:
 using { /Verse.org/Random }
@@ -1230,7 +1230,7 @@ explicitly qualify them using the qualified access syntax
 `(qualifier:)identifier`. This is useful when you want to override
 automatic resolution or make your intent explicit:
 
-<!-- 29 -->
+<!-- 26 -->
 ```verse
 GameSystem := module:
     Value<public>:int = 100
@@ -1275,7 +1275,7 @@ assert_semantic_error(3654, 3612):
         X:int = 1
         Y := ((probe27c:)local:)X
 -->
-<!-- 30 -->
+<!-- 37 -->
 ```verse
 probe := class:
     Value<public>:int = 1
@@ -1306,7 +1306,7 @@ Local scope `using` takes a local variable or parameter identifier
 (not a module path) and makes its members accessible without explicit
 qualification:
 
-<!-- 31 -->
+<!-- 27 -->
 ```verse
 entity := class:
     Name<public>:string = "Entity"
@@ -1342,7 +1342,7 @@ plain identifier, as described under [Using a Value](#using-a-value).
 
 The `using` scope is limited to the block where it appears and any nested blocks:
 
-<!-- 32 -->
+<!-- 28 -->
 ```verse
 record := class:
     Value<public>:int = 7
@@ -1385,7 +1385,7 @@ assert_semantic_error(3506):
             Value
         Value
 -->
-<!-- 33 -->
+<!-- 29 -->
 ```verse
 ProcessData(Data:record)<computes>:int =
     # Value        # ERROR: inference is not retroactive
@@ -1418,7 +1418,7 @@ assert_semantic_error(3588):
         using{E}
         Health
 -->
-<!-- 34 -->
+<!-- 30 -->
 ```verse
 player_stats := class:
     Health<public>:int = 100
@@ -1450,7 +1450,7 @@ When members exist in multiple `using` contexts, you must explicitly qualify to 
 
 Local `using` works with mutable fields through the `set` keyword:
 
-<!-- 35 -->
+<!-- 31 -->
 ```verse
 config := class:
     var Volume<public>:float = 1.0
@@ -1505,7 +1505,7 @@ assert_semantic_error(3504):
         snippet:
             Held:int = 1
 -->
-<!-- 36 -->
+<!-- 32 -->
 ```verse
 roller := module:
     # using { /verse.org/random }  # ERROR: module not found
@@ -1553,7 +1553,7 @@ assert_semantic_error(3593):
         snippet:
             using { /owner@example.com/proj/hidden/inner }
 -->
-<!-- 37 -->
+<!-- 33 -->
 ```verse
 ModuleA := module:
     SecretValue:int = 42            # internal by default

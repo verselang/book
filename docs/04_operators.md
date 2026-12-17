@@ -49,7 +49,7 @@ assert_syntax_error(3101){"A over B"}
 assert_syntax_error(3101){"A when B"}
 assert_syntax_error(3101){"A while B"}
 -->
-<!-- 01 -->
+<!-- 34 -->
 ```verse
 A := 1
 B := 2
@@ -91,7 +91,7 @@ The arithmetic rows hold no surprises. Postfix operators bind most tightly, then
 assert_semantic_error(3552, 3552):
     ChainedRange():[]int = for (I := 1..2..3) { I }
 -->
-<!-- 02 -->
+<!-- 35 -->
 ```verse
 Values := array{1, 2, 3}
 -Values[1] = -2                 # postfix before prefix: -(Values[1])
@@ -113,7 +113,7 @@ assert_syntax_error(3100){"1 <> 2 < 3"}
 assert_syntax_error(3100){"1 <> 3 > 2"}
 assert_syntax_error(3101){"A | B"}
 -->
-<!-- 03 -->
+<!-- 36 -->
 ```verse
 # The ordering comparisons group right to left
 5 > 3 > 1            # 5 > (3 > 1): the inner comparison yields 3
@@ -148,7 +148,7 @@ assert_semantic_error(3502):
     Arrow()<transacts>:void =
         K := 1 => 2
 -->
-<!-- 04 -->
+<!-- 37 -->
 ```verse
 X := 3
 not X = 5 and X = 3                     # (not (X = 5)) and (X = 3)
@@ -190,7 +190,7 @@ Arithmetic operators perform mathematical operations on numeric values. They wor
 | `/` | Division | `int` (failable), `float` | Integer division returns `rational` |
 
 <!--versetest-->
-<!-- 05 -->
+<!-- 01 -->
 ```verse
 # Basic arithmetic
 10 + 20 = 30
@@ -221,7 +221,7 @@ Compound assignment operators combine an arithmetic operation with assignment:
 | `set /=` | `set X = X / Y` | `float` only |
 
 <!--versetest-->
-<!-- 06 -->
+<!-- 02 -->
 ```verse
 var Score:int = 100
 set Score += 50
@@ -261,7 +261,7 @@ assert_syntax_error(2301){"set Score =-1"}
 assert_syntax_error(2301){"set Score =+1"}
 assert_valid_syntax{"set Score = -1"}
 -->
-<!-- 07 -->
+<!-- 38 -->
 ```verse
 var Score:int = 100
 # Score += 50       # Error 3100: write set Score += 50
@@ -301,7 +301,7 @@ assert_semantic_error(3506, 3506, 3506, 3506):
                 C():int = BitXor(12, 10)
                 D():int = BitNot(12)
 -->
-<!-- 08 -->
+<!-- 03 -->
 ```verse
 # Bitwise AND - sets a bit only if both inputs have it set
 BitAnd(12, 10) = 8      # 1100 & 1010 = 1000
@@ -328,7 +328,7 @@ inverted plus one.
 Common patterns using bitwise operations:
 
 <!--versetest-->
-<!-- 09 -->
+<!-- 04 -->
 ```verse
 # Check if a bit is set (test bit at position N)
 Flags := 10                         # 10 = binary 1010: bits 1 and 3 set
@@ -351,7 +351,7 @@ BitAnd(Flags, 1) = 0                # even (lowest bit clear)
 De Morgan's laws apply to bitwise operations:
 
 <!--versetest-->
-<!-- 10 -->
+<!-- 05 -->
 ```verse
 # NOT(A AND B) = (NOT A) OR (NOT B)
 BitNot(BitAnd(15, 9)) = BitOr(BitNot(15), BitNot(9))
@@ -391,7 +391,7 @@ assert_semantic_error(3506, 3506):
                 A()<decides>:int = BitShiftLeft[1, 10]
                 B()<decides>:int = BitShiftRight[1024, 10]
 -->
-<!-- 11 -->
+<!-- 06 -->
 ```verse
 # Shift left - moves bits toward the high end, filling with zeros
 BitShiftLeft[1, 10] = 1024      # 1 << 10 = 10000000000
@@ -408,7 +408,7 @@ Shifting left by `N` multiplies by 2^N, and shifting right by `N`
 divides by 2^N, rounding down:
 
 <!--versetest-->
-<!-- 12 -->
+<!-- 07 -->
 ```verse
 BitShiftLeft[12345, 8] = 12345 * 256
 BitShiftRight[12345, 3] = 1543  # 12345 / 8 = 1543.125, rounded down
@@ -419,7 +419,7 @@ negative value shifted left is still `X * 2^N`. A negative value
 shifted right rounds toward negative infinity, not toward zero:
 
 <!--versetest-->
-<!-- 13 -->
+<!-- 08 -->
 ```verse
 BitShiftLeft[-5, 2] = -20       # -5 * 4
 BitShiftRight[-96, 5] = -3      # -96 / 32 = -3 exactly
@@ -435,7 +435,7 @@ every bit, leaving only the sign: `0` for non-negative values and `-1`
 for negative ones. The count can be arbitrarily large:
 
 <!--versetest-->
-<!-- 14 -->
+<!-- 09 -->
 ```verse
 BitShiftRight[12345, 1000] = 0
 BitShiftRight[-12345, 1000] = -1
@@ -447,7 +447,7 @@ negative; only the count must be non-negative. Like any failable
 expression, a shift can supply a fallback with `or`:
 
 <!--versetest-->
-<!-- 15 -->
+<!-- 10 -->
 ```verse
 not BitShiftLeft[5, -2]         # fails: negative count
 not BitShiftRight[5, -2]        # fails: negative count
@@ -462,7 +462,7 @@ Shifts combine naturally with the bitwise operations for building masks
 and packing several small fields into one integer:
 
 <!--versetest-->
-<!-- 16 -->
+<!-- 11 -->
 ```verse
 # Build a mask for bit N
 Bit3 := BitShiftLeft[1, 3]      # 8 = binary 1000
@@ -482,7 +482,7 @@ Integers in Verse are arbitrary precision, so shifting left grows the
 result beyond 64 bits rather than wrapping around:
 
 <!--versetest-->
-<!-- 17 -->
+<!-- 12 -->
 ```verse
 BitShiftLeft[1, 64] = (9223372036854775807 + 1) * 2  # 2^64
 BitShiftRight[BitShiftLeft[1, 200], 200] = 1
@@ -519,7 +519,7 @@ Health:float = 0.0
 CurrentState:game_state = game_state.Paused
 Level:int = 15
 -->
-<!-- 18 -->
+<!-- 13 -->
 ```verse
 # Numeric comparisons
 if (Score > HighScore):
@@ -550,7 +550,7 @@ The following types support equality comparison operations (`=` and `<>`):
 Comparisons between different types still compile, but they always fail:
 
 <!--versetest-->
-<!-- 19 -->
+<!-- 14 -->
 ```verse
 not (0 = 0.0)   # int is never equal to float
 not ("5" = 5)   # string is never equal to int
@@ -567,7 +567,7 @@ The query operator checks if a `logic` value is `true` (see [Failure](08_failure
 <!--versetest
 StartGame():void={}
 -->
-<!-- 20 -->
+<!-- 15 -->
 ```verse
 IsReady:logic = true
 
@@ -585,7 +585,7 @@ The `not` operator negates the success or failure of an expression:
 <!--versetest
 ContinuePlaying()<computes>:void={}
 -->
-<!-- 21 -->
+<!-- 16 -->
 ```verse
 IsGameOver:logic = false
 
@@ -601,7 +601,7 @@ if (not (set X = 5, IsGameOver?)):
 Unlike unary `+` and `-`, `not` binds more loosely than comparison, so `not X = 5` means `not (X = 5)`. The other reading would be useless: `not` produces no value, so `(not X) = 5` could never be compared, and the compiler rejects it because `X` cannot fail. `not` still binds more tightly than `and` and `or`:
 
 <!--versetest-->
-<!-- 22 -->
+<!-- 17 -->
 ```verse
 X:int = 3
 not X = 5                  # not (X = 5): succeeds
@@ -621,7 +621,7 @@ DoorUnlocked:?int = option{1}
 QuickCheck()<computes><decides>:void = {}
 ExpensiveCheck()<computes><decides>:void = {}
 -->
-<!-- 23 -->
+<!-- 18 -->
 ```verse
 if (HasKey? and DoorUnlocked?):
     EnterRoom()
@@ -643,7 +643,7 @@ HasMasterKey:?int = option{1}
 QuickCheck()<computes><decides>:void = {}
 ExpensiveCheck()<computes><decides>:void = {}
 -->
-<!-- 24 -->
+<!-- 19 -->
 ```verse
 if (HasKeyCard? or HasMasterKey?):
     OpenDoor()
@@ -671,7 +671,7 @@ When initializing constants and variables, both `=` and `:=` can be used if an e
 <!--versetest
 assert_semantic_error(3601, 3549){ Speed:int:float = 0 }
 -->
-<!-- 25 -->
+<!-- 20 -->
 ```verse
 # Constant initialization with explicit types - both = and := work
 MaxHealth:int = 100
@@ -694,7 +694,7 @@ The `set =` operator updates variable values:
 <!--versetest
 vector3:=struct{X:float, Y:float, Z:float}
 -->
-<!-- 26 -->
+<!-- 21 -->
 ```verse
 var Points:int = 0
 set Points = 100
@@ -715,7 +715,7 @@ The square bracket operator is used for multiple purposes in Verse:
 <!--versetest
 Damage(Base:int, ?Bonus:int = 0)<computes><decides>:int = Base + Bonus
 -->
-<!-- 27 -->
+<!-- 22 -->
 ```verse
 # Array indexing (failable)
 Scores := array{10, 20, 30}
@@ -740,7 +740,7 @@ Damage[10, ?Bonus := 5] = 15   # named argument
 The dot operator accesses fields and methods of objects:
 
 <!--versetest-->
-<!-- 28 -->
+<!-- 23 -->
 ```verse
 weapon := class<computes>{Damage:float = 25.0}
 player := class<computes>{Weapon:weapon = weapon{}, GetName()<computes>:string = "Hero"}
@@ -755,7 +755,7 @@ Player.Weapon.Damage = 25.0  # member access chains left to right
 The range operator creates ranges for iteration:
 
 <!--versetest-->
-<!-- 29 -->
+<!-- 24 -->
 ```verse
 # Ranges are inclusive at both ends
 Indices := for (I := 0..4) { I }
@@ -767,7 +767,7 @@ Indices = array{0, 1, 2, 3, 4}
 Verse provides multiple syntaxes for constructing objects. All of the following are equivalent:
 
 <!--versetest-->
-<!-- 30 -->
+<!-- 25 -->
 ```verse
 point := struct{X:int = 0, Y:int = 0}
 
@@ -802,7 +802,7 @@ Point5 = point{X := 10, Y := 0}
 Round braces when used with a single argument after a tuple expression, accesses tuple elements:
 
 <!--versetest-->
-<!-- 31 -->
+<!-- 26 -->
 ```verse
 MyTuple := (10, 20, 30)
 MyTuple(0) = 10
@@ -814,7 +814,7 @@ MyTuple(2) = 30
 Verse has limited implicit type conversion. Most conversions must be explicit:
 
 <!--versetest-->
-<!-- 32 -->
+<!-- 27 -->
 ```verse
 # No implicit int to float conversion
 Count:int = 42
@@ -832,7 +832,7 @@ Message = "Score: 100"
 When operators work with mixed types, specific rules apply:
 
 <!--versetest-->
-<!-- 33 -->
+<!-- 28 -->
 ```verse
 # int and float mix under *, and the result is a float
 5 * 2.0 = 10.0
@@ -850,7 +850,7 @@ function with one of these names for your own type gives the operator a
 meaning for that type:
 
 <!--versetest-->
-<!-- 34 -->
+<!-- 29 -->
 ```verse
 vec2 := struct{X:int, Y:int}
 
@@ -915,7 +915,7 @@ assert_semantic_error(3518, 3532):
     operator'+'(A:int, B:int):int = 42
     F():int = 1 + 1
 -->
-<!-- 35 -->
+<!-- 30 -->
 ```verse
 t := class{}
 
@@ -954,7 +954,7 @@ assert_semantic_error(3509):
         var Total:money = money{Cents := 0}
         set Total += money{Cents := 5}
 -->
-<!-- 36 -->
+<!-- 31 -->
 ```verse
 money := struct{Cents:int}
 operator'+'(A:money, B:money):money = money{Cents := A.Cents + B.Cents}
@@ -979,7 +979,7 @@ assert_semantic_error(3512):
         ratio{N := A.N, D := A.D * K}
     F(R:ratio):ratio = R / 2
 -->
-<!-- 37 -->
+<!-- 32 -->
 ```verse
 ratio := struct{N:int, D:int}
 
@@ -1023,7 +1023,7 @@ assert_semantic_error(3509):
     (A:point).operator'+'(B:point):int = A.X + B.X
     F():int = point{X := 1} + point{X := 2}
 -->
-<!-- 38 -->
+<!-- 33 -->
 ```verse
 point := class:
     X:int

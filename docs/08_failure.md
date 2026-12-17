@@ -911,7 +911,7 @@ assert_runtime_error("StackOverflow"):
     if:
         Depth(1000000) = 1000000
 -->
-<!-- 40 -->
+<!-- 41 -->
 ```verse
 Depth(N:int)<transacts>:int =
     if (N = 0) then 0 else Depth(N - 1) + 1
@@ -944,7 +944,7 @@ InitialState()<transacts>:solution = solution{}
 ApplyConstraint(S:solution, C:constraint)<transacts>:void = {}
 ValidateSolution(S:solution)<computes><decides>:void = {}
 -->
-<!-- 41 -->
+<!-- 40 -->
 ```verse
 SolvePuzzle(Constraints:[]constraint)<decides>:solution =
     var State:solution = InitialState()

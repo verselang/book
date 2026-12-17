@@ -179,7 +179,7 @@ assert_valid:
         savings := class(account):
             Balance:string = "none"
 -->
-<!-- 04 -->
+<!-- 37 -->
 ```verse
 account := class:
     Balance<private>:int = 100
@@ -210,7 +210,7 @@ assert_semantic_error(3593):
         Fall2<internal>(V:float):float = V + 9.81
     Outside2():float = Physics2.Fall2(0.0)
 -->
-<!-- 05 -->
+<!-- 04 -->
 ```verse
 Physics := module:
     # No specifier, so internal to Physics
@@ -245,7 +245,7 @@ entities.
 A scoped access level is created using the `scoped{...}` expression,
 which takes one or more module references:
 
-<!-- 06 -->
+<!-- 05 -->
 ```verse
 Collaboration := module:
     # Create a scope that includes both ModuleA and ModuleB
@@ -311,7 +311,7 @@ assert_semantic_error(3593):
         report := class:
             Source:Vault2.ledger
 -->
-<!-- 07 -->
+<!-- 38 -->
 ```verse
 Vault := module:
     # A typo: no module has this path, and the compiler does not object
@@ -345,7 +345,7 @@ assert_semantic_error(3593):
     Showroom2<public> := module:
         Fake<public>():Factory2.gadget = Factory2.gadget{}
 -->
-<!-- 08 -->
+<!-- 39 -->
 ```verse
 Factory := module:
     Builders<public> := scoped{Workshop}
@@ -368,7 +368,7 @@ module but scoped to another, making it accessible where it is needed
 while keeping it hidden elsewhere — the definition itself, not its
 members; see [below](#scoping-a-definition-does-not-scope-its-members):
 
-<!-- 09 -->
+<!-- 06 -->
 ```verse
 bounding_box := class{}
 
@@ -395,7 +395,7 @@ part of either module's public API.
 You can scope a definition to multiple modules, creating a shared
 private space for collaboration:
 
-<!-- 10 -->
+<!-- 07 -->
 ```verse
 Gameplay := module:
     # This scope includes both the inventory and crafting modules
@@ -437,7 +437,7 @@ Gives:
 
 <!--versetest
 -->
-<!-- 11 -->
+<!-- 08 -->
 ```verse
 Inventory := module{}
 Crafting := module{}
@@ -478,7 +478,7 @@ assert_semantic_error(3593, 3593, 3593):
         UseShared():void = Inner.shared{}
 <#
 -->
-<!-- 12 -->
+<!-- 09 -->
 ```verse
 Outer := module:
     # Internal to outer
@@ -510,7 +510,7 @@ assert_semantic_error(3642):
     invalid_scope<scoped{ModuleA}><scoped{ModuleB}> := class{}
 <#
 -->
-<!-- 13 -->
+<!-- 10 -->
 ```verse
 ModuleA := module{}
 ModuleB := module{}
@@ -525,7 +525,7 @@ When a class member has scoped access, overriding members in
 subclasses can maintain or narrow that access, following normal
 inheritance rules:
 
-<!-- 14 -->
+<!-- 11 -->
 ```verse
 ModuleA := module{}
 ModuleB := module{}
@@ -561,7 +561,7 @@ assert_semantic_error(3593):
             S.Size                  # ERROR: Size is internal to Graphics
 <#
 -->
-<!-- 15 -->
+<!-- 12 -->
 ```verse
 Graphics := module:
     shape<scoped{Physics}> := class:
@@ -577,7 +577,7 @@ Physics := module:
 
 To make a member reachable, mark the member too:
 
-<!-- 16 -->
+<!-- 13 -->
 ```verse
 Graphics := module:
     shape<scoped{Physics}> := class:
@@ -610,7 +610,7 @@ assert_semantic_error(3593):
         sphere2 := class<abstract>(collidable2):
             Reset<override>():void = {}
 -->
-<!-- 17 -->
+<!-- 14 -->
 ```verse
 Graphics := module:
     collidable<scoped{Physics}> := interface:
@@ -664,7 +664,7 @@ variable. This fine-grained control allows you to create variables
 that are widely readable but narrowly writable, implementing common
 patterns like read-only properties elegantly:
 
-<!-- 18 -->
+<!-- 15 -->
 ```verse
 game_state := class:
     # Public read, protected write
@@ -751,7 +751,7 @@ assert_semantic_error(3596):
 assert_semantic_error(3596):
     lock3 := interface<concrete>{}
 -->
-<!-- 19 -->
+<!-- 40 -->
 ```verse
 Bank := module:
     # <public> on the name, <final> on the class keyword
@@ -798,7 +798,7 @@ assert_semantic_error(3593):
             crate<internal>(t:type) := class {}
             Ship<public>(:crate(int)):void = {}
 -->
-<!-- 20 -->
+<!-- 41 -->
 ```verse
 receipt := class:              # internal
     Total<public>:int = 0
@@ -857,7 +857,7 @@ observation while maintaining complete control over modifications:
 
 <!--versetest
 -->
-<!-- 21 -->
+<!-- 16 -->
 ```verse
 resource_manager := class:
     var<private> Available<public>:int = 1000
@@ -894,7 +894,7 @@ warnings, but non-deprecated code cannot use deprecated definitions
 without triggering warnings. This allows gradual migration of
 deprecated APIs:
 
-<!-- 22 -->
+<!-- 17 -->
 ```verse
 # Mark a definition as deprecated
 @deprecated
@@ -969,7 +969,7 @@ assert_semantic_error(3695):
             @deprecated
             Caller():void = Older()
 -->
-<!-- 23 -->
+<!-- 18 -->
 ```verse
 @deprecated{Message := "Use NewSpawn instead."}
 OldSpawn():void = {}
@@ -1029,7 +1029,7 @@ assert_semantic_error(2309):
             using { LiveModule }
 <#
 -->
-<!-- 24 -->
+<!-- 42 -->
 ```verse
 @deprecated{Message := "Use NewModule instead."}
 OldModule<public> := module:
@@ -1076,7 +1076,7 @@ assert_semantic_error(3604):
         @deprecated{Message := "Use Amount instead."}
         Amount
 -->
-<!-- 25 -->
+<!-- 43 -->
 ```verse
 base := class:
     @deprecated{Message := "Use Run instead."}
@@ -1120,7 +1120,7 @@ experimental_class := class:
 UseExperimental(Obj:experimental_class):int = Obj.NewFeature
 <#
 -->
-<!-- 26 -->
+<!-- 19 -->
 ```verse
 # Mark a feature as experimental
 @experimental
@@ -1164,7 +1164,7 @@ assert_semantic_error(2304, 2304):
             Run():void = Prototype.Probe()
 <#
 -->
-<!-- 27 -->
+<!-- 44 -->
 ```verse
 @experimental
 Prototype<public> := module:
@@ -1237,7 +1237,7 @@ OldImplementation():int = 42
 NewImplementation():int = 100
 <#
 -->
-<!-- 28 -->
+<!-- 20 -->
 ```verse
 using { /Verse.org/Native }  # Required for @available
 
@@ -1331,7 +1331,7 @@ assert_semantic_error(3506):
             G<public>(B:base):void = B.Early()
 <#
 -->
-<!-- 29 -->
+<!-- 45 -->
 ```verse
 # In an API package
 @available{MinUploadedAtFNVersion := 4500}
@@ -1382,7 +1382,7 @@ assert_valid:
             K<public>(X:has_tags)<decides>:void = X.ContainsTag[]
 <#
 -->
-<!-- 30 -->
+<!-- 46 -->
 ```verse
 # In an API package
 @available{MinUploadedAtFNVersion := 4500}
@@ -1464,7 +1464,7 @@ assert_semantic_error(3593):
                 Take<private>(T:token):void = {}
 <#
 -->
-<!-- 31 -->
+<!-- 47 -->
 ```verse
 # In an API package
 shape<public> := interface:
@@ -1509,7 +1509,7 @@ weapon_system := class:
     Damage:int
 <#
 -->
-<!-- 32 -->
+<!-- 21 -->
 ```verse
 # Define a custom attribute
 @attribscope_class
@@ -1565,7 +1565,7 @@ entity := class<abstract>:
     Update():void
 <#
 -->
-<!-- 33 -->
+<!-- 22 -->
 ```verse
 # Attribute that can only be applied to functions
 @attribscope_function
@@ -1649,7 +1649,7 @@ assert:
     settings{}.Volume = 5
 <#
 -->
-<!-- 34 -->
+<!-- 48 -->
 ```verse
 # May only be written as a prefix, and only on data definitions
 @attribscope_attribute
@@ -1679,7 +1679,7 @@ While not strictly annotations, the `<getter(...)>` and
 controlling field access. These can be applied to both class and
 interface fields to define custom access logic:
 
-<!-- 35 -->
+<!-- 23 -->
 ```verse
 entity := class:
     # External field with custom accessors
@@ -1742,7 +1742,7 @@ assert_semantic_error<depends_on_library>(3687, 3558):
         GetLevel(:accessor)<transacts>:int = 0
         SetLevel(:accessor, :int)<transacts>:void = false
 -->
-<!-- 36 -->
+<!-- 49 -->
 ```verse
 inventory := class:
     var Items<public><getter(GetItems)><setter(SetItems)><remover(RemoveItem)>:[int]int = external{}
@@ -1804,7 +1804,7 @@ assert_semantic_error(3514):
         snippet:
             markup := class{}
 -->
-<!-- 37 -->
+<!-- 50 -->
 ```verse
 Scoring := module:
     @<summary; Doubles the points awarded for a bonus round.>
@@ -1833,7 +1833,7 @@ assert:
     Localize(WelcomeMessage) = "Welcome to the game!"
 <#
 -->
-<!-- 38 -->
+<!-- 24 -->
 ```verse
 # Simple localized message
 WelcomeMessage<localizes> : message = "Welcome to the game!"
@@ -1876,7 +1876,7 @@ assert:
     Localize(OptionalParam("Bob", 3)) = "Thanks for playing!"
 <#
 -->
-<!-- 39 -->
+<!-- 25 -->
 ```verse
 # Message with parameter interpolation
 GreetPlayer<localizes>(PlayerName:string) : message = "Hello, {PlayerName}!"
@@ -1902,7 +1902,7 @@ assert:
     Localize(HighScore(190091)) = "New record: 190,091 points!"
 <#
 -->
-<!-- 40 -->
+<!-- 26 -->
 ```verse
 HighScore<localizes>(Points:int) : message = "New record: {Points} points!"
 
@@ -1924,7 +1924,7 @@ assert:
     Localize(ConfigMessage(?MaxPlayers := 16)) = "Game settings: 16 players, 300 seconds"
 <#
 -->
-<!-- 41 -->
+<!-- 27 -->
 ```verse
 ConfigMessage<localizes>(?MaxPlayers:int = 8, ?TimeLimit:int = 300):message =
     "Game settings: {MaxPlayers} players, {TimeLimit} seconds"
@@ -1948,7 +1948,7 @@ assert:
     Localize(LocationMessage("Hero", (10, 20))) = "Hero is at position (10, 20)"
 <#
 -->
-<!-- 42 -->
+<!-- 28 -->
 ```verse
 LocationMessage<localizes>(Player:string, (X:int, Y:int)) : message =
     "{Player} is at position ({X}, {Y})"
@@ -1984,7 +1984,7 @@ assert:
     Localize(CommentedParam("Aldric")) = "Hello Aldric"
 <#
 -->
-<!-- 43 -->
+<!-- 29 -->
 ```verse
 UnicodeMessage<localizes> : message = "The letter is {0u004d}"
 
@@ -2031,7 +2031,7 @@ assert_valid<depends_on_library>:
                 Tip:tooltip = tooltip{Text := Plus<localizes>:message = "+"}  # ERROR
 <#
 -->
-<!-- 44 -->
+<!-- 30 -->
 ```verse
 # Valid: module scope
 MyModule := module:
@@ -2066,7 +2066,7 @@ refer to it by name.
 
 Localized messages can be overridden in class hierarchies:
 
-<!-- 45 -->
+<!-- 31 -->
 ```verse
 base_ui := class:
     Title<localizes>:message = "Base Title"
@@ -2083,7 +2083,7 @@ Localize(derived_ui{}.Description) = "Base description"
 
 Localized messages can also be abstract:
 
-<!-- 46 -->
+<!-- 32 -->
 ```verse
 quest_base := class<abstract>:
     # Abstract message - must be implemented by subclasses
@@ -2102,7 +2102,7 @@ with a default is inherited by every implementing class, and one without
 a default must be supplied by the class, using `<localizes>` together
 with `<override>`:
 
-<!-- 47 -->
+<!-- 51 -->
 ```verse
 has_label := interface:
     # Inherited as written unless a class overrides it
@@ -2139,7 +2139,7 @@ assert_semantic_error(3652, 3506, 3506):
     ExprMessage<localizes>(Name:string) : message = "{"Hello"}"    # expression
 <#
 -->
-<!-- 48 -->
+<!-- 33 -->
 ```verse
 BadMessage<localizes> := "Text"                                # no `: message`
 InvalidMessage<localizes> : message = "A" + "B"                # not a literal
@@ -2163,7 +2163,7 @@ assert:
     Localize(RefMessage("Hello")) = "Hello to \{GlobalName\}"
 <#
 -->
-<!-- 49 -->
+<!-- 34 -->
 ```verse
 GlobalName:string = "World"
 
@@ -2179,7 +2179,7 @@ Localize(RefMessage("Hello")) = "Hello to \{GlobalName\}"
 
 Localized messages support standard access specifiers:
 
-<!-- 50 -->
+<!-- 35 -->
 ```verse
 MyModule := module:
     PublicMessage<localizes><public> : message = "Public message"
@@ -2209,7 +2209,7 @@ assert:
     Localize(Join(array{Sword, Shield}, ListSeparator)) = "sword, shield"
 <#
 -->
-<!-- 51 -->
+<!-- 52 -->
 ```verse
 Sword<localizes>:message = "sword"
 Shield<localizes>:message = "shield"
@@ -2255,7 +2255,7 @@ PlayerJoined<localizes>(PlayerName:string, TeamName:string) : message =
 # JoinedSuffix<localizes>(Team:string) : message = "joined {Team}"
 <#
 -->
-<!-- 52 -->
+<!-- 36 -->
 ```verse
 # Good: Clear, complete, flexible
 PlayerJoined<localizes>(PlayerName:string, TeamName:string) : message =

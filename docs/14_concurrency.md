@@ -245,7 +245,7 @@ assert_semantic_error(3539):
             Lonely()
 <#
 -->
-<!-- 05 -->
+<!-- 50 -->
 ```verse
 JustOne()<suspends>:void =
     sync:
@@ -277,7 +277,7 @@ MediumOperation()<suspends>:int =
     NextTick()
     3
 -->
-<!-- 06 -->
+<!-- 05 -->
 ```verse
 # First to complete wins; the other two are cancelled
 Fastest()<suspends>:int =
@@ -319,7 +319,7 @@ can race against each other:
 cell<public> := class:
     var Sides:int = 0
 -->
-<!-- 07 -->
+<!-- 06 -->
 ```verse
 shape := class:
     Sides:int
@@ -367,7 +367,7 @@ SlowOperation()<suspends>:void = NextTick()
 FastOperation()<suspends>:void = Sleep(0.0)
 Forever()<suspends>:void = loop { NextTick() }
 -->
-<!-- 08 -->
+<!-- 07 -->
 ```verse
 # Tag each arm so the winner identifies itself
 WhoWon()<suspends>:int =
@@ -402,7 +402,7 @@ cell<public> := class:
     var Winner:int = 0
 SlowStart()<suspends>:void = NextTick()
 -->
-<!-- 09 -->
+<!-- 08 -->
 ```verse
 Trace := cell{}
 
@@ -460,7 +460,7 @@ whether the expression is `rush` or `race`:
 cell<public> := class:
     var Trace:int = 0
 -->
-<!-- 10 -->
+<!-- 09 -->
 ```verse
 Trail := cell{}
 Gate := event(int){}
@@ -569,7 +569,7 @@ assert_semantic_error(3506):
                     Probe()
                 Found
 -->
-<!-- 11 -->
+<!-- 51 -->
 ```verse
 Survey()<suspends>:int =
     Results := sync:
@@ -613,7 +613,7 @@ cell<public> := class:
     var PastSync:int = 0
     var Result:int = 0
 -->
-<!-- 12 -->
+<!-- 10 -->
 ```verse
 Trace := cell{}
 
@@ -650,7 +650,7 @@ cell<public> := class:
     var PastSync:int = 0
     var Result:int = 0
 -->
-<!-- 13 -->
+<!-- 11 -->
 ```verse
 Steps := cell{}
 
@@ -709,7 +709,7 @@ assert_semantic_error(3566):
         return
 <#
 -->
-<!-- 14 -->
+<!-- 12 -->
 ```verse
 Spawner()<suspends>:void =
     spawn:
@@ -752,7 +752,7 @@ cell<public> := class:
     var BodyFinished:int = 0
     var CleanedUp:int = 0
 -->
-<!-- 15 -->
+<!-- 13 -->
 ```verse
 Trace := cell{}
 
@@ -809,7 +809,7 @@ function from the iteration.
 cell<public> := class:
     var Started:int = 0
 -->
-<!-- 16 -->
+<!-- 52 -->
 ```verse
 Count := cell{}
 
@@ -843,7 +843,7 @@ assert_semantic_error(3512):
             G()
 Announce(:int)<suspends>:void = {}
 -->
-<!-- 17 -->
+<!-- 53 -->
 ```verse
 AnnounceFirst(Scores:[]int)<suspends>:void =
     branch:
@@ -867,7 +867,7 @@ for typical concurrent patterns.
 <!--versetest
 LongRunningTask()  <suspends> :int=0
 -->
-<!-- 18 -->
+<!-- 14 -->
 ```verse
 # spawn returns a task(t) you can hold on to
 BackgroundTask:task(int) = spawn{LongRunningTask()}
@@ -895,7 +895,7 @@ assert_semantic_error(3511, 3538):
     G12()<suspends>:void =
         spawn{FailableWork12()}
 -->
-<!-- 19 -->
+<!-- 15 -->
 ```verse
 AsyncWork()<suspends>:void =
     Sleep(1.0)
@@ -917,7 +917,7 @@ handles the failure internally:
 <!--versetest
 FailableWork<public>()<computes><decides>:void = {}
 -->
-<!-- 20 -->
+<!-- 16 -->
 ```verse
 SafeFailableWork()<suspends>:void =
     if (FailableWork[]):
@@ -947,7 +947,7 @@ assert_semantic_error(3538, 3538):
 LoadLevel()<suspends>:void = {}
 StartMusic()<suspends>:void = {}
 -->
-<!-- 21 -->
+<!-- 54 -->
 ```verse
 Prepare()<suspends>:void =
     LoadLevel()
@@ -981,7 +981,7 @@ cell<public> := class:
     var BodyFinished:int = 0
     var CleanedUp:int = 0
 -->
-<!-- 22 -->
+<!-- 17 -->
 ```verse
 Trace := cell{}
 
@@ -1082,7 +1082,7 @@ assert_semantic_error(3593):
                 T := spawn{G()}
                 if (T.Active[]) {}
 -->
-<!-- 23 -->
+<!-- 55 -->
 ```verse
 Trace := cell{}
 
@@ -1139,7 +1139,7 @@ context — an immediate function cannot cancel a task, and trying is rejected:
 cell<public> := class:
     var CleanedUp:int = 0
 -->
-<!-- 24 -->
+<!-- 18 -->
 ```verse
 Trace := cell{}
 
@@ -1186,7 +1186,7 @@ that cancellation on to the caller.
 <!--versetest
 BackgroundWork()<computes><suspends>:int=42
 -->
-<!-- 25 -->
+<!-- 19 -->
 ```verse
 AwaitTwice()<suspends>:tuple(int, int) =
     ComputeTask:task(int) = spawn{BackgroundWork()}
@@ -1211,7 +1211,7 @@ cancelling it from the other:
 <!--versetest
 ProcessData()<suspends>:void={}
 -->
-<!-- 26 -->
+<!-- 20 -->
 ```verse
 StartTask()<suspends>:void =
     DataTask:task(void) = spawn{ProcessData()}
@@ -1236,7 +1236,7 @@ Task1()<suspends>:int=1
 Task2()<suspends>:int=2
 Task3()<suspends>:int=3
 -->
-<!-- 27 -->
+<!-- 21 -->
 ```verse
 AwaitAll()<suspends>:tuple(int, int, int) =
     T1 := spawn{Task1()}
@@ -1285,7 +1285,7 @@ ComputeValue<public>()<suspends>:int = 42
 Op1()<suspends>:void = {}
 Op2()<suspends>:void = {}
 -->
-<!-- 28 -->
+<!-- 22 -->
 ```verse
 EveryKind()<suspends>:int =
     Sleep(1.0)                          # Timing
@@ -1306,7 +1306,7 @@ be canceled until it reaches the next suspension point:
 cell<public> := class:
     var Steps:int = 0
 -->
-<!-- 29 -->
+<!-- 23 -->
 ```verse
 Counted := cell{}
 
@@ -1338,7 +1338,7 @@ completely — the task is now cancelled after its first iteration:
 cell<public> := class:
     var Steps:int = 0
 -->
-<!-- 30 -->
+<!-- 24 -->
 ```verse
 Counted := cell{}
 
@@ -1390,7 +1390,7 @@ in concurrent code:
 cell<public> := class:
     var Released:int = 0
 -->
-<!-- 31 -->
+<!-- 25 -->
 ```verse
 Trace := cell{}
 
@@ -1437,7 +1437,7 @@ assert_runtime_error:
     CoroUtils.Tick(3)
 <#
 -->
-<!-- 32 -->
+<!-- 56 -->
 ```verse
 Cleanup()<suspends>:void =
     defer:
@@ -1481,7 +1481,7 @@ assert_semantic_error(3512, 3512):
         Nap(2.0)
 <#
 -->
-<!-- 33 -->
+<!-- 26 -->
 ```verse
 BadDefer()<suspends>:void =
     defer:
@@ -1503,7 +1503,7 @@ The fundamental timing function suspends execution for a specified duration:
 <!--versetest
 ExpensiveOperation(:int):void={}
 -->
-<!-- 34 -->
+<!-- 27 -->
 ```verse
 Pace()<suspends>:void =
     Sleep(1.0)      # One second
@@ -1536,7 +1536,7 @@ UpdatePhysics():void={}
 CheckCollisions():void={}
 PerformAction():void={}
 -->
-<!-- 35 -->
+<!-- 28 -->
 ```verse
 # Process game logic every tick
 GameLoop()<suspends>:void =
@@ -1580,7 +1580,7 @@ ProcessFrame()<computes>:logic=false
 Float(:int)<computes>:float=0.0
 SetPosition(:float):void={}
 -->
-<!-- 36 -->
+<!-- 29 -->
 ```verse
 PerformDelayedAction()<suspends>:void =
     Sleep(2.0)
@@ -1606,7 +1606,7 @@ timestamp—the number of seconds elapsed since January 1, 1970,
 measuring durations, and synchronizing with external systems that use
 Unix time.
 
-<!-- 37 -->
+<!-- 30 -->
 ```verse
 LogEvent(Message:string)<transacts>:void =
     Timestamp := GetSecondsSinceEpoch()
@@ -1628,7 +1628,7 @@ of an arbitrary amount of work therefore always differ by zero:
 DoExpensiveWork()<transacts>:void = {}
 PerformDatabaseUpdates()<transacts>:void = {}
 -->
-<!-- 38 -->
+<!-- 31 -->
 ```verse
 MeasureTransactionTime()<transacts>:float =
     StartTime := GetSecondsSinceEpoch()
@@ -1656,7 +1656,7 @@ databases, or APIs that speak Unix time. Session tracking is the
 simplest of these—stamp the object on creation and subtract later:
 
 <!--versetest-->
-<!-- 39 -->
+<!-- 32 -->
 ```verse
 player_session := class:
     LoginTime:float
@@ -1679,7 +1679,7 @@ the same transaction always refuses the second request:
 PerformAction()<transacts>:void={}
 ShowCooldownMessage()<transacts>:void={}
 -->
-<!-- 40 -->
+<!-- 33 -->
 ```verse
 rate_limiter := class:
     var LastAction:float = 0.0
@@ -1716,7 +1716,7 @@ real time from a loop that yields, and act once the deadline passes.
 <!--versetest
 PerformAction<public>()<suspends>:void = {}
 -->
-<!-- 41 -->
+<!-- 34 -->
 ```verse
 # Wait until a specific time
 WaitUntil(TargetTime:float)<suspends>:void =
@@ -1755,7 +1755,7 @@ to each awaiting task:
 cell<public> := class:
     var Received:int = 0
 -->
-<!-- 42 -->
+<!-- 35 -->
 ```verse
 Consumed := cell{}
 GameEvent := event(int){}          # A channel carrying integers
@@ -1794,7 +1794,7 @@ cell<public> := class:
     var Second:int = 0
     var Order:string = ""
 -->
-<!-- 43 -->
+<!-- 57 -->
 ```verse
 Heard := cell{}
 Bell := event(int){}
@@ -1839,7 +1839,7 @@ them with `race` to implement timeouts on event waiting:
 cell<public> := class:
     var Got:?int = false
 -->
-<!-- 44 -->
+<!-- 36 -->
 ```verse
 Outcome := cell{}
 GameEvent := event(int){}
@@ -1892,7 +1892,7 @@ assert_semantic_error(3506):
     Unavailable():void =
         StateEvent := sticky_event(int){}
 -->
-<!-- 45 -->
+<!-- 37 -->
 ```verse
 Seen := cell{}
 StateEvent := sticky_event(int){}
@@ -1998,7 +1998,7 @@ assert_semantic_error(3506):
     F():void =
         E := subscribable_event(int){}
 -->
-<!-- 46 -->
+<!-- 38 -->
 ```verse
 Seen := cell{}
 LogScore(Score:int):void = set Seen.Logged += Score
@@ -2067,7 +2067,7 @@ reference rather than written out again — repeating them in your own
 code is rejected as an ambiguous definition:
 
 <!--NoCompile-->
-<!-- 47 -->
+<!-- 39 -->
 ```verse
 awaitable(t:type) := interface:
     Await()<suspends>:t
@@ -2093,7 +2093,7 @@ assert_semantic_error(3506):
     G65b(Target:signalable(int))<suspends>:void =
         Value := Target.Await()
 -->
-<!-- 48 -->
+<!-- 40 -->
 ```verse
 # This function can only await, not signal
 ConsumerFunction(Source:awaitable(int))<suspends>:void =
@@ -2138,7 +2138,7 @@ public field initialized with a proxy of it:
 cell<public> := class:
     var Total:int = 0
 -->
-<!-- 49 -->
+<!-- 58 -->
 ```verse
 scoreboard := class:
     Scored<private><final>:event(int) = event(int){}
@@ -2180,7 +2180,7 @@ remains active. Both directions are visible in the same fragment:
 cell<public> := class:
     var Calls:int = 0
 -->
-<!-- 50 -->
+<!-- 41 -->
 ```verse
 Count := cell{}
 Handler(:int):void = set Count.Calls += 1
@@ -2223,7 +2223,7 @@ FindPath(Start:int, Goal:int)<computes>:int = Start * 10 + Goal
 cell<public> := class:
     var Path:int = 0
 -->
-<!-- 51 -->
+<!-- 42 -->
 ```verse
 Found := cell{}
 PathRequest := event(tuple(int, int)){}   # (start, goal)
@@ -2262,7 +2262,7 @@ cell<public> := class:
     var UIPhase:game_phase = game_phase.Lobby
     var AIPhase:game_phase = game_phase.Lobby
 -->
-<!-- 52 -->
+<!-- 43 -->
 ```verse
 Shown := cell{}
 UIUpdate(Phase:game_phase):void = set Shown.UIPhase = Phase
@@ -2311,7 +2311,7 @@ Implement operations with timeouts using `race`:
 <!--versetest
 ActualOperation()<suspends>:void={}
 -->
-<!-- 53 -->
+<!-- 44 -->
 ```verse
 PerformWithTimeout()<suspends>:logic =
     race:
@@ -2331,7 +2331,7 @@ ConnectToServer()<suspends>:void={}
 InitializeUI()<suspends>:void={}
 PrepareAudio()<suspends>:void={}
 -->
-<!-- 54 -->
+<!-- 45 -->
 ```verse
 InitializeGame()<suspends>:void =
     sync:
@@ -2349,7 +2349,7 @@ MonitorPlayerStats()<suspends>:void={}
 UpdateLeaderboards()<suspends>:void={}
 ProcessAchievements()<suspends>:void={}
 -->
-<!-- 55 -->
+<!-- 46 -->
 ```verse
 StartBackgroundSystems()<suspends>:void =
     branch:
@@ -2366,7 +2366,7 @@ Spawn entities with delays:
 <!--versetest
 enemy_class := class {     Spawn()<suspends>:void={} }
 -->
-<!-- 56 -->
+<!-- 47 -->
 ```verse
 SpawnWave(Enemies:[]enemy_class)<suspends>:void =
     for (Enemy : Enemies):
@@ -2427,7 +2427,7 @@ assert_valid:
             break
 <#
 -->
-<!-- 57 -->
+<!-- 48 -->
 ```verse
 for (I := 0..10):
     rush:                    # ERROR: rush is not allowed in a loop
@@ -2489,7 +2489,7 @@ assert_semantic_error(3656):
         Nap(1.0)
         Count > 0
 -->
-<!-- 58 -->
+<!-- 49 -->
 ```verse
 HasAmmo(Count:int)<transacts><decides>:void =
     Count > 0

@@ -1,13 +1,18 @@
-// Renumber the snippet ids in each chapter so that they run 1..N in document
-// order, one id per ```verse block. Blocks whose id was malformed (`06b`) or
-// missing altogether are given a proper number, which is also what makes them
-// visible to bin/extract.
+// Give every ```verse block in a chapter a snippet id, one `<!-- NN -->` line
+// per block. Ids only have to be unique within a chapter; they do not have to
+// be in document order. By default an existing id is never changed: only
+// blocks whose id is missing, malformed (`06b`) or a duplicate are given a
+// number, the next one above the highest in the file, which is also what makes
+// them visible to bin/extract. Pass --all to rewrite every id so that they run
+// 1..N in document order, which touches every id line after an insertion.
 const fs = require('fs');
 
 const ID_LINE = /^<!--\s*(\d+)[a-z]?\s*-->\s*$/;
 const FAILURE_OPEN = /^(<!--\s*)(\d+)(\s+FAILURE\b)/;
 
-for (const file of process.argv.slice(2)) {
+const RESEQUENCE = process.argv.includes('--all');
+
+for (const file of process.argv.slice(2).filter(a => a !== '--all')) {
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
 
   // Locate every ```verse fence, and for each work out whether it already has
@@ -37,17 +42,43 @@ for (const file of process.argv.slice(2)) {
     }
   }
 
-  const width = Math.max(2, String(blocks.length).length);
-  blocks.forEach((b, n) => { b.id = String(n + 1).padStart(width, '0'); });
+  if (RESEQUENCE) {
+    // --all: the old behaviour, every id rewritten to run 1..N in document order
+    const width = Math.max(2, String(blocks.length).length);
+    blocks.forEach((b, n) => { b.id = String(n + 1).padStart(width, '0'); });
+  } else {
+    // Default: an id that is already well formed and not a duplicate is left
+    // exactly as written, so adding a snippet touches one line and not every
+    // id after it. Only blocks with a missing, malformed or repeated id get a
+    // number, taken from above the highest one in the file.
+    const seen = new Set();
+    let highest = 0;
+    for (const b of blocks) {
+      const m = b.kind === 'replace' ? lines[b.at].match(/^<!--\s*(\d+)\s*-->\s*$/)
+              : b.kind === 'failure' ? lines[b.at].match(FAILURE_OPEN) && [null, lines[b.at].match(FAILURE_OPEN)[2]]
+              : null;
+      if (m && !seen.has(Number(m[1]))) {
+        b.keep = true;
+        seen.add(Number(m[1]));
+        highest = Math.max(highest, Number(m[1]));
+      }
+    }
+    for (const b of blocks) {
+      if (!b.keep) b.id = String(++highest).padStart(2, '0');
+    }
+  }
 
   // Apply back to front so that insertions do not shift later positions
   let inserted = 0;
+  let changed = 0;
   for (const b of blocks.slice().reverse()) {
+    if (b.keep) continue;
+    changed++;
     if (b.kind === 'replace') lines[b.at] = `<!-- ${b.id} -->`;
     else if (b.kind === 'failure') lines[b.at] = lines[b.at].replace(FAILURE_OPEN, `$1${b.id}$3`);
     else { lines.splice(b.at, 0, `<!-- ${b.id} -->`); inserted++; }
   }
 
   fs.writeFileSync(file, lines.join('\n'));
-  console.log(`${file}: ${blocks.length} blocks, ${inserted} new id(s)`);
+  console.log(`${file}: ${blocks.length} blocks, ${inserted} new id(s), ${changed - inserted} id(s) rewritten`);
 }
