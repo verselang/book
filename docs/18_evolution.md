@@ -140,7 +140,7 @@ scroll<public> := class{}
 
 # Update
 potion<public> := class{}          # allowed: nothing could have subclassed potion
-scroll<public> := class<final>{}   # ERROR 3648: scroll may already have subclasses
+scroll<public> := class<final>{}   # ERROR: scroll may already have subclasses
 ```
 <!-- #> -->
 
@@ -329,7 +329,7 @@ badge<public> := class<persistable>:
 gold_badge<public> := class<persistable>(badge) {}
 
 # Update
-gold_badge<public> := class(badge) {}   # ERROR 3709, 3648: a subclass must stay persistable
+gold_badge<public> := class(badge) {}   # ERROR: a subclass must stay persistable
 ```
 <!-- #> -->
 
@@ -455,7 +455,7 @@ weapon<public> := class<persistable>(item):
     Weight<override>:int = 5    # allowed: only the default changes
 
 weapon<public> := class<persistable>(item):
-    # ERROR 3645: saved weapons may hold a Weight outside this range
+    # ERROR: saved weapons may hold a Weight outside this range
     Weight<override>:type{_X:int where 0 <= _X, _X <= 10} = 5
 ```
 <!-- #> -->
@@ -496,7 +496,7 @@ visited := class<persistable><final>:
     Rooms:[int]tuple() = map{}   # allowed: void and tuple() are interchangeable
 
 visited := class<persistable><final>:
-    Rooms:[int]logic = map{}     # ERROR 3645: a different element type
+    Rooms:[int]logic = map{}     # ERROR: a different element type
 ```
 <!-- #> -->
 
@@ -596,7 +596,7 @@ assert_semantic_error(3645):
 var Best:weak_map(account, tuple(int, int)) = map{}
 var Level:weak_map(account, int) = map{}
 
-# Update: each of these is ERROR 3645
+# Update: each of these is an ERROR
 var Best:weak_map(account, []int) = map{}    # a tuple is not an array
 var Level:weak_map(account, ?int) = map{}    # wrapped in an option
 var Level:weak_map(account, []int) = map{}   # wrapped in a container
