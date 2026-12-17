@@ -1401,7 +1401,7 @@ when leaving the scope that directly contains it, including:
   scope for the body
 - **`defer` blocks themselves** — nested defers run when the outer
   defer completes
-- **Structured concurrency macros** (`race`, `rush`, `branch`) —
+- **Structured concurrency expressions** (`race`, `rush`, `branch`) —
   each arm runs in its own lexical scope
 - **`spawn`, `await`, and `batch` expressions** — `spawn{e}`,
   `await{e}`, and `batch{e}` evaluate `e` in a new lexical scope
