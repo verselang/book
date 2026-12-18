@@ -1842,12 +1842,17 @@ ShowWelcome():void =
 
 Localized messages can accept parameters for dynamic content interpolation.
 
-Three parameter types are supported:
+Four parameter types are supported:
+
 - `string` - Text values
 - `int` - Integer values (formatted with comma separators)
 - `float` - Floating-point values
+- `message` - Another localized message, inserted as its text
+
+Fortnite adds a fifth, `agent`, together with its subtype `player`. An agent is shown as the player's name.
 
 The interpolation syntax is minimal:
+
 - Use `{ParameterName}` to insert parameter values
 - Parameters can be used multiple times or not at all
 - Only parameter names and Unicode code points allowed in braces
@@ -1863,7 +1868,11 @@ ScoreMessage<localizes>(Player:string, Score:int) : message =
 # Not all parameters required in message text
 OptionalParam<localizes>(Name:string, Score:int) : message =
     "Thanks for playing!"  # Score parameter ignored
+
+# A message can be a parameter of another message
+Framed<localizes>(Inner:message) : message = "[{Inner}]"
 assert:
+    Localize(Framed(GreetPlayer("Aldric"))) = "[Hello, Aldric!]"
     Localize(GreetPlayer("Aldric")) = "Hello, Aldric!"
     Localize(ScoreMessage("Alice", 1500)) =
         "Congratulations Alice! Your score is 1,500. Great job, Alice!"
@@ -1882,6 +1891,9 @@ ScoreMessage<localizes>(Player:string, Score:int) : message =
 # Not all parameters required in message text
 OptionalParam<localizes>(Name:string, Score:int) : message =
     "Thanks for playing!"  # Score parameter ignored
+
+# A message can be a parameter of another message
+Framed<localizes>(Inner:message) : message = "[{Inner}]"
 ```
 <!-- #> -->
 
