@@ -454,10 +454,6 @@ the 64 bits of the IEEE 754 representation of `X` as a non-negative
 failable: it fails for a negative integer and for one that needs more
 than 64 bits.
 
-!!! note "Available from Fortnite 44.00"
-    Before 44.00 the names `ToBits` and `BitsToFloat` are not defined,
-    and using one of them is reported as an unknown identifier.
-
 The two functions respect Verse's notion of float equality rather than
 exposing the raw IEEE 754 encoding. Floats that compare equal have equal
 bits, so the departures from the standard listed at the start of this

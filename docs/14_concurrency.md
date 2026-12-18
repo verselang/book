@@ -591,14 +591,6 @@ Sum.Total = 10
 Using a name from another arm, or after the expression, is an error,
 the ordinary unknown identifier.
 
-!!! note "Changed in Fortnite 31.00"
-    Before 31.00 the arms did not introduce scopes. A definition written
-    in one arm was visible in the arms after it and in the code following
-    the whole expression, so `sync` with the arms `Found:int = Scan()` and
-    `Probe()`, followed by a use of `Found`, compiled. Projects uploaded
-    before 31.00 keep that behaviour; from 31.00 on the same code is
-    rejected as an unknown identifier.
-
 ### Returning from Concurrent Arms
 
 A `return` statement written directly inside a `sync`, `race`, or `rush` arm
@@ -1961,12 +1953,8 @@ just changed?".
 
 ### Subscribable Events
 
-!!! note "Available from Fortnite 43.00"
-    Before 43.00 an `event(t)` could only be awaited: it had no
-    `Subscribe` method, and calling one was an error, an unknown member.
-    From 43.00 every `event(t)` can be subscribed to as well. There is
-    no separate `subscribable_event` type to reach for; that name is an
-    unknown identifier as well.
+Every `event(t)` can be subscribed to as well as awaited; there is no
+separate `subscribable_event` type.
 
 Subscribing to an event implements the observer pattern,
 allowing multiple handlers to react to each signal. Unlike awaiting,
@@ -2160,12 +2148,6 @@ Sum.Total = 10
 
 The private event is marked `<final>` because the default value of
 one field may refer only to fields that cannot be overridden.
-
-!!! note "Available from Fortnite 43.00"
-    `event(t)` implements `listenable(t)` from 43.00, and
-    `proxy_listenable` and `MakeProxyListenable` are available from the
-    same version. Before 43.00 an event implemented only `awaitable(t)`
-    and `signalable(t)`.
 
 ### Transactional Behavior
 

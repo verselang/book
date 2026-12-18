@@ -341,15 +341,6 @@ Left = array{1}
 Right = array{9}
 ```
 
-!!! note "Changed in Fortnite 44.10"
-    The compiler's test suite records that before 44.10 the older BPVM
-    accepted a `set` through the result of `if`, `case`, a block or
-    `profile`, and then either silently dropped the assignment or, for
-    an element such as `set (if ...)[0] = 9`, performed it. Projects
-    uploaded before 44.10 keep that behaviour there. From 44.10 the
-    form is a compile error everywhere, and the new VM has never accepted
-    it.
-
 ### Handling Only Failures
 
 A common pattern is to handle only the failure case of a `<decides>`
@@ -1148,18 +1139,6 @@ HeadOr(array{}, -1) = -1
 Empty:[]int = array{}
 not first{X : Empty}
 ```
-
-!!! note "Changed in Fortnite 44.00"
-    Before 44.00 the compiler worked out whether a `first` could fail
-    from its filters and its body alone, so a bare `first{X : Xs}` was
-    treated as unable to fail. Using one as an `if` condition was
-    rejected for that reason, and it was accepted in two places that
-    refuse failable expressions: the right-hand side of a `set` and the
-    key of a `map{...}` literal. Projects uploaded before 44.00 keep
-    that behaviour. From 44.00 every `first` is failable, the `if` form
-    above is valid, and a `first` written directly as the right-hand
-    side of `set` or as a map key is a compile error; bind its result to a
-    name first and use the name.
 
 Since `first` requires `<decides>`, a common way to use it is to wrap
 it in an `if` or an `option` to handle the case where no match is found:

@@ -1361,10 +1361,9 @@ resources finish loading, the game starts automatically.
 !!! warning "Not Finalized"
     The design of `modifier_stack` has not been finalized; material
     presented here is likely to change. The interface `modifier` and the
-    class `modifier_stack` are declared in the engine, marked as
-    available from Fortnite 41.00, but in a plugin that is not part of
-    the VM this book's examples are tested against, where the names are
-    unknown. The code in this section follows the current declarations
+    class `modifier_stack` are declared in the engine, but in a plugin
+    that is not part of the VM this book's examples are tested against,
+    where the names are unknown. The code in this section follows the current declarations
     and has not been compiled.
 
 Game development often requires applying multiple modifiers to a single value. For instance, a player's health might need to be

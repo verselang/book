@@ -507,14 +507,6 @@ For the same reason a type expression cannot contain a `return`. A
 `return` there would leave the enclosing function in the middle of
 working out a type, and it is rejected by the compiler.
 
-!!! note "Changed in Fortnite 44.10"
-    Before 44.10 type expressions were not held to this rule. A
-    `<computes>` function returning `type` could be called in a type
-    position, and a `return` inside a type expression drew only the
-    unreachable-code warning. Projects uploaded before 44.10 keep
-    that behaviour. From 44.10 type expressions allow only converging
-    calls and reject `return`.
-
 
 <!-- TODO: write more -->
 

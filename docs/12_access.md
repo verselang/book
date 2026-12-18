@@ -717,12 +717,6 @@ the mistake is not left to be discovered when somebody subclasses the
 class. The meaning of `<final>` itself is covered in
 [Classes and Interfaces](10_classes_interfaces.md).
 
-!!! note "Enforced from Fortnite 42.40"
-    Before 42.40, `<final>` on the name of a class was accepted and
-    silently ignored, so a class written `vault<final> := class{}` could
-    still be subclassed. A project uploaded before 42.40 keeps that
-    behaviour until it is uploaded again.
-
 Interfaces take fewer specifiers than classes. An interface is abstract
 by nature and is never constructed, so both `interface<abstract>` and
 `interface<concrete>` are errors.
@@ -2056,11 +2050,6 @@ place. The initializer of a class member is an expression, and a
 a nested object, is no more at module scope than one written in a
 function body. Define the message as a member or at module scope and
 refer to it by name.
-
-!!! note "Enforced from Fortnite 37.00"
-    Before 37.00 a `<localizes>` definition nested in the initializer of
-    a class member was accepted. A project uploaded before 37.00 keeps
-    that behaviour until it is uploaded again.
 
 #### Inheritance and Override
 

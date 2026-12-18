@@ -2,50 +2,50 @@
 
 ## Overview
 
-Verse is a multi-paradigm programming language developed by Epic Games for creating gameplay in Unreal Editor for Fortnite and building experiences in the metaverse. Drawing from functional, logic, and imperative traditions, Verse represents a departure from traditional programming languages, designed for long-term evolution and stability.
+Verse is a multi-paradigm programming language developed by Epic Games for creating gameplay in Unreal Editor for Fortnite and building experiences in the metaverse. Drawing from functional, logic, and imperative traditions, Verse is designed from the ground up for long-term evolution and stability.
 
 Verse is built on three fundamental principles:
 
 - **It's Just Code**:
-Complex concepts that might require special syntax or constructs in other languages are expressed as regular Verse code. There's no magic—everything is built from the same primitive constructs, creating a uniform and predictable programming model.
+Complex concepts that require special syntax or magic in other languages are expressed as regular Verse code. Everything is built from the same small set of primitive constructs.
 
 - **Just One Language**:
-The same language constructs work at both compile-time and run-time. There is no preprocessor. What you write is what executes, whether during compilation or at runtime.
+The same language constructs work at compile time and runtime. There is no preprocessor: what you write is what executes.
 
 - **Metaverse First**:
-Verse is designed for a future where code runs in a single global simulation—the metaverse. This influences every aspect of the language, from its strong compatibility guarantees to its effect system that tracks side effects and ensures safe concurrent execution.
+Verse is designed for code that runs in a single global simulation—the metaverse. That goal shapes every part of the language, from strict backward-compatibility guarantees to an effect system that tracks side effects and keeps concurrent code safe.
 
 Verse aims to be:
 
 - **Simple enough** for first-time programmers to learn, with consistent rules and minimal special cases.
 
-- **Expressive enough** for sophisticated game logic and distributed systems, with advanced features that scale to large codebases.
+- **Expressive enough** for sophisticated game logic and distributed systems that scale to large codebases.
 
 - **Safe enough** for untrusted code to run in a shared environment, with strong sandboxing and effect tracking.
 
-- **Fast enough** for real-time games and simulations, with an implementation that can optimize pure computations aggressively.
+- **Fast enough** for real-time games and simulations, allowing the implementation to optimize pure computations aggressively.
 
-- **Stable enough** to last for decades, with strong backward compatibility guarantees and careful evolution.
+- **Stable enough** to last for decades, with strong backward-compatibility guarantees and careful evolution.
 
 #### Why Verse?
 
-Traditional programming languages carry decades of historical baggage and design compromises. Verse starts fresh, learning from the past but not being bound by it. It's designed for a future where:
+Older programming languages carry decades of historical compromises. Verse starts fresh, designed for a world where:
 
 - Code lives forever in a persistent metaverse
 - Millions of developers contribute to a shared codebase
 - Programs must be safe, concurrent, and composable by default
-- Backward compatibility is not optional but essential
-- The boundary between compile-time and runtime is fluid
+- Backward compatibility is essential, not optional
+- The boundary between compile time and runtime is fluid
 
-Ready to dive in? Start with [Built-in Types](02_primitives.md) to understand Verse's fundamental data types, or jump to [Expressions](01_expressions.md) to see how everything in Verse computes values.
+Ready to dive in? Start with [Primitive Types](02_primitives.md) to learn Verse's built-in data types, or jump to [Expressions](01_expressions.md) to see how everything in Verse computes values.
 
-For experienced programmers coming from other languages, the [Failure System](08_failure.md) and [Effects](13_effects.md) sections highlight some of Verse's distinctive features.
+For experienced programmers coming from other languages, [Failure](08_failure.md) and [Effects](13_effects.md) highlight some of Verse's most distinctive features.
 
 ## Key Features
 
 #### Everything is an Expression
 
-In Verse, there are no statements—everything is an expression that produces a value. This creates a composable system where any piece of code can be used anywhere a value is expected.
+In Verse, there are no statements—everything is an expression that produces a value. Any construct can appear wherever a value is expected.
 
 <!-- 01 -->
 ```verse
@@ -62,23 +62,23 @@ Doubled = array{20, 40, 60}
 
 #### Failure as Control Flow
 
-Instead of boolean conditions and exceptions, Verse uses failure as a primary control flow mechanism. Expressions can succeed (producing a value) or fail (producing no value), enabling natural control flow patterns:
+Instead of boolean conditions and exceptions, Verse uses failure for control flow. Expressions either succeed (producing a value) or fail (producing no value):
 
 <!-- 02 -->
 ```verse
-ValidateName(N:string)<computes><decides>:void = N.Length > 0
-Greet(N:string):void = Print("Hello, {N}")
+ValidateName(Name:string)<computes><decides>:void = Name.Length > 0
+Greet(Name:string):void = Print("Hello, {Name}")
 
 Welcome(Name:string):void =
     if (ValidateName[Name]):  # Square brackets: this call may fail
         Greet(Name)           # Parentheses: this call must succeed
 ```
 
-The [Failure](08_failure.md) chapter covers failable expressions and failure contexts in depth, and [Control Flow](07_control.md) explains if expressions.
+The [Failure](08_failure.md) chapter covers failable expressions and failure contexts in depth, and [Control Flow](07_control.md) explains `if` expressions.
 
 #### Strong Static Typing with Inference
 
-Verse features a powerful type system that catches errors at compile time while minimizing the need for type annotations through inference. See [Types](11_types.md) for more on the type system and subtyping.
+Verse is statically typed, catching type errors at compile time while inferring most types automatically. See [Types](11_types.md) for more on the type system and subtyping.
 
 <!-- 03 -->
 ```verse
@@ -97,14 +97,14 @@ scoreboard := class:
 
     BonusFor(Streak:int)<computes>:int = Streak * 100  # No side effects
     CurrentScore()<reads>:int = Score                  # Can read mutable state
-    AddPoints(N:int)<transacts>:void = set Score += N  # Can read, write, allocate
+    AddPoints(Points:int)<transacts>:void = set Score += Points  # Can read, write, allocate
 ```
 
-The [Effects](13_effects.md) chapter provides complete details on the effect system.
+The [Effects](13_effects.md) chapter covers the effect system in detail.
 
 #### Built-in Concurrency
 
-Concurrency is a first-class feature with structured concurrency primitives that make concurrent programming safe and predictable.
+Concurrency is built into the language through structured primitives that tie concurrent work to lexical scopes:
 
 <!--versetest
 LoadTerrain()<suspends>:void = {}
@@ -128,7 +128,7 @@ StartLevel()<suspends>:void =
 
 #### Speculative Execution
 
-Verse can speculatively execute code and roll back changes if the execution fails, enabling flexible patterns for validation and error handling.
+Verse executes failable code speculatively: if an expression fails, any mutations made along the way are rolled back automatically.
 
 <!-- 06 -->
 ```verse
@@ -149,7 +149,7 @@ Purse.Gold = 70
 
 #### Reactive Programming with Live Variables
 
-Verse provides first-class support for reactive programming through live variables that automatically recompute when their dependencies change, reducing the need for manual event handling.
+Live variables support reactive programming directly in the language: they recompute automatically whenever their dependencies change, removing the need for manual event wiring.
 
 <!--versetest
 Log(:string)<transacts>:void={}
@@ -171,11 +171,9 @@ set MaxHealth = 150
 Health = 130
 ```
 
-Verse provides a foundation for building interactive experiences in persistent virtual environments.
-
 ## An Example
 
-The following example demonstrates key language features by building an inventory management system for a game, showing how Verse's constructs create robust, maintainable code.
+The following inventory system puts several of Verse's core features together in one example.
 
 <!-- 08 -->
 ```verse
@@ -254,40 +252,37 @@ Bag.Gold = 950
 not Bag.PurchaseItem[Crown]
 Bag.Gold = 950
 
-IsRareOrLegendary(I:game_item)<computes><decides>:void =
-    I.Rarity = item_rarity.rare or I.Rarity = item_rarity.legendary
+IsRareOrLegendary(Item:game_item)<computes><decides>:void =
+    Item.Rarity = item_rarity.rare or Item.Rarity = item_rarity.legendary
 
 Bag.FilterItems(IsRareOrLegendary).Length = 0
 Bag.RemoveItem["Rusty Sword"].Name = "Rusty Sword"
 Bag.Items.Length = 0
 ```
 
-Several things in this example are specific to Verse.
+Several aspects of this example are specific to Verse:
 
-Data modeling comes first, and it leans on Verse's rich type system. Types flow naturally through the code; many type annotations are omitted as they can be inferred. When we do specify types, like `Items:[]game_item`, they document intent rather than just satisfy the compiler. The `item_rarity` enum provides type-safe constants without the boilerplate of traditional enumerations. The `item_stats` struct marked as `<persistable>` can be saved and loaded from persistent storage, essential for game saves. The `game_item` class is marked `<final>` and `<persistable>` so its instances can be saved and restored; because persistable data is serialized by value, such classes cannot also be `<unique>`.
+**Data modeling.** Many type annotations are omitted because the compiler infers them; when we do write them (like `Items:[]game_item`), they document intent. The `item_rarity` enum defines type-safe constants, the `item_stats` struct is marked `<persistable>` so it can be saved with player data, and `game_item` is marked `<final><persistable>` so instances can be serialized by value (for that reason, persistable classes cannot also be `<unique>`).
 
-Failure, rather than exceptions or error codes, is what drives control flow throughout the code. The `<decides>` effect marks functions that can fail, and failure propagates naturally through expressions. When `GetRarityMultiplier()` encounters an unknown rarity, it does not throw an exception or return a sentinel value - it simply fails, and the calling code handles this gracefully.
-The `AddItem` method demonstrates how failure creates declarative validation. The expression `NewWeight <= MaxWeight` either succeeds (allowing execution to continue) or fails (preventing the item from being added). There's no explicit control flow - just a declarative assertion of what must be true.
+**Failure as control flow.** The `<decides>` effect marks functions that can fail, and failure propagates through enclosing expressions. When `GetRarityMultiplier` encounters an unhandled rarity, it neither throws an exception nor returns a sentinel value—it simply fails. In `AddItem`, the check `NewWeight <= MaxWeight` is a plain expression: if it fails, the line after it never runs, so no `if` is needed.
 
-Transactional semantics and speculative execution fall out of that same mechanism. Methods marked with `<transacts>` provide automatic rollback on failure. In `PurchaseItem`, we deduct gold from the player, then try to add the item. If adding fails (as it does for the crown, which is too heavy to carry), the gold deduction is automatically rolled back, and the assertion that follows the failed purchase checks that the gold really did come back. This eliminates entire categories of bugs related to partial state updates.
-This transactional behavior extends to complex operations. When multiple changes need to succeed or fail together, Verse ensures consistency without need for manual clean up.
+**Transactional rollback.** Methods marked `<transacts>` undo their mutations automatically on failure. In `PurchaseItem`, we deduct `Price` from `Gold` and then call `AddItem[ShopItem]`. When buying the crown fails because it is too heavy, the gold deduction is rolled back, and `Bag.Gold = 950` confirms the refund. Multi-step updates stay consistent without manual cleanup.
 
-Functions are first-class values, which the example uses twice. The `FilterItems` method accepts a predicate function, demonstrating higher-order programming. The locally defined `IsRareOrLegendary` shows how functions can be written right where they are needed and passed around like any other value. This functional programming style combines naturally with the imperative and object-oriented features.
+**First-class functions.** `FilterItems` takes a predicate function as an argument, and `IsRareOrLegendary` is passed directly as a value. Functional patterns mix freely with imperative and object-oriented code.
 
-Optional types and query operators are how Verse describes a value that may not be there. The inventory removal logic uses optional types (`?game_item`) to represent values that might not exist. The query operator `?` extracts values from options, failing if the option is empty. This eliminates null pointer exceptions while providing convenient syntax for handling absent values.
+**Optional values and `?`.** `RemoveItem` uses an optional type (`?game_item`) to represent a value that may be absent. The query operator `?` unwraps an option and fails if it is empty (`false`), avoiding null-reference errors.
 
-Pattern matching is another place where control flow produces a value. The `case` expression in `GetRarityMultiplier` demonstrates pattern matching. Unlike a switch statement, `case` is an expression that produces a value. The underscore `_` provides a catch-all pattern, though in this example it leads to failure.
-The `if` expression similarly produces values and can bind variables in its condition. The compound conditions show how multiple operations can be chained with automatic failure propagation.
+**Expression-oriented control flow.** Both `case` (in `GetRarityMultiplier`) and `if` (in `RemoveItem`) are expressions that produce values. In `case`, `_` acts as a catch-all pattern; in `if`, comma-separated conditions short-circuit on the first failure.
 
-The module system and its access control surround all of this. A Verse file normally begins with `using` statements that import functionality from other modules; this example draws only on the built-in types, so it needs none of its own. The path-based module system ensures that dependencies are unambiguous and permanently addressable. Access specifiers like `<public>` control visibility at a fine-grained level.
+**Modules and access control.** A real Verse file typically begins with `using` clauses that import symbols from path-based modules; this self-contained example relies only on built-in types. Access specifiers such as `<public>` control what external callers can see.
 
-Data is immutable by default. Data structures are immutable unless explicitly marked with `var`, which is why `MaxWeight` is fixed for the life of an inventory while `Gold` and `Items` can change. This eliminates large classes of bugs and makes concurrent programming safer. When we do need mutation, it is explicit and tracked by the effect system. See [Mutability](05_mutability.md) for complete details on `var` and `set`.
+**Immutability by default.** Values are immutable unless marked with `var`, so `MaxWeight` stays fixed for the life of an inventory while `Gold` and `Items` can change. All mutation is explicit and tracked by the effect system; see [Mutability](05_mutability.md) for details on `var` and `set`.
 
 ## Naming Conventions
 
-Verse has a set of naming conventions that make code readable and predictable. While the language does not enforce these conventions, following them ensures your code integrates well with the broader Verse ecosystem and is immediately familiar to other Verse developers.
+Verse follows a consistent set of naming conventions. The compiler does not enforce them, but following them keeps your code idiomatic and familiar to other Verse developers.
 
-Identifiers should be in PascalCase (CamelCase starting with uppercase), while the names of types are written in snake_case:
+Values, functions, fields, methods, and parameters use `PascalCase` (CamelCase starting with an uppercase letter), while types and enumerators use `snake_case`:
 
 <!-- 09 -->
 ```verse
@@ -333,14 +328,14 @@ Verse code follows consistent formatting patterns to emphasize readability. Use 
 Complex expressions benefit from clear formatting that shows structure:
 
 <!--versetest
-player_type := struct{Health:int = 75}
+player := struct{Health:int = 75}
 BaseDamage:float = 100.0
 LevelMultiplier:float = 1.5
 BonusPercentage:float = 10.0
 -->
 <!-- 12 -->
 ```verse
-Player:player_type = player_type{}
+Player:player = player{}
 
 # Multi-line conditionals
 Condition := if (Player.Health > 50):
@@ -389,7 +384,7 @@ CalculateReward(
 
 ## Comments
 
-Comments are ignored during execution but help with understanding and maintaining code. Verse offers several styles of comments to suit different documentation needs. The simplest is the single-line comment, which begins with `#` and continues to the end of the line:
+Comments are ignored at runtime and document code for readers. Verse supports three comment styles. Single-line comments start with `#` and run to the end of the line:
 
 <!--versetest-->
 <!-- 14 -->
@@ -397,7 +392,7 @@ Comments are ignored during execution but help with understanding and maintainin
 CriticalDamage := 100.0 * 1.5   # Apply critical hit multiplier
 ```
 
-When you need to document something within a line of code without breaking it up, inline block comments provide the perfect solution. These are enclosed between `<#` and `#>`:
+Inline block comments are enclosed between `<#` and `#>` and can sit inside an expression without breaking the line:
 
 <!--versetest
 BaseValue:int = 100
@@ -409,7 +404,7 @@ Bonus:int = 10
 Result := BaseValue <# original amount #> * Multiplier <# scaling factor #> + Bonus
 ```
 
-The same can be used to write multi-line block comments, making them ideal for explaining complex algorithms or providing detailed context:
+The same delimiters span multiple lines for longer explanations:
 
 <!--versetest-->
 <!-- 16 -->
@@ -420,7 +415,7 @@ CalculateFalloffDamage(Distance:float, MaxDamage:float):float =
     MaxDamage  # Implementation here
 ```
 
-Block comments nest, which allows you to temporarily disable code that already contains comments without having to remove or modify existing documentation:
+Block comments nest, so you can comment out code that already contains block comments without editing the inner ones:
 
 <!--versetest-->
 <!-- 17 -->
@@ -430,7 +425,7 @@ Block comments nest, which allows you to temporarily disable code that already c
 #>
 ```
 
-Indented comments begin with a `<#>` on its own line; everything indented by four spaces on subsequent lines becomes part of the comment:
+Indented comments begin with `<#>` on its own line; every subsequent line indented beneath it is part of the comment:
 
 <!--versetest
 DoSomething():void = {}
@@ -447,9 +442,14 @@ DoSomething()  # Not part of the comment.
 
 ## Syntactic Styles
 
-Verse offers flexible syntax to accommodate different programming styles. The same logic can be expressed using braces, indentation, or inline forms, allowing you to choose the clearest representation for each context.
+Verse supports four block styles for the same underlying expression:
 
-The braced style uses curly braces to delimit blocks, familiar from C-family languages. The indented style uses colons and indentation to define structure, similar to Python. For simple expressions, the inline style keeps everything on one line. The dotted style uses a period to introduce the expression. Here is one conditional written in all four:
+- **Braced** uses curly braces (`{ ... }`), familiar from C-family languages.
+- **Indented** uses a colon and indentation, similar to Python.
+- **Inline** keeps short expressions on one line with `then`.
+- **Dotted** uses a period (`.`) to introduce the body.
+
+Here is the same conditional written in all four styles:
 
 <!-- 19 -->
 ```verse
@@ -485,6 +485,4 @@ Result := if:
 then { "condition met" } else { "condition not met" }
 ```
 
-All these forms produce the same result, which is what the last line of the four-way example checks. The choice between them is about readability and context.
-Use braces when working with existing brace-heavy code, indentation for cleaner vertical layouts,
-and inline forms for simple expressions. This flexibility lets you write code that reads naturally.
+All four forms produce the same result, as the last line of the first example checks. Choose whichever reads best in context: indentation for vertical layouts, braces when matching brace-heavy code, and inline forms for short expressions.

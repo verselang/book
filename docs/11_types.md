@@ -1858,12 +1858,6 @@ Never()<computes>:false = Never()
 #     var X:(return) = array{}
 ```
 
-!!! note "Changed in Fortnite 44.10"
-    Before 44.10 a diverging call in a type position was not reported,
-    so an ordinary function returning a type, such as `pick` above,
-    could be called there. A package uploaded below 44.10 is still
-    compiled that way; from 44.10 it is an error.
-
 ## Metatypes
 
 Verse provides advanced type constructors that allow you to work with

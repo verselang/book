@@ -1269,10 +1269,6 @@ The keyword `set` has a meaning only as the start of an assignment.
 Written on its own, as in `Y := set X`, it is a compile error; to read a
 variable, name it without `set`.
 
-!!! note "Changed in Fortnite 35.00"
-    A project uploaded before 35.00 still compiles `set X` outside an
-    assignment. From 35.00 on, it is a compile error.
-
 <!--versetest
 assert_semantic_error(3682):
     BareSet()<transacts>:int =

@@ -860,11 +860,6 @@ specifier applied to the whole package: a project can share code freely
 among the packages under its own path, or under its whole domain, while
 packages published by anyone else cannot reach it at all.
 
-!!! note "Available from Fortnite 44.10"
-    Before 44.10 a root module was always public. A package uploaded
-    before 44.10 is not checked against the scopes declared by other
-    packages that share its root module.
-
 From outside the listed modules, the `using` of the package is itself an
 access error, and so is each use of one of its definitions. Inside them
 the usual rules apply unchanged, which means `<internal>` definitions

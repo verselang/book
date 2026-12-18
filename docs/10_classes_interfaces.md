@@ -2108,11 +2108,6 @@ store(t:type) := interface:
 #     var Current:t
 ```
 
-!!! note "Changed in Fortnite 41.00"
-    Before 41.00 a `var` member in a parametric interface was accepted,
-    and a package uploaded below 41.00 is still compiled that way. From
-    41.00 it is an error.
-
 Classes implement parametric interfaces by providing concrete types
 for the parameters:
 
@@ -3827,12 +3822,6 @@ vault{}.Code = 0
 # ERROR: on the name, <final> would have no effect
 # vault<final> := class{}
 ```
-
-!!! note "Changed in Fortnite 42.40"
-    Before 42.40 `<final>` on the name of a class was accepted and
-    silently ignored, so a class written `vault<final> := class{}` could
-    still be subclassed. A package uploaded below 42.40 is still
-    compiled that way; from 42.40 the misplaced specifier is an error.
 
 Classes marked with `<final>` serve as concrete implementations that
 cannot be extended. This used to be particularly important for

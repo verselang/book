@@ -543,12 +543,6 @@ project lives, since adding a field with a default to a persistable class
 is a compatible change. One map of a class with many fields is also a
 better use of a small allowance than many maps of single values.
 
-!!! note "Enforced from Fortnite 43.00"
-    Before 43.00 the cap of three persistent maps with a non-class value
-    was not checked. Only the overall limit applied, together with the
-    rule that a package at the limit must have at least one map with a
-    class value.
-
 In the example the allowance is four. Three maps of plain values and one
 of a class fit within it. Replacing the class-valued map with a fourth
 map of integers is rejected, and the compiler reports the error on every

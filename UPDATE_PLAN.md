@@ -10,6 +10,10 @@ round in progress stands.
 - Every feature is documented, including ones gated above the current release
   version. A gated feature carries a version note saying which Fortnite version
   it becomes available in.
+- Version notes are kept only for versions above the current public release
+  (44.10 as of 2026-12-18). Once a version has shipped, its notes are removed
+  and the text describes the current behaviour alone; the history stays in
+  git.
 - Every new API declaration gets full override prose in
   `verse_api_overrides.md`, not just a stub.
 - One chapter per commit, on `main`. Explanatory prose is never cut, and there

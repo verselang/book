@@ -279,10 +279,6 @@ Verse provides bitwise operations for integers through four intrinsic
 functions: `BitAnd`, `BitOr`, `BitXor`, and `BitNot`. These operate on
 the two's complement binary representation of integers.
 
-!!! note "Available from Fortnite 42.00"
-    Before 42.00 the names `BitAnd`, `BitOr`, `BitXor` and `BitNot` are
-    not defined, and using one of them is reported as an unknown identifier.
-
 <!--versetest
 assert_valid:
     vpackage(BitwiseNew, /BitwiseNew, ?Scope:=InternalUser, ?UploadedAtFNVersion:=4200):
@@ -372,10 +368,6 @@ count, and operates on the two's complement binary representation of
 the value. Unlike the bitwise operations, the shifts are failable: they
 fail when the shift count is negative, so they are called with square
 brackets.
-
-!!! note "Available from Fortnite 44.00"
-    Before 44.00 the names `BitShiftLeft` and `BitShiftRight` are not
-    defined, and using one of them is reported as an unknown identifier.
 
 <!--versetest
 assert_valid:
