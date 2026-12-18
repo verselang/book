@@ -538,6 +538,64 @@ Roster.Members = map{"bo" => 2}
 
 The target has to be a map. Arrays have no removal form, and `set Items[0] : false` on an array is a compile error.
 
+Removal works on any map that `set` can update. Besides a local variable and a `var` field of an object, that covers a map in a field of a struct held in a variable, a map nested inside an array, and a `weak_map`:
+
+<!--versetest
+tally := struct<computes>:
+    Counts:[string]int = map{"a" => 1, "b" => 2}
+badge := class<unique>{}
+-->
+<!-- 45 -->
+```verse
+# A map in a field of a struct held in a variable
+var Tally:tally = tally{}
+set Tally.Counts["a"] : false
+Tally.Counts = map{"b" => 2}
+
+# A map nested in an array
+var Rows:[][string]int = array{map{"a" => 1}}
+set Rows[0]["a"] : false
+Rows[0].Length = 0
+
+# A weak_map
+var Seen:weak_map(badge, int) = map{}
+Badge := badge{}
+set Seen[Badge] = 1
+set Seen[Badge] : false
+not Seen[Badge]
+```
+
+What follows the colon must be the literal `false`. It is part of how a removal is written, not a value that is computed, so `true` is a compile error there, and so is a variable that happens to hold `false`:
+
+<!--versetest
+assert_semantic_error(3549, 3549):
+    NotLiteral()<transacts>:void =
+        var Scores:[string]int = map{"Alice" => 100}
+        Remove:logic = false
+        set Scores["Alice"] : Remove
+    TrueLiteral()<transacts>:void =
+        var Scores:[string]int = map{"Alice" => 100}
+        set Scores["Alice"] : true
+assert_semantic_error(3552):
+    k05r := class<unique><allocates><computes><persistent><module_scoped_var_weak_map_key>{}
+    M05r := module:
+        var Saved:weak_map(k05r, int) = map{}
+        Forget(K:k05r)<transacts><decides>:void =
+            set Saved[K] : false
+-->
+<!-- 46 -->
+```verse
+var Scores:[string]int = map{"Alice" => 100}
+Remove:logic = false
+
+# set Scores["Alice"] : Remove   # ERROR: only the literal false removes a key
+# set Scores["Alice"] : true     # ERROR
+set Scores["Alice"] : false
+Scores.Length = 0
+```
+
+One kind of map is excluded. Removal is not supported on a module-scoped `weak_map` variable, the kind used for persistent data, nor on a map nested inside one, and the compiler rejects it. Those variables are described under [Module-Scoped weak_map Variables](03_containers.md#module-scoped-weak_map-variables).
+
 #### Nested Collection Mutation
 
 Collections can be nested, and `set` works through multiple levels:
